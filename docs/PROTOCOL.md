@@ -655,7 +655,11 @@ handshake has completed, or after 3 s at the latest. R's initiation reaches
 I about half a round-trip before I's tunnel exists. I's socket mux therefore
 **holds early WireGuard datagrams** (at most 16, each at most 3 s old,
 unauthenticated until WireGuard checks them as usual) and hands them to
-WireGuard when its tunnel starts. I answers immediately.
+WireGuard once its tunnel is **fully** up. I answers immediately. "Fully" is
+the point: wireguard-go opens its socket before it starts its peers, and it
+drops a handshake initiation for a peer that is not running yet
+(`device/noise-protocol.go`, `ConsumeMessageInitiation`), so released too
+early the held initiation is lost again.
 
 Why this matters (found in Phase 3 testing): if both sides send an
 initiation at the same moment, each answers the other's. In wireguard-go
