@@ -51,9 +51,26 @@ func TestRealInterface(t *testing.T) {
 	defer ta.Close()
 	b.startRole(t, a, psk, false) // like I: up second, passive
 
+	// 1. WireGuard: the handshake must complete within 2 s of both being up.
+	hsStart := time.Now()
+	for {
+		if st, err := ta.Stats(); err == nil && st.LastHandshakeSec > 0 {
+			break
+		}
+		if time.Since(hsStart) > 10*time.Second {
+			t.Fatal("no WireGuard handshake within 10 s")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	hs := time.Since(hsStart)
+	t.Logf("WireGuard handshake completed %v after both devices were up", hs.Round(time.Millisecond))
+	if hs > 2*time.Second {
+		t.Errorf("handshake needed %v: the startup handshake failed and only WireGuard's 5 s retry worked", hs.Round(time.Millisecond))
+	}
+
+	// 2. The operating system: its ping must reach the peer promptly.
 	var answered atomic.Int32
 	var firstAnswer atomic.Int64 // nanoseconds after the OS ping started
-	time.Sleep(time.Second)      // let the OS finish bringing the interface up
 	pingStart := time.Now()
 	go func() {
 		for pkt := range b.tun.Inbound {
@@ -81,10 +98,7 @@ func TestRealInterface(t *testing.T) {
 	first := time.Duration(firstAnswer.Load())
 	t.Logf("first echo request reached the peer %v after the OS ping started", first.Round(time.Millisecond))
 	if first > 2*time.Second {
-		t.Errorf("first packet needed %v: the startup handshake failed and only WireGuard's 5 s retry worked", first.Round(time.Millisecond))
-	}
-	if st, err := ta.Stats(); err != nil || st.LastHandshakeSec == 0 {
-		t.Fatalf("no WireGuard handshake on the real interface: %+v %v", st, err)
+		t.Errorf("the OS's first packet needed %v although WireGuard was ready: the interface was not routing yet", first.Round(time.Millisecond))
 	}
 }
 

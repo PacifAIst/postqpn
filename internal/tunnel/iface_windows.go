@@ -28,6 +28,15 @@ func createTUN() (tun.Device, error) {
 }
 
 func configure(name string, own netip.Prefix, _ netip.Addr) error {
+	// Without this, Windows runs duplicate-address detection on the new
+	// address and does not route traffic into the adapter for several
+	// seconds (CI showed the first ping lost). There is no other host on a
+	// point-to-point tunnel, so detection has nothing to find; the official
+	// WireGuard client for Windows turns it off for the same reason.
+	if err := run("netsh", "interface", "ipv4", "set", "interface",
+		"interface="+name, "dadtransmits=0", "routerdiscovery=disabled"); err != nil {
+		return err
+	}
 	mask := net.IP(net.CIDRMask(own.Bits(), 32)).String()
 	return run("netsh", "interface", "ipv4", "set", "address",
 		"name="+name, "source=static", "address="+own.Addr().String(), "mask="+mask)
