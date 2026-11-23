@@ -102,12 +102,83 @@ answer, so the port looks closed to scanners.
 - **Phases 1–2:** the mux runs one reader goroutine per socket. Control
   datagrams go to the session through a bounded channel. If it is full they are
   dropped, because UDP is lossy anyway and memory must not grow under flooding.
-- **Phase 3:** the mux implements `conn.Bind`. Its `ReceiveFunc`s (one per
-  family) *are* the socket readers. wireguard-go calls them; they read a
-  batch, hand STUN and control datagrams to their channels (copied), and return
-  only WireGuard datagrams. The data path gets no extra goroutine or copy.
-  `Send` writes straight to the socket. `ParseEndpoint` and the `Endpoint`
-  type follow `StdNetBind`.
+- **Phase 3:** the mux also serves wireguard-go through `conn.Bind`
+  (section 4.3). The mux keeps its own reader goroutines and hands WireGuard
+  datagrams to wireguard-go through a bounded queue.
+  *Design change from Phase 0*, which planned to let wireguard-go's
+  `ReceiveFunc`s be the socket readers. wireguard-go closes and reopens its
+  bind on its own (every device down/up), and while it is closed the control
+  channel and STUN must keep working, or the PSK pump would stall. The cost is
+  one copy and one queue hop per WireGuard packet. The Phase 3 throughput
+  test (100 MB transfer) measures it.
+
+### 4.3 `conn.Bind` for wireguard-go (Phase 3; the brief's section 3.3)
+
+Exact interface at the pinned commit `v0.0.0-20261024220952-b3bc704ef0ee`
+(`conn/conn.go`), and what PostQPN's implementation (`mux.Bind`, plus
+`mux.Endpoint`) does for each method:
+
+```go
+type ReceiveFunc func(packets [][]byte, sizes []int, eps []Endpoint) (n int, err error)
+
+type Bind interface {
+    Open(port uint16) (fns []ReceiveFunc, actualPort uint16, err error)
+    Close() error
+    SetMark(mark uint32) error
+    Send(bufs [][]byte, ep Endpoint) error
+    ParseEndpoint(s string) (Endpoint, error)
+    BatchSize() int
+}
+
+type Endpoint interface {
+    ClearSrc()
+    SrcToString() string
+    DstToString() string
+    DstToBytes() []byte
+    DstIP() netip.Addr
+    SrcIP() netip.Addr
+}
+```
+
+| Method | PostQPN's `mux.Bind` |
+|---|---|
+| `Open(port)` | Ignores `port` (the mux already owns the socket that STUN and probing used; it must be the same one). Returns **one** `ReceiveFunc` that drains the WireGuard queue, and `actualPort = mux.Port()`. Calling `Open` while open returns `conn.ErrBindAlreadyOpen` |
+| `ReceiveFunc` | Blocks for the first queued datagram, then takes up to `len(packets)` more without blocking; copies each into `packets[i]`, sets `sizes[i]` and `eps[i]` (the source address). Returns `net.ErrClosed` once `Close` was called, as the interface requires |
+| `Close()` | Marks the bind closed and wakes the `ReceiveFunc`. **Does not close the sockets**: the control channel and STUN keep using them. Reopening is allowed |
+| `SetMark(mark)` | No-op, returns `nil` (fwmark routing is not used) |
+| `Send(bufs, ep)` | `mux.WriteTo(buf, ep.Dst)` for each buffer, through the socket of the destination's family |
+| `ParseEndpoint(s)` | `netip.ParseAddrPort(s)`, as `StdNetBind` does |
+| `BatchSize()` | 128 (`conn.IdealBatchSize`) |
+| `Endpoint.DstToBytes()` | `AddrPort.MarshalBinary()`, the same bytes as `StdNetEndpoint` (used in WireGuard's mac2 cookies) |
+| `Endpoint.DstToString()`, `DstIP()` | From the `netip.AddrPort` |
+| `Endpoint.ClearSrc()`, `SrcToString()`, `SrcIP()` | No source pinning: no-op, `""`, zero `netip.Addr` |
+
+The queue is bounded (1024 datagrams). When it is full, datagrams are dropped
+and counted, like any congested UDP path. Classification is unchanged: only
+datagrams the mux classifies as WireGuard (PROTOCOL.md section 6) reach the
+queue, and until the WireGuard device exists they are dropped, as in
+Phases 1–2.
+
+### 4.4 Tunnel (Phase 3)
+
+- **Interface.** `tun.CreateTUN(name, 1420)` from wireguard-go: `pqn0` on
+  Linux, a Wintun adapter named `PostQPN` on Windows (`wintun.dll` next to the
+  executable), `utun` on macOS (the kernel picks the number). MTU 1420 =
+  1500 − 80 bytes of WireGuard overhead over IPv6.
+- **Device.** `device.NewDevice(tun, bind, logger)` with wireguard-go's
+  logging **off**, so nothing it logs can carry key material. Configured
+  through `IpcSet` exactly as in PROTOCOL.md section 9.7.
+- **Addresses** (PROTOCOL.md section 9.8, proposed) are set with the operating
+  system's own tools, which avoids another Go dependency: `ip address add` /
+  `ip link set up` on Linux; `ifconfig utunN inet … …` and `route add` on
+  macOS; `netsh interface ipv4/ipv6 …` on Windows. The commands and their
+  plain-English failures live in `internal/tunnel`, one file per OS.
+- **Privileges.** Creating the interface needs root / `CAP_NET_ADMIN` /
+  Administrator. Without them the session ends with exit code 9 before
+  anything is sent. The post-quantum session itself (Phases 1–2) never needs
+  them.
+- **Teardown.** `postqpn down` (with the Phase 4 daemon) or Ctrl+C: CLOSE to
+  the peer, `device.Close()` (removes the interface), erase keys.
 
 ### 4.2 Session event loop
 

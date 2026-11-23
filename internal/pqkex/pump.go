@@ -91,6 +91,13 @@ func (p *Pump) Role() Role { return p.role }
 // Epoch returns the epoch of the installed chain key.
 func (p *Pump) Epoch() uint64 { return p.epoch }
 
+// StateName is the round state as named in docs/PROTOCOL.md sections 9.2
+// and 9.3: "idle", "wait-ct", "wait-done" (initiator) or "pending"
+// (responder). Used by tests, the state-transition vectors and status.
+func (p *Pump) StateName() string {
+	return [...]string{"idle", "wait-ct", "wait-done", "pending"}[p.st]
+}
+
 // Busy reports whether a round is running.
 func (p *Pump) Busy() bool { return p.st != idle }
 

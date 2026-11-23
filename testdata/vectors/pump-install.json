@@ -1,0 +1,115 @@
+{
+  "comment": "PostQPN v1 PSK install timing (docs/PROTOCOL.md section 9.7). State-transition vectors, written by hand from the specification (not generated from the code). Each step is applied to two real pumps; 'expect' gives each side's pump state and the epoch it has installed (its control keys and its WireGuard PSK) after the step, and 'sent' the message types that step made the sides send. Events: 'I.start' and 'I.retransmit' act on the initiator; 'deliver X' delivers the oldest queued message of type X to its receiver (PK and ACK go to R, CT and DONE go to I); 'drop X' loses it; 'redeliver X' delivers the most recently delivered message of type X again (a late duplicate); 'R.any' is any other authenticated packet from R under R's current epoch (for example a PONG). Installed epoch 0 during round 0 means: no tunnel yet.",
+  "scenarios": [
+    {
+      "name": "normal round 0: R installs on ACK, I on DONE",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []}
+      ]
+    },
+    {
+      "name": "PK lost: the initiator retransmits it",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "drop PK", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": []},
+        {"do": "I.retransmit", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []}
+      ]
+    },
+    {
+      "name": "CT lost: R answers the retransmitted PK from its cache, never installs early",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "drop CT", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": []},
+        {"do": "I.retransmit", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []}
+      ]
+    },
+    {
+      "name": "ACK lost: R stays on the old epoch until a retransmitted ACK arrives",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "drop ACK", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": []},
+        {"do": "I.retransmit", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []}
+      ]
+    },
+    {
+      "name": "DONE lost: the window stays open until I's retransmitted ACK is answered from R's cache",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "drop DONE", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": []},
+        {"do": "I.retransmit", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []}
+      ]
+    },
+    {
+      "name": "DONE lost, but any later packet from R under the new epoch counts as DONE",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "drop DONE", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": []},
+        {"do": "R.any", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []}
+      ]
+    },
+    {
+      "name": "nothing gets through: no side ever installs on a timer",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "drop PK", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": []},
+        {"do": "I.retransmit", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "drop PK", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": []},
+        {"do": "I.retransmit", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "drop PK", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": []}
+      ]
+    },
+    {
+      "name": "late duplicates after the round change nothing",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []},
+        {"do": "redeliver CT", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []},
+        {"do": "redeliver PK", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []},
+        {"do": "redeliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []}
+      ]
+    },
+    {
+      "name": "two rounds: epoch 1 then epoch 2, R always one step ahead inside a round",
+      "steps": [
+        {"do": "I.start", "expect": {"I": "wait-ct/0", "R": "idle/0"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/0", "R": "pending/0"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/0", "R": "pending/0"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/0", "R": "idle/1"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/1", "R": "idle/1"}, "sent": []},
+        {"do": "I.start", "expect": {"I": "wait-ct/1", "R": "idle/1"}, "sent": ["PK"]},
+        {"do": "deliver PK", "expect": {"I": "wait-ct/1", "R": "pending/1"}, "sent": ["CT"]},
+        {"do": "deliver CT", "expect": {"I": "wait-done/1", "R": "pending/1"}, "sent": ["ACK"]},
+        {"do": "deliver ACK", "expect": {"I": "wait-done/1", "R": "idle/2"}, "sent": ["DONE"]},
+        {"do": "deliver DONE", "expect": {"I": "idle/2", "R": "idle/2"}, "sent": []}
+      ]
+    }
+  ]
+}

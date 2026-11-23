@@ -596,21 +596,102 @@ rather than hidden.
 - There is no classical-only mode and no path that skips the pump (brief
   rule 5).
 
-### 9.7 WireGuard integration (Phase 3)
+### 9.7 WireGuard integration and PSK install timing (Phase 3)
 
-- Install = `Device.IpcSet("public_key=<peer>\npreshared_key=<hex(wgpsk_{n+1})>\n")`.
-  wireguard-go applies the PSK at the **next** handshake; current session keys
-  are untouched (verified, docs/DEPENDENCIES.md).
-- **WireGuard is configured and started only after round 0 has completed**
-  (both sides hold `psk_1`). Before that, only control traffic flows, keyed by
-  `psk_0`. Reason: `S` travelled through the user's messenger. If that
-  messenger's encryption is broken years later, `S` (and so `psk_0`) leaks, but
-  tunnel data is never protected by `psk_0` alone. `psk_1` needs a broken
-  ML-KEM-768 as well. This is stricter than the brief ("install `psk_0` before
-  the first handshake") and costs about one round-trip.
-- The pump interval matches WireGuard's 120 s rekey, but the two are not
-  synchronised: each WireGuard handshake uses whatever PSK is installed at that
-  moment.
+**What "install epoch k" means.** One step of the session event loop, in
+this order, with nothing sent in between:
+
+1. Control channel: `prev ← cur`, `cur ← next` (the key set of epoch `k`).
+2. WireGuard:
+   - for `k = 1` (end of round 0): **create and start** the WireGuard device
+     with the peer's public key, `preshared_key = wgpsk_1`, the locked
+     endpoint and `persistent_keepalive_interval = 25`. No WireGuard device
+     exists before this moment.
+   - for `k ≥ 2`: `Device.IpcSet("public_key=<peer hex>\nupdate_only=true\npreshared_key=<hex(wgpsk_k)>\n")`.
+3. Erase `psk_{k-1}` and `wgpsk_{k-1}` from PostQPN's memory.
+
+`IpcSet` returns before the next step of the loop. So when a side sends
+anything under epoch `k`, its WireGuard already holds `wgpsk_k`.
+
+**When each side installs epoch n + 1.**
+
+| Side | Installs epoch n + 1 exactly when | Never on |
+|---|---|---|
+| R | it has verified PUMP_ACK(n): commitment and `conf_I`. It installs **before** sending PUMP_DONE | PUMP_PK, its own PUMP_CT, any timer |
+| I | it receives PUMP_DONE(n), or any other authenticated packet from R under epoch n + 1 | PUMP_CT (I already knows `psk_{n+1}` then, but only sends PUMP_ACK), its own PUMP_ACK, any timer |
+
+**Why R installs first.** A side may install only when it holds proof that
+the other side will reach the same key, so that a lost message can never
+strand it alone. R gets that proof from PUMP_ACK: `conf_I` shows I derived
+`psk_{n+1}`, and I keeps retransmitting PUMP_ACK until it hears from R. I gets
+its proof from PUMP_DONE, which R sends only after installing.
+
+**Timeouts never install anything.** A round that does not complete leaves
+both sides on epoch n. If only PUMP_DONE is lost, R stays on n + 1 and I on n
+until I's retransmitted PUMP_ACK is answered with the cached PUMP_DONE. Two
+timers end the session instead of installing: `ROUND0_TIMEOUT` (30 s, round 0
+only) and `PSK_MAX_AGE` (30 min).
+
+**Timeline of a normal round.**
+
+| Step | I: control epoch / WireGuard PSK | R: control epoch / WireGuard PSK |
+|---|---|---|
+| Start of round n | n / `wgpsk_n` | n / `wgpsk_n` |
+| R receives PUMP_PK, sends PUMP_CT | n / `wgpsk_n` | n (next = n + 1 pending) / `wgpsk_n` |
+| I receives PUMP_CT, sends PUMP_ACK under n + 1 | n (next = n + 1) / `wgpsk_n` | n / `wgpsk_n` |
+| R verifies PUMP_ACK: **installs**, sends PUMP_DONE | n / `wgpsk_n` | **n + 1 / `wgpsk_{n+1}`** (window opens) |
+| I receives PUMP_DONE: **installs** | **n + 1 / `wgpsk_{n+1}`** | n + 1 / `wgpsk_{n+1}` (window closed) |
+
+For round 0, "`wgpsk_0`" means "no tunnel yet". Each side's tunnel starts at
+its own install of epoch 1 (R first, I about half a round-trip later). A
+WireGuard handshake that R starts before I's tunnel exists is dropped by I's
+socket mux (no WireGuard device yet) and retried by R's WireGuard after 5 s.
+The state-transition vectors in `testdata/vectors/pump-install.json`
+(section 14.7) pin these rules, including every lost-message case.
+
+**WireGuard inside the window (verified in the pinned wireguard-go).** The
+UAPI `preshared_key` line replaces only the handshake's PSK, under the
+handshake lock; existing session keypairs are untouched
+(`device/uapi.go`). The PSK is read when a handshake response is *created*
+(responder) and *consumed* (initiator) (`device/noise-protocol.go`). A
+handshake that completes inside the window therefore fails at its initiator,
+which retries after `REKEY_TIMEOUT` (5 s), while the current keypair keeps
+carrying data (up to `REJECT_AFTER_TIME`, 180 s after its handshake).
+
+**Why WireGuard waits for `psk_1`.** `S` travelled through the user's
+messenger. If that messenger's encryption is broken years later, `S` (and so
+`psk_0`) leaks, but tunnel data is never protected by `psk_0` alone: `psk_1`
+needs a broken ML-KEM-768 as well. This is stricter than the brief ("install
+`psk_0` before the first handshake") and costs about one round-trip.
+
+The pump interval matches WireGuard's 120 s rekey, but the two are not
+synchronised: each WireGuard handshake uses whatever PSK is installed at that
+moment.
+
+### 9.8 Overlay addresses (PROPOSED for Phase 3, needs the owner's approval)
+
+The brief asks for inviter `10.77.0.1/24`, joiner `10.77.0.2/24`, and "pick
+another /24 automatically" on a collision. Both sides must pick the *same*
+/24, but each can only see its own collisions. Proposal: one small exchange
+after round 0, before the tunnel starts.
+
+- **Candidates.** `h = Expand(Extract(salt = "postqpn v1 overlay", ikm = th_1), "postqpn v1 overlay", 32)`.
+  Candidate 0 is `10.77.0.0/24`. Candidates 1–7 are
+  `10.(64 + h[2i] mod 64).h[2i+1].0/24`. The inviter takes `.1` and the joiner
+  `.2`. IPv6: the ULA prefix `fd ‖ h[16..20] ‖ 0000::/64` (RFC 4193, 40-bit
+  global ID from `h`), with `::1` and `::2`. ULA collisions are negligible
+  and are not checked.
+- **Local collision.** A candidate collides when an address on one of this
+  device's interfaces lies inside it. (Reading routing tables is
+  OS-specific; an interface-address check is the Phase 3 minimum.)
+- **Message `0x59 OVERLAY`** (cur epoch, after round 0), body 1 byte: bit
+  `i` set means candidate `i` collides on the sender. Each side sends it
+  once round 0 completes and every 1 s until it has received the peer's. It
+  answers every OVERLAY it receives with its own.
+- **Choice.** The lowest candidate free on both sides. None free → the
+  session ends: "No free private address range for the tunnel" (exit 11).
+- **Order.** The WireGuard device is created at the later of "epoch 1
+  installed" and "overlay agreed". The PSK timing above is unchanged.
 
 ## 10. Safety number
 
@@ -704,6 +785,7 @@ Committed in `testdata/vectors/` and checked by every `go test ./...`:
 | `bundle.json` | Invite and reply frames, text forms, file name, link, and 18 negative vectors (one per validation rule) | `internal/bundle`: `TestVectors`; `tools/vectorcheck.py` (encodings) |
 | `ctrl.json` | 7 control packets, including a two-fragment PUMP_PK and an epoch-1 packet; 2 replay-window sequences whose expectations were computed by hand from section 7.3 | `internal/ctrl`: `TestVectors`, `TestReplayVectors`; `tools/vectorcheck.py` (headers, lengths) |
 | `stun-rfc5769.json` | The RFC 5769 sample responses (third-party vectors, extracted byte for byte from the RFC text) | `internal/stun`: `TestRFC5769` |
+| `pump-install.json` | PSK install timing (section 9.7): 9 scenarios of state transitions, including every lost-message case, written **by hand from the specification** | `internal/pqkex`: `TestInstallTimingVectors` (drives a real initiator and responder through each script) |
 
 **How they were made.** Fixed, obviously fake inputs (the pairing secret is
 the bytes `00 01 … 1f`); X-Wing key pairs from `KEM.DeriveKeyPair`; the one
@@ -808,6 +890,24 @@ RFC 5769 sections 2.2 and 2.3, extracted byte for byte (RFC text SHA-256 `d1c053
 - RFC 5769 2.2 IPv4: mapped address `192.0.2.1:32853`
 - RFC 5769 2.3 IPv6: mapped address `[2001:db8:1234:5678:11:2233:4455:6677]:32853`
 
+### 14.7 PSK install timing (`pump-install.json`)
+
+State transitions, not bytes. Each step gives both sides' pump state and the
+epoch they have installed (control keys and WireGuard PSK) after the event.
+Example, the normal round 0:
+
+| Event | Initiator | Responder | Sent |
+|---|---|---|---|
+| I starts the round | wait-ct / 0 | idle / 0 | PK |
+| PK delivered | wait-ct / 0 | pending / 0 | CT |
+| CT delivered | wait-done / 0 | pending / 0 | ACK |
+| ACK delivered | wait-done / 0 | **idle / 1** | DONE |
+| DONE delivered | **idle / 1** | idle / 1 | — |
+
+The other eight scenarios cover a lost PK, CT, ACK or DONE, DONE replaced by
+any later packet from R, total loss (no install ever happens on a timer),
+late duplicates, and two consecutive rounds.
+
 ## 15. Changes from the brief (all approved by the owner, 2026-11-23)
 
 Conditions attached to the approval of #3: the waiting state must be visible
@@ -834,6 +934,12 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
 |---|---|---|---|
 | 12 | "First candidate pair with an authenticated probe/response in both directions wins" | Plus an ICE-style **triggered check** (section 8.4) | Found while predicting the NAT lab results: with one public and one symmetric-NAT peer, the public side never got a PROBE_REPLY, and if it was the pump initiator round 0 never started. The other side then wrongly reported a post-quantum failure. Reproduced in a test (fails without the change, passes with it) |
 | 13 | — | Round-0 diagnosis: a responder that never saw any pump packet reports a **one-way path** (exit 5), not a large-packet problem (exit 6); CLOSE reasons are shown to the peer | Keeps the "waiting for post-quantum" failure path accurate, which the owner made a condition of approving #3 |
+
+**Proposed for Phase 3 (needs the owner's approval before it is coded):**
+
+| # | Brief | This draft | Why |
+|---|---|---|---|
+| 14 | "inviter 10.77.0.1/24, joiner 10.77.0.2/24 … pick another /24 automatically" | Section 9.8: 8 candidate /24s derived from `th_1`, a 1-byte `0x59 OVERLAY` collision bitmap exchanged after round 0, lowest common free candidate wins; ULA /64 derived from `th_1` | Each side sees only its own collisions, so picking "another /24" needs a tiny exchange; deriving the candidates from the transcript needs no other wire change |
 
 ## 16. Questions for the reviewer
 

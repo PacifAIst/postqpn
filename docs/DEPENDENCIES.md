@@ -108,6 +108,25 @@ module-level note is expected.
 | Licence | MIT (SPDX header in every file, `LICENSE` checked) |
 | Packages we will use | `device`, `conn`, `tun` |
 
+### Exact Phase 3 pins (confirmed 2026-11-23)
+
+Resolved by Go's minimal version selection in a throwaway module with
+exactly PostQPN's Phase 3 imports (`x/crypto/chacha20poly1305`,
+`wireguard/conn`, `wireguard/device`, `wireguard/tun`), built with go1.27.4.
+
+| Module | Pin | Published | Why this version |
+|---|---|---|---|
+| `golang.zx2c4.com/wireguard` | **`v0.0.0-20261024220952-b3bc704ef0ee`** | 2026-10-24 | Newest commit, re-checked 2026-11-23 |
+| `golang.org/x/crypto` | **v0.59.0** (from 2026-11-25; v0.58.0 until then) | 2026-11-11 | Section 3 |
+| `golang.org/x/sys` | **v0.50.0** with x/crypto v0.59.0 (v0.49.0 with v0.58.0) | 2026-11-06 | Required by x/crypto; wireguard-go itself asks only for v0.32.0 |
+| `golang.org/x/net` | **v0.62.0** with x/crypto v0.59.0 (v0.60.0 with v0.58.0) | 2026-10-27 | Required by x/crypto; wireguard-go itself asks only for v0.39.0 |
+| `golang.zx2c4.com/wintun` | `v0.0.0-20230126152724-0fa3db229ce2` | 2023-01-26 | Required by wireguard-go (Windows only) |
+
+`govulncheck` on that module graph: **no vulnerabilities** with x/crypto
+v0.59.0 (the GO-2026-5932 module note disappears). gVisor, google/btree and
+x/time appear only as `go.sum` checksum lines (section 4, "gVisor stays
+out").
+
 ### `conn.Bind` at the pinned commit (VERIFIED, `conn/conn.go`)
 
 ```go
