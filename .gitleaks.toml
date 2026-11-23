@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# gitleaks configuration: the default rules, plus one narrow exception.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test vector: the pairing secret is the fixed fake bytes 00..1f, base32-encoded (docs/PROTOCOL.md section 14). Allowed only as this exact value in this exact file."
+condition = "AND"
+paths = ['''testdata[/\\]vectors[/\\]bundle\.json$''']
+regexes = ['''^AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPQ$''']

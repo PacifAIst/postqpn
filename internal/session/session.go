@@ -1,0 +1,560 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package session
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/PacifAIst/postqpn/internal/bundle"
+	"github.com/PacifAIst/postqpn/internal/ctrl"
+	"github.com/PacifAIst/postqpn/internal/mux"
+	"github.com/PacifAIst/postqpn/internal/pqkex"
+	"github.com/PacifAIst/postqpn/internal/punch"
+	"github.com/PacifAIst/postqpn/internal/ui"
+)
+
+// State is the session state shown in the terminal and by `postqpn status`
+// (docs/ARCHITECTURE.md section 7.1).
+type State int
+
+// Session states.
+const (
+	StatePairing State = iota
+	StateFindingPath
+	StateWaitingPQ
+	StateConnected
+	StateClosed
+)
+
+// String is the stable machine name.
+func (s State) String() string {
+	return [...]string{"pairing", "finding-path", "waiting-pq", "connected", "closed"}[s]
+}
+
+// Describe is the plain-English state.
+func (s State) Describe() string {
+	switch s {
+	case StatePairing:
+		return "Waiting for your friend's reply code…"
+	case StateFindingPath:
+		return "Looking for a direct path…"
+	case StateWaitingPQ:
+		return "Path found. Waiting for post-quantum key exchange…"
+	case StateConnected:
+		return "Connected. Post-quantum key established (ML-KEM-768 + X25519)."
+	}
+	return "Session ended."
+}
+
+// Timing collects every timer of a session. DefaultTiming is the
+// specification; selftest and tests shorten it.
+type Timing struct {
+	Probe          punch.Timing
+	Round0Timeout  time.Duration
+	PumpInterval   time.Duration
+	PumpJitter     time.Duration
+	RetransmitMin  time.Duration
+	RetransmitMax  time.Duration
+	PSKWarnAge     time.Duration
+	PSKMaxAge      time.Duration
+	PingInterval   time.Duration
+	PeerSilence    time.Duration
+	Tick           time.Duration
+	CloseRepeat    int
+	CloseSpacing   time.Duration
+	PingDataLength int
+}
+
+// DefaultTiming returns the values of docs/PROTOCOL.md section 13.
+func DefaultTiming() Timing {
+	return Timing{
+		Probe:          punch.DefaultTiming(),
+		Round0Timeout:  30 * time.Second,
+		PumpInterval:   120 * time.Second,
+		PumpJitter:     10 * time.Second,
+		RetransmitMin:  time.Second,
+		RetransmitMax:  8 * time.Second,
+		PSKWarnAge:     10 * time.Minute,
+		PSKMaxAge:      30 * time.Minute,
+		PingInterval:   time.Second,
+		PeerSilence:    60 * time.Second,
+		Tick:           50 * time.Millisecond,
+		CloseRepeat:    3,
+		CloseSpacing:   100 * time.Millisecond,
+		PingDataLength: 16,
+	}
+}
+
+// Peer is what pairing produced: keys and the other side's addresses.
+type Peer struct {
+	Inviter        bool
+	PSK0, TH0      pqkex.Key
+	OwnWG, PeerWG  [32]byte
+	PeerCandidates []bundle.Candidate
+	ProbeDeadline  time.Time
+	OwnNAT         bundle.NATHint
+	PeerNAT        bundle.NATHint
+}
+
+// Config configures a session.
+type Config struct {
+	Mux        *mux.Mux
+	Out        *ui.Printer
+	Timing     Timing
+	PrintPings bool                // one line per encrypted ping (Phase 2 demo)
+	Until      func(Snapshot) bool // end successfully once true (selftest)
+	OnState    func(Snapshot)      // called on every state change (tests)
+
+	keylog  func(name string, key []byte) // tests only: every key the session derives
+	dropOut func(d []byte) bool           // tests only: drop outgoing datagrams
+}
+
+// Snapshot is the read-only status of a session. It never contains keys.
+type Snapshot struct {
+	State        State
+	Role         string
+	PumpRole     string
+	Path         string
+	Remote       string
+	Epoch        uint64
+	KeyAge       time.Duration
+	SafetyNumber string
+	RTT          time.Duration
+	Pongs        uint64
+	RxBytes      uint64
+	TxBytes      uint64
+	Warning      string
+	Ended        string
+}
+
+// Format renders the snapshot for `postqpn status`.
+func (s Snapshot) Format() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "State:          %s (%s)\n", s.State.Describe(), s.State)
+	fmt.Fprintf(&b, "Role:           %s (post-quantum %s)\n", s.Role, s.PumpRole)
+	if s.Path != "" {
+		fmt.Fprintf(&b, "Path:           %s to %s\n", s.Path, s.Remote)
+	}
+	switch {
+	case s.State == StateWaitingPQ:
+		b.WriteString("Post-quantum:   waiting for the first key exchange (the session is not protected yet)\n")
+	case s.Epoch > 0:
+		fmt.Fprintf(&b, "Post-quantum:   epoch %d, key age %s\n", s.Epoch, s.KeyAge.Round(time.Second))
+	}
+	if s.SafetyNumber != "" {
+		fmt.Fprintf(&b, "Safety number:  %s\n", s.SafetyNumber)
+	}
+	if s.RTT > 0 {
+		fmt.Fprintf(&b, "Round trip:     %s (%d encrypted pings answered)\n", s.RTT.Round(100*time.Microsecond), s.Pongs)
+	}
+	fmt.Fprintf(&b, "Traffic:        %d bytes in, %d bytes out\n", s.RxBytes, s.TxBytes)
+	if s.Warning != "" {
+		fmt.Fprintf(&b, "Warning:        %s\n", s.Warning)
+	}
+	if s.Ended != "" {
+		fmt.Fprintf(&b, "Ended:          %s\n", s.Ended)
+	}
+	return b.String()
+}
+
+// Session runs one peer session. All protocol state belongs to the goroutine
+// running Run; only the snapshot is shared, under mu.
+type Session struct {
+	cfg  Config
+	t    Timing
+	peer Peer
+	out  *ui.Printer
+
+	ch     *ctrl.Channel
+	pump   *pqkex.Pump
+	prober *punch.Prober
+
+	state          State
+	locked         bool
+	path           punch.Path
+	remote         netip.AddrPort
+	round0Deadline time.Time
+	nextRound      time.Time
+	retransAt      time.Time
+	retransWait    time.Duration
+	epochStart     time.Time
+	warned         bool
+	lastHeard      time.Time
+	nextPing       time.Time
+	pingSeq        uint64
+	pongs          uint64
+	rtt            time.Duration
+	sn             string
+	start          time.Time
+	ended          string
+
+	mu   sync.Mutex
+	snap Snapshot
+}
+
+// New prepares a session after pairing.
+func New(cfg Config, p Peer) (*Session, error) {
+	role, err := pqkex.RoleFor(&p.OwnWG, &p.PeerWG)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Out == nil {
+		cfg.Out = ui.NewPrinter(nil)
+	}
+	k := pqkex.DeriveEpochKeys(&p.PSK0)
+	defer k.Erase()
+	s := &Session{
+		cfg:  cfg,
+		t:    cfg.Timing,
+		peer: p,
+		out:  cfg.Out,
+		ch:   ctrl.NewChannel(role == pqkex.Initiator, 0, &k.I2R, &k.R2I),
+		pump: pqkex.NewPump(role, &p.PSK0, &p.TH0),
+	}
+	s.log("psk_0", p.PSK0[:])
+	clear(s.peer.PSK0[:])
+	s.state = StateFindingPath
+	s.publish()
+	return s, nil
+}
+
+func (s *Session) log(name string, k []byte) {
+	if s.cfg.keylog != nil {
+		s.cfg.keylog(name, append([]byte(nil), k...))
+	}
+}
+
+// Snapshot returns the current status (safe from any goroutine).
+func (s *Session) Snapshot() Snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.snap
+}
+
+func (s *Session) publish() {
+	rx, tx, _ := uint64(0), uint64(0), uint64(0)
+	if s.cfg.Mux != nil {
+		rx, tx, _ = s.cfg.Mux.Stats()
+	}
+	snap := Snapshot{
+		State:        s.state,
+		Role:         map[bool]string{true: "inviter", false: "joiner"}[s.peer.Inviter],
+		PumpRole:     s.pump.Role().String(),
+		Epoch:        s.pump.Epoch(),
+		SafetyNumber: s.sn,
+		RTT:          s.rtt,
+		Pongs:        s.pongs,
+		RxBytes:      rx,
+		TxBytes:      tx,
+		Ended:        s.ended,
+	}
+	if s.locked {
+		snap.Path, snap.Remote = s.path.Describe(), s.remote.String()
+	}
+	if s.pump.Epoch() > 0 {
+		snap.KeyAge = time.Since(s.epochStart)
+	}
+	if s.warned {
+		snap.Warning = "post-quantum key refresh is stalled"
+	}
+	s.mu.Lock()
+	changed := s.snap.State != snap.State
+	s.snap = snap
+	s.mu.Unlock()
+	if changed && s.cfg.OnState != nil {
+		s.cfg.OnState(snap)
+	}
+}
+
+// Run drives the session until it ends. It returns nil when Until is
+// satisfied, otherwise a *ui.Problem explaining why it ended.
+func (s *Session) Run(ctx context.Context) error {
+	now := time.Now()
+	s.start, s.lastHeard, s.epochStart = now, now, now
+	s.prober = punch.NewProber(s.peer.PeerCandidates, now, s.peer.ProbeDeadline, s.t.Probe)
+	s.out.Wait("%s", StateFindingPath.Describe())
+	ticker := time.NewTicker(s.t.Tick)
+	defer ticker.Stop()
+	defer s.shutdown()
+	for {
+		var err error
+		select {
+		case <-ctx.Done():
+			s.sendClose(0)
+			err = ui.Interrupted
+		case pkt := <-s.cfg.Mux.Control():
+			err = s.handle(pkt, time.Now())
+		case now := <-ticker.C:
+			err = s.tick(now)
+		}
+		if err != nil {
+			s.ended = err.Error()
+			return err
+		}
+		s.publish()
+		if s.cfg.Until != nil && s.cfg.Until(s.Snapshot()) {
+			s.sendClose(3)
+			s.ended = "finished"
+			return nil
+		}
+	}
+}
+
+func (s *Session) shutdown() {
+	s.state = StateClosed
+	s.pump.Close()
+	s.ch.Close()
+	s.publish()
+}
+
+func (s *Session) setState(st State) {
+	s.state = st
+	s.publish()
+}
+
+func (s *Session) lock(p punch.Path, now time.Time) {
+	s.locked, s.path, s.remote = true, p, p.Addr
+	s.lastHeard = now
+	s.out.OK("Direct path found (%s).", p.Describe())
+	s.setState(StateWaitingPQ)
+	s.out.Wait("%s", StateWaitingPQ.Describe())
+	s.round0Deadline = now.Add(s.t.Round0Timeout)
+	s.nextRound = now
+}
+
+func (s *Session) tick(now time.Time) error {
+	if s.state == StateFindingPath {
+		for _, pr := range s.prober.Due(now) {
+			s.sendProbe(pr)
+		}
+		if p, ok := s.prober.Decide(now); ok {
+			s.lock(p, now)
+		} else if s.prober.Expired(now) {
+			return ui.NoPath(s.peer.OwnNAT == bundle.NATHard && s.peer.PeerNAT == bundle.NATHard)
+		}
+	}
+	if !s.locked {
+		return nil
+	}
+	if s.pump.Role() == pqkex.Initiator {
+		switch {
+		case !s.pump.Busy() && !now.Before(s.nextRound):
+			st, err := s.pump.StartRound()
+			if err != nil {
+				return ui.Internal("starting a key exchange round")
+			}
+			s.apply(st, now)
+			s.armRetransmit(now)
+		case s.pump.Busy() && !now.Before(s.retransAt):
+			s.apply(s.pump.Retransmit(), now)
+			s.retransWait = min(2*s.retransWait, s.t.RetransmitMax)
+			s.retransAt = now.Add(s.retransWait)
+		}
+	}
+	if s.state == StateWaitingPQ && now.After(s.round0Deadline) {
+		s.sendClose(2)
+		return ui.PQRound0Failed
+	}
+	if s.state == StateConnected {
+		age := now.Sub(s.epochStart)
+		if age > s.t.PSKMaxAge {
+			s.sendClose(1)
+			return ui.PQStale
+		}
+		if age > s.t.PSKWarnAge && !s.warned {
+			s.warned = true
+			s.out.Warn("The post-quantum key has not been refreshed for %s. The session stops at %s.",
+				s.t.PSKWarnAge.Round(time.Second), s.t.PSKMaxAge.Round(time.Second))
+		}
+		if !now.Before(s.nextPing) {
+			s.ping(now)
+		}
+	}
+	if now.Sub(s.lastHeard) > s.t.PeerSilence {
+		return ui.ConnectionLost
+	}
+	return nil
+}
+
+func (s *Session) armRetransmit(now time.Time) {
+	s.retransWait = s.t.RetransmitMin
+	s.retransAt = now.Add(s.retransWait)
+}
+
+func (s *Session) handle(pkt mux.Packet, now time.Time) error {
+	m, complete, err := s.ch.Open(pkt.Data, now)
+	if err != nil || !complete {
+		return nil // unauthenticated, replayed or partial: silently dropped
+	}
+	s.lastHeard = now
+	if s.locked && m.Newest && pkt.From != s.remote && m.Type != ctrl.TypeProbe && m.Type != ctrl.TypeProbeReply {
+		s.remote = pkt.From // roaming (docs/PROTOCOL.md section 7.5)
+	}
+	s.apply(s.pump.Observe(m.Epoch), now)
+
+	switch m.Type {
+	case ctrl.TypeProbe:
+		s.prober.OnProbeReceived(now)
+		s.sendTo(ctrl.TypeProbeReply, probeReply(m.Body[:8], pkt.From), pkt.From)
+	case ctrl.TypeProbeReply:
+		if s.state == StateFindingPath {
+			s.prober.OnReply([8]byte(m.Body[:8]), pkt.From, now)
+		}
+	case ctrl.TypePumpPK, ctrl.TypePumpCT, ctrl.TypePumpACK, ctrl.TypePumpDone:
+		if !s.locked {
+			s.lock(s.prober.PathFrom(pkt.From), now) // the peer locked first
+		}
+		st, err := s.pump.Handle(pqkex.Msg{Type: m.Type, Epoch: m.Epoch, Body: m.Body})
+		if errors.Is(err, pqkex.ErrProtocol) {
+			s.sendClose(2)
+			return ui.PQVerifyFailed
+		}
+		s.apply(st, now)
+		if st.NewKeys == nil && len(st.Send) == 0 {
+			break
+		}
+		if s.pump.Role() == pqkex.Initiator && s.pump.Busy() {
+			s.armRetransmit(now) // a new message (the ACK) is now outstanding
+		}
+	case ctrl.TypePing:
+		if s.state == StateConnected {
+			s.sendTo(ctrl.TypePong, m.Body, s.remote)
+		}
+	case ctrl.TypePong:
+		s.onPong(m.Body, now)
+	case ctrl.TypeClose:
+		if m.Body[0] == 1 {
+			return ui.PeerClosedStale
+		}
+		return ui.PeerClosed
+	}
+	return nil
+}
+
+// apply carries out a pump Step in the required order: NewKeys, Install, Send.
+func (s *Session) apply(st pqkex.Step, now time.Time) {
+	if st.NewKeys != nil {
+		s.log("psk", st.NewKeys[:])
+		k := pqkex.DeriveEpochKeys(st.NewKeys)
+		s.ch.AddNext(&k.I2R, &k.R2I)
+		k.Erase()
+		clear(st.NewKeys[:])
+	}
+	if st.Install {
+		s.ch.Install(now)
+		s.epochStart = now
+		s.warned = false
+	}
+	for _, m := range st.Send {
+		ds, err := s.ch.Seal(m.Epoch, m.Type, m.Body)
+		if err != nil {
+			continue
+		}
+		for _, d := range ds {
+			s.write(d, s.remote)
+		}
+	}
+	if st.HasSafety {
+		s.sn = st.SafetyNumber.String()
+	}
+	if !st.Done {
+		return
+	}
+	if s.state == StateWaitingPQ {
+		s.setState(StateConnected)
+		s.out.OK("Post-quantum key established (ML-KEM-768 + X25519).")
+		s.out.OK("Safety number: %s. Compare it with your peer by phone: it must be the same on both screens.", s.sn)
+		s.nextPing = now
+	}
+	if s.pump.Role() == pqkex.Initiator {
+		jitter := time.Duration(0)
+		if s.t.PumpJitter > 0 {
+			jitter = time.Duration(rand.Int64N(int64(2*s.t.PumpJitter))) - s.t.PumpJitter
+		}
+		s.nextRound = now.Add(s.t.PumpInterval + jitter)
+	}
+}
+
+func (s *Session) sendTo(typ byte, body []byte, to netip.AddrPort) {
+	ds, err := s.ch.SealCurrent(typ, body)
+	if err != nil {
+		return
+	}
+	for _, d := range ds {
+		s.write(d, to)
+	}
+}
+
+func (s *Session) write(d []byte, to netip.AddrPort) {
+	if s.cfg.dropOut != nil && s.cfg.dropOut(d) {
+		return
+	}
+	_ = s.cfg.Mux.WriteTo(d, to)
+}
+
+func (s *Session) sendProbe(p punch.Probe) {
+	body := append(p.ID[:len(p.ID):len(p.ID)], byte(p.CandIdx))
+	s.sendTo(ctrl.TypeProbe, body, p.Dst)
+}
+
+// probeReply builds PROBE_REPLY: probe_id ‖ family ‖ port ‖ address (16 bytes).
+func probeReply(id []byte, observed netip.AddrPort) []byte {
+	b := make([]byte, ctrl.ProbeReplySize)
+	copy(b, id)
+	a := observed.Addr().Unmap()
+	b[8] = 6
+	if a.Is4() {
+		b[8] = 4
+		v := a.As4()
+		copy(b[11:], v[:])
+	} else {
+		v := a.As16()
+		copy(b[11:], v[:])
+	}
+	binary.LittleEndian.PutUint16(b[9:11], observed.Port())
+	return b
+}
+
+func (s *Session) ping(now time.Time) {
+	s.pingSeq++
+	body := make([]byte, ctrl.PingMinSize+s.t.PingDataLength)
+	binary.LittleEndian.PutUint64(body[0:8], s.pingSeq)
+	binary.LittleEndian.PutUint64(body[8:16], uint64(now.Sub(s.start)))
+	binary.LittleEndian.PutUint16(body[16:18], uint16(s.t.PingDataLength))
+	copy(body[18:], "postqpn echo test data")
+	s.sendTo(ctrl.TypePing, body, s.remote)
+	s.nextPing = now.Add(s.t.PingInterval)
+}
+
+func (s *Session) onPong(body []byte, now time.Time) {
+	sent := time.Duration(binary.LittleEndian.Uint64(body[8:16]))
+	rtt := now.Sub(s.start) - sent
+	if rtt < 0 || rtt > time.Minute {
+		return
+	}
+	s.rtt = rtt
+	s.pongs++
+	if s.cfg.PrintPings {
+		s.out.Info("Encrypted ping %d: %s round trip (post-quantum epoch %d)", binary.LittleEndian.Uint64(body[0:8]), rtt.Round(100*time.Microsecond), s.pump.Epoch())
+	}
+}
+
+func (s *Session) sendClose(reason byte) {
+	if !s.locked {
+		return
+	}
+	for i := 0; i < s.t.CloseRepeat; i++ {
+		if i > 0 {
+			time.Sleep(s.t.CloseSpacing)
+		}
+		s.sendTo(ctrl.TypeClose, []byte{reason}, s.remote)
+	}
+}

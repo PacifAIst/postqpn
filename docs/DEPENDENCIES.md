@@ -27,7 +27,7 @@ Last verified: **2026-11-23** (Phase 0).
 | Latest stable on 2026-11-23 | **go1.27.4** (also supported: go1.26.11), from `https://go.dev/dl/?mode=json` |
 | Installed system Go on the dev machine | go1.26.5. With `GOTOOLCHAIN=auto` (the default), the `toolchain` line makes `go` download go1.27.4 as a checksum-verified module; the system install is not modified |
 | Why not 1.26 | The brief asks for the latest stable release ≥ 1.26. The Go 1.27 release notes list **no changes** to `crypto/hpke`, `crypto/mlkem`, `crypto/ecdh`, `crypto/hkdf` or `net/netip` |
-| Side effect | Go 1.27 requires **macOS 13 Ventura or later** (affects Phase 3 macOS support; documented in the README) |
+| Side effect | Go 1.27 requires **macOS 13 Ventura or later**. PostQPN therefore supports macOS 13+ only (approved by the owner 2026-11-23; stated in the README) |
 | Licence | BSD-3-Clause |
 
 ## 2. Standard library APIs (VERIFIED)
@@ -70,17 +70,23 @@ glue code from the plan.
 | `runtime/secret` | `Do(f func())`, `Enabled() bool` | **Experimental.** Exists only with `GOEXPERIMENT=runtimesecret`, outside the Go 1 compatibility promise. `Do` erases registers and stack only on **linux/amd64 and linux/arm64**; on every other platform it just calls `f` (read in `src/runtime/secret/secret.go`, go1.27.4). Go 1.27 adds: goroutines started inside `Do` also run in secret mode. **Not used by default**; Phase 3 may offer it behind a build flag |
 | `net`, `net/netip`, `net/http`, `flag`, `encoding/base32`, `encoding/base64`, `encoding/binary`, `time` | standard | No CLI framework, no logging library |
 
-## 3. `golang.org/x/crypto` (planned, Phase 1)
+## 3. `golang.org/x/crypto` (pinned in Phase 1)
 
 | | |
 |---|---|
-| Packages | `chacha20poly1305` (`New` for the control channel, `NewX` for bundles); later `argon2` (Phase 6 passphrase exports) |
-| Candidate versions | v0.59.0 (published 2026-11-11), v0.58.0 (2026-10-09) |
-| Decision | Pinned at the start of Phase 1: the newest release that is at least two weeks old by then and clean under `govulncheck` |
+| Pinned | **v0.58.0** (published 2026-10-09); `go.sum` `h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=` |
+| Brings in | `golang.org/x/sys` **v0.49.0** (indirect, needed by `chacha20poly1305`'s CPU feature detection); `go.sum` `h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=` |
+| Packages used | `chacha20poly1305`: `New` (control channel), `NewX` (bundles). Later `argon2` (Phase 6 passphrase exports) |
+| Why not v0.59.0 | Published 2026-11-11, under two weeks old when Phase 1 started |
 | Licence | BSD-3-Clause |
 
-Not added to `go.mod` in Phase 0, because no code imports it yet
-(`go mod tidy` would remove it).
+**govulncheck (2026-11-23): our code is affected by 0 vulnerabilities**
+(symbol and package level clean). It reports one *module-level* advisory,
+GO-2026-5932: "the `golang.org/x/crypto/openpgp` package is unmaintained,
+unsafe by design". PostQPN never imports `openpgp` (`go list -deps` confirms),
+so the advisory cannot affect it. The module version without the advisory is
+v0.59.0. Re-pin to it (or newer) at the start of Phase 3, when it is more
+than two weeks old.
 
 ## 4. wireguard-go (planned, Phase 3)
 
@@ -144,9 +150,39 @@ wireguard-go's own `go.mod` requires more than `golang.org/x/sys`:
 | `github.com/google/btree` | v1.1.2 (indirect, via gVisor) | Apache-2.0 | | Lite build only |
 | `golang.org/x/time` | v0.7.0 (indirect, via gVisor) | BSD-3-Clause | | Lite build only |
 
-All are AGPL-compatible. They will appear in `go.sum` from Phase 3, and some in
-`go.mod` as `// indirect`. **Owner approval needed before Phase 3** (brief
-rule 4: the brief only names x/sys).
+All are AGPL-compatible. **Owner decision (2026-11-23): x/net, x/time,
+google/btree and the Wintun Go loader are approved. gVisor must never be in the
+default build**; it is allowed only in the Store "Lite" build behind a build
+tag (brief section 9).
+
+### gVisor stays out of the default build (VERIFIED 2026-11-23)
+
+Checked with a throwaway module that imports exactly what the Phase 3 default
+build will import (`wireguard/conn`, `wireguard/device`, `wireguard/tun`) at
+the pinned commit, built with go1.27.4:
+
+- **(a) Does `wireguard-go/tun` pull gVisor in unconditionally? No.** In the
+  whole module only two files import `gvisor.dev/...`: `tun/netstack/tun.go`
+  (the separate `tun/netstack` package) and `tun/offload_linux_test.go` (a
+  test file, never compiled into a binary). The `tun` package itself does not
+  import gVisor on any OS.
+- **(b) How the default build excludes it.** Simply by never importing
+  `golang.zx2c4.com/wireguard/tun/netstack`. Go compiles only packages that
+  are imported. The Lite build (Phase 5) will import `tun/netstack` only
+  from files guarded by `//go:build lite`, so the default build cannot reach
+  it.
+- **(c) `go list -deps` result.** For linux, windows and darwin, each on amd64
+  and arm64: **0** packages matching `gvisor` or `netstack`. After
+  `go mod tidy`, gVisor is not even an `// indirect` requirement in `go.mod`
+  (only wireguard, x/crypto, x/net, x/sys and wintun are).
+- **One honest caveat:** `go.sum` *does* list checksum lines for gVisor,
+  google/btree and x/time. `go mod tidy` records the checksums of modules that
+  the **tests** of imported packages need (here, the Linux offload test in
+  `tun`). Checksum lines do not compile anything into the binary.
+- **Enforced:** from Phase 3, CI runs
+  `go list -deps ./cmd/postqpn | grep -i -E 'gvisor|netstack'` for each target
+  OS and fails if it prints anything. Today the check trivially passes (no
+  wireguard-go import yet) and is already in CI.
 
 ## 5. `wintun.dll` (planned, Phase 3, Windows full build only)
 
@@ -171,20 +207,22 @@ not legal advice):
   promote PostQPN without written consent. "Built on WireGuard®" as a factual
   statement in docs is the brief's position; keep Wintun out of marketing.
 
-### ⚠ AGPL interaction (owner decision)
+### AGPL interaction (decided 2026-11-23)
 
 `wintun.dll` is not an AGPL "System Library" (it is not part of Windows), and
 its licence is not AGPL-compatible. The FSF's guidance for a GPL-family program
 that uses a non-free library outside the system-library exception is that
 **the copyright holders add an explicit additional permission** (GPLv3/AGPLv3
-section 7) allowing that combination. For PostQPN this means one of:
+section 7) allowing that combination.
 
-1. Add a short "wintun.dll linking exception" to the licence notice before
-   Phase 3 (and before outside contributions arrive, which ties in with brief
-   decision #4, DCO vs CLA), or
-2. Do not ship `wintun.dll` and the full Windows tunnel at all (Store "Lite" build
-   only), or
-3. Get legal advice.
+**Owner decision:** contributions go under a CLA (brief decision #4), and a
+narrow **Wintun linking exception** is appended to [LICENSE](../LICENSE) and
+summarised in the README. It names only the unmodified `wintun.dll`, used
+through `wintun.h`; further libraries need an explicit, named addition; all
+PostQPN code stays AGPL-3.0-only. The wording follows the FSF's template for
+GPL-incompatible libraries. It is marked **DRAFT, pending legal review**, and
+must be reviewed before the repository goes public and before the first
+external contribution.
 
 This does not affect Phases 1 and 2, the Linux and macOS builds, or the Store
 Lite build (which uses gVisor, Apache-2.0, and no driver).
@@ -200,6 +238,13 @@ module's Go version.
 | govulncheck | **v1.9.0** (published 2026-10-11) | v1.10.0 (2026-11-17) skipped under the two-week rule; vulnerability **data** is fetched live from vuln.go.dev either way |
 | gofmt, go vet | toolchain | |
 
+CI (`.github/workflows/ci.yml`) pins its actions by commit SHA:
+`actions/checkout` v7.0.1 = `3d3c42e5aac5ba805825da76410c181273ba90b1`
+(2026-07-20) and `actions/setup-go` v7.0.0 =
+`b7ad1dad31e06c5925ef5d2fc7ad053ef454303e` (2026-07-16; v7.1.0 of 2026-11-17
+skipped under the two-week rule). CI runs staticcheck and govulncheck with
+`go run` at the versions above.
+
 ## 7. Explicitly not used
 
 pion/stun, pion/ice, cobra, viper, any logging framework, UPX. The gVisor stack
@@ -209,6 +254,7 @@ is allowed only in the Store Lite build, behind the `lite` build tag (Phase 5).
 
 | When | Re-check |
 |---|---|
-| Phase 1 start | Pin x/crypto; `govulncheck`; whether Go 1.27.x has a newer patch |
+| Phase 1 start | ✔ Done 2026-11-23: x/crypto v0.58.0, x/sys v0.49.0; go1.27.4 still the latest patch |
+| Phase 3 start | Re-pin x/crypto to ≥ v0.59.0 (clears GO-2026-5932) |
 | Phase 3 start | wireguard-go commit still current and unchanged `conn.Bind`; owner OK on transitive deps; wintun licence decision; `ecdh` vs wireguard-go public key equality |
 | Every release | `govulncheck`, toolchain patch level, `go mod verify` |

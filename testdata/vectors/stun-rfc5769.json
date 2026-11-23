@@ -1,0 +1,18 @@
+{
+  "comment": "Sample responses from RFC 5769 sections 2.2 and 2.3, extracted byte for byte from the RFC text. Published third-party vectors.",
+  "rfc5769_txt_sha256": "d1c053153cae0e977044439b1fe1cfb5a5255fbe33050f58f9d80772542982ab",
+  "responses": [
+    {
+      "name": "RFC 5769 2.2 IPv4",
+      "message": "0101003c2112a442b7e7a701bc34d686fa87dfae8022000b7465737420766563746f7220002000080001a147e112a643000800142b91f599fd9e90c38c7489f92af9ba53f06be7d780280004c07d4c96",
+      "transaction_id": "b7e7a701bc34d686fa87dfae",
+      "mapped": "192.0.2.1:32853"
+    },
+    {
+      "name": "RFC 5769 2.3 IPv6",
+      "message": "010100482112a442b7e7a701bc34d686fa87dfae8022000b7465737420766563746f7220002000140002a1470113a9faa5d3f179bc25f4b5bed2b9d900080014a382954e4be67bf11784c97c8292c275bfe3ed4180280004c8fb0b4c",
+      "transaction_id": "b7e7a701bc34d686fa87dfae",
+      "mapped": "[2001:db8:1234:5678:11:2233:4455:6677]:32853"
+    }
+  ]
+}

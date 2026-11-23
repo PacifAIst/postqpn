@@ -2,9 +2,11 @@
 
 > **⚠ Experimental, unaudited. Do not rely on it for life-critical security.**
 >
-> **Status: design phase (Phase 0).** Nothing works yet. The design documents
-> in [`docs/`](docs/) are up for review; no networking or cryptographic code
-> exists so far.
+> **Status: Phase 1 of 6.** The core works inside one process:
+> `postqpn selftest` runs two peers over loopback through pairing, path
+> discovery, three post-quantum key exchanges and an encrypted echo.
+> `postqpn stun` shows your network type. There is **no tunnel yet**
+> (Phase 3).
 
 **PostQPN connects your own devices through a private, post-quantum-encrypted
 tunnel: free, with no accounts, no subscriptions and no router settings.**
@@ -71,7 +73,9 @@ Details: [architecture](docs/ARCHITECTURE.md) · [protocol](docs/PROTOCOL.md) ·
 
 ## Requirements (planned)
 
-- One `postqpn` binary per device: Windows, Linux, or macOS 13 or later.
+- One `postqpn` binary per device: Windows, Linux, or **macOS 13 Ventura or
+  later** (Go 1.27, which PostQPN is built with, no longer supports older
+  macOS). On macOS, installation will be through a Homebrew tap.
 - Creating the tunnel's network interface needs **administrator rights** on
   every operating system (`sudo` on Linux and macOS, "Run as administrator" on
   Windows). Linux packages will remove the need for `sudo`. A Microsoft Store
@@ -89,14 +93,14 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/postqpn
 ./postqpn version
 ```
 
-At this stage the binary only prints its version.
+Then try `./postqpn selftest` and `./postqpn stun`.
 
 ## Roadmap
 
 | Phase | What |
 |---|---|
-| 0 | Design documents (now) |
-| 1 | Core modules and an in-process self-test |
+| 0 | Design documents ✔ |
+| 1 | Core modules and an in-process self-test ✔ |
 | 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) |
 | 3 | The real tunnel on Linux, Windows and macOS |
 | 4 | Automatic invite exchange, relays, IPv6-first, background service |
@@ -108,6 +112,16 @@ At this stage the binary only prints its version.
 PostQPN is licensed under the [GNU Affero General Public License v3.0
 only](LICENSE). Every source file carries
 `SPDX-License-Identifier: AGPL-3.0-only`.
+
+**Wintun linking exception (draft, pending legal review).** The full Windows
+tunnel needs `wintun.dll`, a driver library from WireGuard LLC whose licence is
+not AGPL-compatible. The end of [LICENSE](LICENSE) adds a narrow AGPL
+section 7 permission: you may convey PostQPN combined with that one,
+unmodified library. It covers no other library, and all PostQPN code stays
+AGPL-3.0-only. The Linux, macOS and Microsoft Store builds do not use Wintun.
+
+Contributions require a Contributor License Agreement; see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 PostQPN is built on WireGuard®. "WireGuard" is a registered trademark of Jason
 A. Donenfeld. PostQPN is not affiliated with or endorsed by the WireGuard

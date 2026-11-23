@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package ui
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"sync"
+)
+
+// Code is a documented exit code (docs/ARCHITECTURE.md section 7).
+type Code int
+
+// Exit codes.
+const (
+	CodeOK          Code = 0
+	CodeInternal    Code = 1
+	CodeUsage       Code = 2
+	CodeBadCode     Code = 3
+	CodeExpired     Code = 4
+	CodeNoPath      Code = 5
+	CodePQFailed    Code = 6
+	CodePeerClosed  Code = 7
+	CodeLost        Code = 8
+	CodeAdmin       Code = 9
+	CodeUnreachable Code = 10
+	CodeTunnel      Code = 11
+	CodeInterrupted Code = 130
+)
+
+// Problem is everything a user needs when something fails: what happened,
+// what they can do, and the exit code. It never contains key material.
+type Problem struct {
+	What string
+	Do   string
+	Code Code
+}
+
+func (p *Problem) Error() string { return p.What }
+
+// Printer writes one plain-English line per step. It is safe for concurrent
+// use. It has no method that accepts key material.
+type Printer struct {
+	mu     sync.Mutex
+	w      io.Writer
+	ascii  bool
+	prefix string
+}
+
+// NewPrinter writes to w. Set POSTQPN_ASCII=1 for consoles without UTF-8.
+func NewPrinter(w io.Writer) *Printer {
+	return &Printer{w: w, ascii: os.Getenv("POSTQPN_ASCII") == "1"}
+}
+
+// WithPrefix returns a printer that starts every line with prefix (used by
+// selftest to tell the two in-process peers apart).
+func (p *Printer) WithPrefix(prefix string) *Printer {
+	return &Printer{w: p.w, ascii: p.ascii, prefix: prefix}
+}
+
+func (p *Printer) sym(utf, ascii string) string {
+	if p.ascii {
+		return ascii
+	}
+	return utf
+}
+
+func (p *Printer) line(mark, s string) {
+	if p == nil || p.w == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, l := range strings.Split(s, "\n") {
+		m := mark
+		if i > 0 {
+			m = strings.Repeat(" ", len([]rune(mark)))
+		}
+		fmt.Fprintf(p.w, "%s%s%s\n", p.prefix, m, l)
+	}
+}
+
+// OK reports a step that succeeded.
+func (p *Printer) OK(format string, a ...any) {
+	p.line(p.sym("✔ ", "[ok] "), fmt.Sprintf(format, a...))
+}
+
+// Wait reports something PostQPN is waiting for.
+func (p *Printer) Wait(format string, a ...any) {
+	p.line(p.sym("… ", "...  "), fmt.Sprintf(format, a...))
+}
+
+// Info prints an indented detail line.
+func (p *Printer) Info(format string, a ...any) { p.line("  ", fmt.Sprintf(format, a...)) }
+
+// Warn reports something the user should know but that is not fatal.
+func (p *Printer) Warn(format string, a ...any) {
+	p.line(p.sym("! ", "[!]  "), fmt.Sprintf(format, a...))
+}
+
+// Problem prints a failure with its "what you can do" line.
+func (p *Printer) Problem(pr *Problem) {
+	p.line(p.sym("✖ ", "[!!] "), pr.What)
+	if pr.Do != "" {
+		p.line("  ", "What you can do: "+pr.Do)
+	}
+}
+
+// Problems a user can hit. Each has one fixed wording.
+var (
+	BadCode = &Problem{
+		What: "This invite or reply code could not be read.",
+		Do:   "Check that you copied all of it (it is long; chat apps sometimes cut it), or ask for a new one.",
+		Code: CodeBadCode,
+	}
+	WrongSecret = &Problem{
+		What: "The invite could not be decrypted: the secret part (#k=…) does not match, or the file was changed.",
+		Do:   "Use the complete link, including everything after #k=, or ask for a new invite.",
+		Code: CodeBadCode,
+	}
+	WrongReplyCode = &Problem{
+		What: "That reply code could not be decrypted: it does not belong to this invite, or it was changed.",
+		Do:   "Ask your friend to send the reply code again, complete.",
+		Code: CodeBadCode,
+	}
+	OtherVersion = &Problem{
+		What: "This was made by a different version of PostQPN.",
+		Do:   "Make sure both devices run the same PostQPN version.",
+		Code: CodeBadCode,
+	}
+	NeedsNewerVersion = &Problem{
+		What: "This invite uses a feature that this version of PostQPN does not have yet.",
+		Do:   "Update PostQPN on this device.",
+		Code: CodeBadCode,
+	}
+	WrongKind = &Problem{
+		What: "This is a reply code, not an invite (or the other way round).",
+		Do:   "The inviter runs `postqpn invite` and pastes the PQR1-… reply code; the joiner runs `postqpn join` with the link or the PQN1-… invite.",
+		Code: CodeBadCode,
+	}
+	InviteExpired = &Problem{
+		What: "This invite has expired (invites are valid for 10 minutes by default).",
+		Do:   "Ask for a new invite: run `postqpn invite` again.",
+		Code: CodeExpired,
+	}
+	ClockWrong = &Problem{
+		What: "This invite seems to come from the future, so the clock on one of the devices is probably wrong.",
+		Do:   "Check the date, time and time zone settings on both devices, then try a new invite.",
+		Code: CodeExpired,
+	}
+	AlreadyUsed = &Problem{
+		What: "This invite has already been used.",
+		Do:   "Run `postqpn invite` again for a new one.",
+		Code: CodeExpired,
+	}
+	ReplyForOtherInvite = &Problem{
+		What: "This reply code belongs to a different invite.",
+		Do:   "Ask your friend to join the invite you just created and send their new reply code.",
+		Code: CodeBadCode,
+	}
+	MappingChanged = &Problem{
+		What: "Your public network address changed while waiting for the reply, so the invite no longer points to this device.",
+		Do:   "Run `postqpn invite` again and share the new link.",
+		Code: CodeExpired,
+	}
+	PQRound0Failed = &Problem{
+		What: "Your devices found each other, but the post-quantum key exchange did not complete. " +
+			"Its messages are larger (about 1.2 KB) than the earlier probes, and something on the network seems to drop large UDP packets.",
+		Do:   "Try again. If it keeps failing, try a different network (some mobile and hotel networks drop large UDP packets) and tell us which one.",
+		Code: CodePQFailed,
+	}
+	PQStale = &Problem{
+		What: "Session ended because the post-quantum key couldn't be refreshed for 30 minutes — this is a safety feature.",
+		Do:   "Run postqpn invite again to reconnect.",
+		Code: CodePQFailed,
+	}
+	PQVerifyFailed = &Problem{
+		What: "The post-quantum key exchange failed its integrity check, so the session was stopped. There is no fallback to weaker encryption.",
+		Do:   "Start a new invite. If it happens again, please report it: it means a bug, or someone interfering with the connection.",
+		Code: CodePQFailed,
+	}
+	PeerClosed = &Problem{
+		What: "Your peer ended the session.",
+		Code: CodePeerClosed,
+	}
+	PeerClosedStale = &Problem{
+		What: "Your peer ended the session because the post-quantum key couldn't be refreshed for 30 minutes — this is a safety feature.",
+		Do:   "Run postqpn invite again to reconnect.",
+		Code: CodePeerClosed,
+	}
+	ConnectionLost = &Problem{
+		What: "The connection to your peer was lost (nothing heard for 60 seconds).",
+		Do:   "Check both devices' internet connection, then start a new invite.",
+		Code: CodeLost,
+	}
+	NoSTUNAnswer = &Problem{
+		What: "No STUN server answered. This network may block UDP, or this device is offline.",
+		Do:   "Check your internet connection. On a strict network (office, hotel), try another one. You can name a different server with --stun host:port.",
+		Code: CodeUnreachable,
+	}
+	Interrupted = &Problem{
+		What: "Stopped. Keys were erased from memory.",
+		Code: CodeInterrupted,
+	}
+)
+
+// NoPath explains a failed path search using both sides' NAT hints.
+func NoPath(bothHard bool) *Problem {
+	if bothHard {
+		return &Problem{
+			What: "Both networks block direct connections (hard NAT on both sides).",
+			Do:   "Try from a different network, turn on IPv6 on your router, or use a VPS relay (coming in a later version).",
+			Code: CodeNoPath,
+		}
+	}
+	return &Problem{
+		What: "No direct path to the other device was found.",
+		Do:   "Run `postqpn stun` on both devices to see their network types. Try again, or try from a different network. A firewall may be blocking UDP.",
+		Code: CodeNoPath,
+	}
+}
+
+// DownloadFailed explains a failed invite download.
+func DownloadFailed(host, detail string) *Problem {
+	return &Problem{
+		What: fmt.Sprintf("The invite could not be downloaded from %s (%s).", host, detail),
+		Do:   "Check the link. Open it in a browser WITHOUT the #k=… part: a small file should download. If you see a web page or an error, the file is not where the link says.",
+		Code: CodeUnreachable,
+	}
+}
+
+// Usage reports a command-line mistake.
+func Usage(msg string) *Problem {
+	return &Problem{What: msg, Do: "Run `postqpn help` to see the commands.", Code: CodeUsage}
+}
+
+// Internal reports a bug.
+func Internal(where string) *Problem {
+	return &Problem{
+		What: "Something went wrong inside PostQPN (" + where + "). This is a bug.",
+		Do:   "Please report it at https://github.com/PacifAIst/postqpn/issues with the command you ran.",
+		Code: CodeInternal,
+	}
+}

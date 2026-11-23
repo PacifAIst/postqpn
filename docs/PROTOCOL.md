@@ -1,8 +1,12 @@
 # PostQPN protocol, version 1 (draft)
 
-**Status: DRAFT for review (Phase 0). Not implemented yet. Not audited.**
-Nothing in this document may be implemented before the owner approves it
-(brief rule 2). Test vector *values* are generated in Phase 1 (section 14).
+**Status: v1 draft, design approved by the owner on 2026-11-23. Not audited.**
+An external review is required before Phase 3 (brief decision #9). Concrete
+test vectors are in section 14 and `testdata/vectors/`.
+
+Where the brief's sections went: brief §4.3 key schedule → section 4 here;
+§4.4 control channel → 7; §4.5 pump and key switch → **9**; §4.6 safety
+number → **10**; §5 rendezvous → 5; §6 NAT traversal → 8.
 
 This document specifies everything PostQPN puts on the wire or in a file:
 the key schedule, the invite and reply bundles, socket demultiplexing, the
@@ -481,6 +485,8 @@ candidates, which carry the mapped port.
 
 ### 9.1 Shape
 
+Concrete values for rounds 0 and 1 are in sections 14.2 and 14.3.
+
 Four messages. Only I ever retransmits; R answers duplicates from a cache. This
 is the packet-loss pattern of the Rosenpass whitepaper ("Dealing with Packet
 Loss": the initiator retransmits until it gets a response; the responder never
@@ -522,7 +528,7 @@ sequenceDiagram
 | PENDING(n) | the same PUMP_PK again (same `commit ‖ ek`) | resend the cached PUMP_CT (never encapsulate twice) |
 | PENDING(n) | a *different* PUMP_PK for round n | reject |
 | PENDING(n) | PUMP_ACK under `next` | check `H("postqpn v1 commit" ‖ nonce_I) = commit` and `conf_I` (failure → fail closed); **install** `psk_{n+1}` (`prev ← cur`, `cur ← next`); erase `psk_n`, `ss_n`; send PUMP_DONE and cache it; if n = 0 compute the safety number; → IDLE(n + 1) |
-| IDLE(n + 1) | the same PUMP_ACK again | resend the cached PUMP_DONE (cache dropped at the next PUMP_PK or after 60 s) |
+| IDLE(n + 1) | the same PUMP_ACK again | resend the cached PUMP_DONE (the cache is dropped at the next PUMP_PK) |
 | IDLE(n + 1) | a late PUMP_PK for round n (arrives under `prev`) | ignore |
 
 R never sends anything under `next` before it installs. That is why I may
@@ -556,12 +562,23 @@ rather than hidden.
 - `conf_R`, `conf_I` or the commitment fails to verify → this cannot happen
   without a bug or an attacker who holds the current chain key: send CLOSE
   (reason 2) and tear down. There is no retry with weaker settings.
+- **Round 0 has its own deadline, `ROUND0_TIMEOUT` = 30 s** after the path
+  locks. Until round 0 completes, both peers are in the visible state
+  *"waiting for post-quantum key exchange…"* (never "connected"). If the
+  deadline passes, both fail closed with a message that names the
+  post-quantum exchange specifically, and says the path itself worked but the
+  ~1.2 KB key-exchange packets did not get through. That is the typical
+  symptom of a network dropping large UDP packets. Exit code 6. This keeps
+  the failure distinguishable from any later WireGuard problem (Phase 3,
+  exit code 11).
 - `cur` older than `PSK_WARN_AGE` (10 min) → `status` and the console warn
   "post-quantum key refresh is stalled".
 - `cur` older than `PSK_MAX_AGE` (30 min) → send CLOSE (reason 1), erase, exit
-  with the post-quantum failure code. Rosenpass overwrites WireGuard's PSK with
-  a random value when no new key arrives in time; tearing down is the
-  equivalent here, and it gives a clear message.
+  with code 6 and the message: *"Session ended because the post-quantum key
+  couldn't be refreshed for 30 minutes — this is a safety feature. Run
+  postqpn invite again to reconnect."* Rosenpass overwrites WireGuard's PSK
+  with a random value when no new key arrives in time; tearing down is the
+  equivalent here.
 - There is no classical-only mode and no path that skips the pump (brief
   rule 5).
 
@@ -655,39 +672,130 @@ attempt, and each new attempt needs a new, human-visible invite.
 | Pump interval | 120 s ± 10 s uniform jitter |
 | Pump retransmission | 1, 2, 4, 8 s, then every 8 s |
 | `PREV_GRACE` | 30 s |
+| `ROUND0_TIMEOUT` (after the path locks) | 30 s |
 | `PSK_WARN_AGE` / `PSK_MAX_AGE` | 600 s / 1800 s |
-| PUMP_DONE cache lifetime | 60 s |
 | CLOSE repetitions | 3, 100 ms apart |
 | Send counter limit | 2⁶⁰ |
 
-## 14. Test vectors (generated in Phase 1)
+## 14. Test vectors
 
-Phase 1 generates each vector deterministically (`testing/cryptotest.SetGlobalRandom`
-for randomness, `KEM.DeriveKeyPair` for X-Wing keys), stores it as JSON in
-`testdata/vectors/`, checks it in a table test, and copies it into an appendix
-here. Planned vectors:
+Committed in `testdata/vectors/` and checked by every `go test ./...`:
 
-1. **Pairing keys:** `S` → `prk_p`, `k_a2b`, `k_b2a`; fixed `invite_pt` and
-   `reply_pt` → `th_0`, `psk_0`.
-2. **Epoch keys:** `psk_n` → `kc_i2r`, `kc_r2i`, `kconf`, `wgpsk`.
-3. **Invite:** `S`, nonce, plaintext → 558-byte frame, file name rules,
-   text invite, link.
-4. **Reply:** same for the 270-byte frame and the `PQR1-` code.
-5. **Control packet:** key, type, epoch, counter, body → datagram; a
-   fragmented PUMP_PK.
-6. **Pump round 0:** fixed X-Wing seed, `nonce_I`, randomness → `ek`, `enc`,
-   `ss_0`, `th_1`, `psk_1`, `conf_R`, `conf_I`, safety number.
-7. **Replay window:** counter sequences → accept/reject.
-8. **Mux:** datagram prefixes → class.
-9. **STUN:** the RFC 5769 sample responses (IPv4 and IPv6 `XOR-MAPPED-ADDRESS`)
-   → parsed address. These are published third-party vectors.
-10. **Negative vectors:** each validation rule of 5.7 and 7.x, one input that
-    breaks it.
+| File | Contents | Checked by |
+|---|---|---|
+| `pqkex.json` | Pairing keys, `th_0`, `psk_0`, epoch keys, pump rounds 0 and 1 with every intermediate value, safety number | `internal/pqkex`: `TestVectors`, `TestVectorPumpResponderMatchesSpec` (drives a real responder `Pump` with the vector's PUMP_PK); `tools/vectorcheck.py` |
+| `bundle.json` | Invite and reply frames, text forms, file name, link, and 18 negative vectors (one per validation rule) | `internal/bundle`: `TestVectors`; `tools/vectorcheck.py` (encodings) |
+| `ctrl.json` | 7 control packets, including a two-fragment PUMP_PK and an epoch-1 packet; 2 replay-window sequences whose expectations were computed by hand from section 7.3 | `internal/ctrl`: `TestVectors`, `TestReplayVectors`; `tools/vectorcheck.py` (headers, lengths) |
+| `stun-rfc5769.json` | The RFC 5769 sample responses (third-party vectors, extracted byte for byte from the RFC text) | `internal/stun`: `TestRFC5769` |
 
-Go's `crypto/hpke` is already tested upstream against the draft's X-Wing
-vectors. Our vectors test **our use** of it (labels, `info`, exporter context).
+**How they were made.** Fixed, obviously fake inputs (the pairing secret is
+the bytes `00 01 … 1f`); X-Wing key pairs from `KEM.DeriveKeyPair`; the one
+encapsulation per round under `testing/cryptotest.SetGlobalRandom`.
+Regenerating with `go test ./internal/pqkex -run TestGenerateVectors -update`
+reproduces every file byte for byte (checked).
 
-## 15. Changes from the brief (for owner approval)
+**Independent check.** `tools/vectorcheck.py` uses only Python's standard
+library and recomputes every SHA-256, HMAC and HKDF value directly from the
+formulas in this document. It shares no code with the Go implementation. It
+takes `ss_n` and the AEAD outputs from the files, because Python's standard
+library has neither ML-KEM nor ChaCha20-Poly1305. Those come from Go's
+`crypto/hpke` (tested upstream against the draft's X-Wing vectors) and
+`golang.org/x/crypto`.
+
+Key values below are rendered from the files by `tools/vectors_md.py`, not
+copied by hand.
+
+### 14.1 Key schedule and pairing (`pqkex.json`)
+
+| Value | Hex |
+|---|---|
+| `secret` | `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` |
+| `prk_p` | `4788f5fd44699460b1c6f6f09be342e854065723859e8b38c31f418a77e7a87b` |
+| `k_a2b` | `f31d2b9519b13dd4accd1cd9b18b236b12cd55d8902a2602724fdc8ca456c741` |
+| `k_b2a` | `261cdfb7d1f5af19afd35b74d3c4b2e24e09dad8094a2adca159b9fbf790fe46` |
+| `invite_pt` | 512 bytes, SHA-256 `de13d213e2ce6b21c449aff617098d4be324b790d9849d96dfac6c1b6df81eea` |
+| `reply_pt` | 224 bytes, SHA-256 `028a05da99cef71f70a45f7ab76d11037eafdc9950644e4131cf75b91b29d6fc` |
+| `th_0` | `c26d0e50e827e9fe8a247e5ec0551f01f39ee988a4f4db8fdbf3c5a7e35ab755` |
+| `psk_0` | `00c1af178e9ac194b7aef6afe97cb9d821372094068cbb12b114d7f312ead706` |
+| `kc_i2r (epoch 0)` | `a6d33b036e3892bab9962e94c77075f365fb6583acd09e9478ee6a48ba8750b0` |
+| `kc_r2i (epoch 0)` | `628915967a76ced86ccef58f622a8f287e99f25bb2110a0f2a5d0258bd85af5f` |
+| `kconf (epoch 0)` | `5d7526657f427727dcddaaa0e154f3ebe17b55165517bb2df99df9b622a26167` |
+| `wgpsk (epoch 0)` | `ac4527c3f4e097971be77ca5a8ce39e9aeeaf00f96f2ac2a7c4d3ba39c1d3ebc` |
+
+### 14.2 Pump round 0 (`pqkex.json`, rounds[0])
+
+| Value | Hex |
+|---|---|
+| `xwing_ikm` | `2d1f321073514e831b4f86416215f41113caa76aae19ed116fb29829f9b94b4a` |
+| `ek` | 1216 bytes, SHA-256 `574c89c6488792dcf545358ece87b530a374f0290c91a6fabd8baf17eb54bcc7` |
+| `nonce_i` | `8f4239cb7876168ceeccfd3f92b7a7e10c2f994dc1433ba437acee1bd3ba6b0d` |
+| `commit` | `0229f72b5d7a25e54fd7d0dfd6a7ea3cd26942044667f4c36cbf66b56ab8a82f` |
+| `hpke_info` | 55 bytes, SHA-256 `11c8a3546ab353563fdc9e310d6dd300bc04990f28fec20163c8f426667e434c` |
+| `enc` | 1120 bytes, SHA-256 `b5a60384335fa1b98f73e2fc5db85db1358b5725c889a49ba7fb08834c6cf03a` |
+| `ss_n` | `55beeb12a150c9834888e7023b6fdfad6cd804c228e760f618ee41f5546e3af8` |
+| `th_next` | `426ee188bf230a59d31ab6a4adb12ed26d35c42f1788b577fc17dd328522c43a` |
+| `psk_next` | `f9e2634257ba95e298941af7793f8cfd3238af347c10eac3b1f51cb96a194f87` |
+| `conf_r` | `e96deb14502deb4240d76a780c178b39dfc0aa062bb7ced8fdddba1ccc13fd3b` |
+| `conf_i` | `97f6e4318507c61bd71a35274d8386f6ba8e8ef8371ac1f8b4c6365ec90f1b6f` |
+| `safety number` | `740 819  (value 740819)` |
+
+### 14.3 Pump round 1 (`pqkex.json`, rounds[1])
+
+| Value | Hex |
+|---|---|
+| `xwing_ikm` | `a34ed6302d9885328c91dec21f1a53c3f6c72fd698828b1e0c1df47264590e96` |
+| `ek` | 1216 bytes, SHA-256 `c1b4eacc679e8cfb49fcbc17d3f05fffcadfd2268a7b4eee5a8d190c5f693a2c` |
+| `nonce_i` | `ccfe3363a64e93ddbfcd295ed3dad3774ec9b286d3a8d06b17af7e0270170f13` |
+| `commit` | `ca050a6e736b63fb6bc156b10ba7a0444d7bacbb40b2d9122cbd3e3cfe3dafcc` |
+| `hpke_info` | 55 bytes, SHA-256 `1bbeca96cfcdfcc01a813e9514ad6a98b2a0840ac224acd907a2730685499c5e` |
+| `enc` | 1120 bytes, SHA-256 `a04da07354cc9e1849605b41e3f8e26112c9d1e208dcdbd4abebfd53dc60dbab` |
+| `ss_n` | `f351f06c6782182641a9ccb801ac77821e55dcc3c1b622afe824568725c5aee9` |
+| `th_next` | `c7a8e5792e3fd5c6245688cdeecf9537abd2d84a1f4bce1bac9a669fe8ee20e7` |
+| `psk_next` | `cdcd9f649afd81b5e91218d7a3e2aab45e405ebb63c3c3adea9d77397a22094a` |
+| `conf_r` | `57fb0e477ba93f37d148b424b03322eadce017958a2facde691c8e02f6557a3c` |
+| `conf_i` | `b52353efda03dc6711354da6aff3d28e4daaf4bd72c2d27add7be15686ac4a5c` |
+
+### 14.4 Bundles (`bundle.json`)
+
+| Value | Content |
+|---|---|
+| `secret (text)` | `AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPQ` |
+| `invite frame` | 558 bytes, SHA-256 `d67e390cebcc5f4a03c6a6dd703771c548a9d18d6065559aab92aed8a06ebfaa` |
+| `reply frame` | 270 bytes, SHA-256 `0fd081929c7a98a290001c319fd6288db78cc6acc97d07ef2cdeac95551373e6` |
+| `invite text (first 40 chars)` | `PQN1-UFFOMQEBwMHCw8TFxsfIycrLzM3Oz9DR0tP…` |
+| `reply code (first 40 chars)` | `PQR1-UFFOMQEC4OHi4-Tl5ufo6err7O3u7_Dx8vP…` |
+| `file name` | `invite-eercgjbfey.pqn` |
+| `link` | `https://example.com/pq/invite-eercgjbfey.pqn#k=AAAQEAYEAUDAOCAJBIFQYDIOB4IBCEQTCQKRMFYYDENBWHA5DYPQ` |
+
+Negative vectors: 18 frames, each breaking one rule of section 5.7 (tampered ciphertext → `ErrDecrypt`; unknown version → `ErrVersion`; bad magic → `ErrFormat`; truncated frame → `ErrFormat`; reply offered as invite → `ErrKind`; non-zero padding → `ErrInvalid`; nine candidates → `ErrInvalid`; unknown NAT hint → `ErrInvalid`; mailbox flag (Phase 4) → `ErrUnsupported`; reserved flag bit → `ErrInvalid`; wrong role byte → `ErrInvalid`; loopback candidate → `ErrInvalid`; invite expired → `ErrExpired`; invite from the future → `ErrNotYetValid`; reply for another invite → `ErrSession`; reply reuses the inviter's key → `ErrInvalid`; invite offered as reply → `ErrKind`; reply under the invite key → `ErrDecrypt`).
+
+### 14.5 Control packets (`ctrl.json`)
+
+| Packet | Sender, epoch, counter | Datagram(s) |
+|---|---|---|
+| probe | initiator, 0, 0 | `500000000000000000000000dd5e4f4abf6dfde35d07a13e09f8debbe1d41d2da035e49d1b` |
+| probe reply | responder, 0, 0 | `51000000000000000000000091fc5d5639fe53831695b758c7da430fbae6bad45d416ec166428fcf24c18ff6565450699ff21d174bc769` |
+| ping | initiator, 0, 7 | `560000000700000000000000b296b6bee77115f86381cfb78fc47a9de17935faf518775497e6f39d2894170bf86901742bcf02` |
+| pong | responder, 0, 3 | `57000000030000000000000053974942ef93bcf148c5ae5001a7d6c821eb27f474fe41edfda200766e5b610c92d3d761355a0e` |
+| pump pk, two fragments | initiator, 0, 5 | 1200 B, SHA-256 `a9498ca6d4931f96…`; 116 B, SHA-256 `f47952a70ddd3a55…` |
+| pump done under epoch 1 | responder, 1, 0 | `55000100000000000000000084aecc903707409270455c3d8d35874e` |
+| close | responder, 1, 1 | `580001000100000000000000387d9ed5a09cd2704568a8fe5ed3c3e548` |
+
+Replay window, "window edges and limit" (✓ accepted, ✗ rejected): 0✓, 0✗, 1✓, 2047✓, 2048✓, 0✗, 1✗, 2✓, 3000✓, 952✗, 953✓, 2999✓, 3000✗, 1152921504606846975✓, 1152921504606846976✗
+
+Replay window, "reordering inside the window" (✓ accepted, ✗ rejected): 100✓, 50✓, 99✓, 101✓, 50✗, 2147✓, 99✗, 100✗
+
+### 14.6 STUN (`stun-rfc5769.json`)
+
+RFC 5769 sections 2.2 and 2.3, extracted byte for byte (RFC text SHA-256 `d1c053153cae0e977044439b1fe1cfb5a5255fbe33050f58f9d80772542982ab`):
+- RFC 5769 2.2 IPv4: mapped address `192.0.2.1:32853`
+- RFC 5769 2.3 IPv6: mapped address `[2001:db8:1234:5678:11:2233:4455:6677]:32853`
+
+## 15. Changes from the brief (all approved by the owner, 2026-11-23)
+
+Conditions attached to the approval of #3: the waiting state must be visible
+in the CLI and in `status`, and a failed round 0 must produce its own
+plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
 
 | # | Brief | This draft | Why |
 |---|---|---|---|

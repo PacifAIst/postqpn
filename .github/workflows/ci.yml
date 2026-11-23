@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: go version
+      - run: go mod verify
+      - run: go vet ./...
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go test -count=1 ./...
+      - name: selftest (two peers over loopback, three post-quantum epochs)
+        run: go run ./cmd/postqpn selftest
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: race detector
+        run: go test -race -count=1 ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: gVisor stays out of the default build (docs/DEPENDENCIES.md section 4)
+        run: |
+          for os in linux windows darwin; do for arch in amd64 arm64; do
+            if GOOS=$os GOARCH=$arch go list -deps ./cmd/postqpn | grep -i -E 'gvisor|netstack'; then
+              echo "gVisor reached the default build for $os/$arch"; exit 1
+            fi
+          done; done
+      - name: SPDX header on every Go file
+        run: |
+          bad=$(git ls-files '*.go' | while read -r f; do head -1 "$f" | grep -qx '// SPDX-License-Identifier: AGPL-3.0-only' || echo "$f"; done)
+          test -z "$bad" || { echo "$bad"; exit 1; }
+      - name: independent test-vector check (Python standard library only)
+        run: python3 -I tools/vectorcheck.py testdata/vectors
+      - name: short fuzz runs (the 5-minute runs are done per phase, docs/TESTING.md)
+        run: |
+          go test ./internal/bundle -run '^$' -fuzz '^FuzzBundleParser$' -fuzztime 30s
+          go test ./internal/stun -run '^$' -fuzz '^FuzzSTUNParser$' -fuzztime 30s
+          go test ./internal/ctrl -run '^$' -fuzz '^FuzzControlParser$' -fuzztime 30s
+          go test ./internal/mux -run '^$' -fuzz '^FuzzClassify$' -fuzztime 30s
+      - name: binary sizes
+        run: |
+          for t in linux/amd64 linux/arm64 windows/amd64 darwin/arm64; do
+            CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags="-s -w" -o /tmp/postqpn ./cmd/postqpn
+            echo "$t $(stat -c %s /tmp/postqpn) bytes"
+          done

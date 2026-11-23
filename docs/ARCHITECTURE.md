@@ -55,6 +55,12 @@ cross-compiled static binaries are trivial. The cost is a larger binary
 | `internal/punch` | Candidate gathering, probe scheduling, path choice | `stun` | 2 |
 | `internal/rendezvous` | Move bundles: file, HTTP GET, text; mailbox in Phase 4 | — | 2 |
 | `internal/tunnel` | wireguard-go device, TUN, PSK installation | wireguard-go | 3 |
+| `internal/localstatus` | Read-only status socket for `postqpn status` (section 7.2) | — | 2 |
+
+**File count.** The brief's layout implies 10 Go files at Phase 0
+(`cmd/postqpn/main.go` plus nine `internal/*` packages). The 11th was
+`internal/session/doc.go`, the package added below. `internal/localstatus`
+arrives in Phase 2.
 
 ```mermaid
 graph TD
@@ -72,8 +78,10 @@ graph TD
     punch --> stun
 ```
 
-Rules: `pqkex`, `ctrl`, `bundle` and `stun` do no I/O and read no clock (time
-is passed in), so they are fully unit-testable and fuzzable. Only `mux`,
+Rules: `pqkex`, `ctrl`, `bundle` and the STUN codec do no I/O and read no
+clock (time is passed in), so they are fully unit-testable and fuzzable. The
+STUN *client* (`stun.Client`) runs retransmission timers but owns no socket:
+it sends through a function it is given and receives through `Handle`. Only `mux`,
 `rendezvous` and `tunnel` touch the network or the OS. Nothing below `session`
 prints anything.
 
@@ -114,7 +122,10 @@ over:
 - tunnel events (Phase 3).
 
 No locks guard protocol state. Crypto work (an X-Wing encapsulation is well
-under a millisecond) runs inline. Sockets are safe for concurrent writes, so
+under a millisecond) runs inline. Time-based work runs on a 50 ms tick.
+While a path is locked, 60 s without any authenticated packet from the peer
+ends the session ("connection lost", exit code 8); pings every second keep
+that from happening on a healthy path. Sockets are safe for concurrent writes, so
 the loop sends directly. Reading stdin happens in its own goroutine that only
 forwards lines.
 
@@ -160,7 +171,7 @@ of a file. Mailbox mode (Phase 4) replaces both human copy steps with
 | `postqpn invite --url https://example.com/pq/` | 2 | Writes `invite-xxxxxxxxxx.pqn`, prints the full link, waits for the reply code. `--url` is the folder the file will be uploaded to; without it PostQPN prints the file name and the `#k=` part and explains how to build the link |
 | `postqpn invite --text` | 2 | Prints a `PQN1-…` code instead of writing a file |
 | `postqpn join "<link or PQN1 code>"` | 2 | Prints the reply code, then connects |
-| `postqpn status` | 2/3 | Path, handshake age, PQ epoch, bytes, safety number. Never secrets |
+| `postqpn status` | 2 | State (section 7.1), path, PQ epoch and key age, RTT, bytes, safety number; handshake age from Phase 3. Never secrets |
 | `postqpn down` | 3 | Tear down, erase keys (needs the Phase 4 daemon to reach a running session; in Phase 3 Ctrl+C in the session terminal) |
 | `postqpn invite --mailbox URL`, `postqpn relay`, `postqpn daemon` | 4 | |
 | `postqpn version` | 0 | Works today |
@@ -194,7 +205,42 @@ happened** in plain English, **what you can do**, and an exit code. Examples:
 | 8 | Connection to the peer lost |
 | 9 | Administrator rights needed (Phase 3) |
 | 10 | A network service could not be reached: no STUN server answered (`postqpn stun`), or the invite link could not be downloaded |
+| 11 | The WireGuard tunnel failed (Phase 3: interface, driver or handshake), as distinct from 6 |
 | 130 | Interrupted (Ctrl+C) |
+
+### 7.1 Session states
+
+A session is always in exactly one of these states. The running terminal prints
+a line on every change, and `postqpn status` shows the current one.
+
+| State | Shown as | Next |
+|---|---|---|
+| `pairing` | "Waiting for your friend's reply code…" (inviter) | finding path |
+| `finding-path` | "Looking for a direct path…" | waiting-pq, or exit 5 |
+| `waiting-pq` | **"Path found. Waiting for post-quantum key exchange…"** | connected, or exit 6 |
+| `connected` | "Connected. Post-quantum key established (ML-KEM-768 + X25519)." | closed |
+| `closed` | "Session ended: <reason>" | — |
+
+`waiting-pq` exists because the tunnel starts only after the first
+post-quantum round (PROTOCOL.md 9.7). It is never displayed as "connected". If
+round 0 does not complete within 30 s, the session ends with its own message,
+different from "no path" (5) and from tunnel errors (11):
+
+> ✖ Your devices found each other, but the post-quantum key exchange did not
+> complete. Its messages are larger (about 1.2 KB) than the earlier probes, and
+> something on the network seems to drop large UDP packets.
+> What you can do: try again; if it keeps failing, try a different network
+> (some mobile and hotel networks drop large UDP packets) and tell us which one.
+
+### 7.2 `postqpn status` before the background service
+
+Until the Phase 4 daemon exists, each running session serves a **read-only**
+status snapshot on a local socket in a per-user directory (`%LOCALAPPDATA%\postqpn`
+on Windows, `$XDG_RUNTIME_DIR/postqpn` or the user cache directory elsewhere;
+directory mode 0700). `postqpn status` connects to every socket there and
+prints what it gets: state, path, post-quantum epoch and key age, safety
+number, round-trip time and traffic counters. Never keys. The socket accepts
+no commands. Package: `internal/localstatus`.
 
 Progress lines are one line per step, for example `✔ Your network allows
 direct connections (easy NAT).` On consoles without UTF-8, `✔`/`✖` fall back to
@@ -257,8 +303,8 @@ clean.
 | Phase | Delivers |
 |---|---|
 | 0 | These documents, skeleton, licence |
-| 1 | `stun`, `bundle`, `pqkex`, `ctrl`, `ui`, `session` (in-process), `selftest`, `postqpn stun` |
-| 2 | `mux`, `punch`, `rendezvous`; `invite`/`join` in file and text modes; encrypted ping over the Internet; natlab; TESTING.md |
+| 1 (done) | `stun`, `bundle`, `pqkex`, `ctrl`, `ui`, `session`, `selftest`, `postqpn stun`, test vectors, CI. `mux` and `punch` were pulled forward from Phase 2 because selftest runs over real loopback UDP sockets |
+| 2 | `rendezvous`, `localstatus`; `invite`/`join` in file and text modes; `status`; encrypted ping over the Internet; natlab; TESTING.md |
 | 3 | `tunnel` (wireguard-go, TUN on Linux → Windows → macOS); `mux` as `conn.Bind`; PSK installation |
 | 4 | Mailbox, IPv6-first, UPnP/NAT-PMP/PCP, relay, daemon + local control socket, exit node (if approved) |
 | 5 | `.deb`/`.rpm`, Microsoft Store Lite (MSIX), website |

@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package session
+
+import (
+	"bytes"
+	"context"
+	"encoding/base32"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"net/netip"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/PacifAIst/postqpn/internal/bundle"
+	"github.com/PacifAIst/postqpn/internal/ctrl"
+	"github.com/PacifAIst/postqpn/internal/mux"
+	"github.com/PacifAIst/postqpn/internal/pqkex"
+	"github.com/PacifAIst/postqpn/internal/punch"
+	"github.com/PacifAIst/postqpn/internal/ui"
+)
+
+// syncBuffer collects printer output from both sessions' goroutines.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// secretForms returns every textual form of a key we would expect a leak to
+// take: hex (both cases), base32 and base64 (all variants), whole and as an
+// 8-byte prefix.
+func secretForms(k []byte) []string {
+	var out []string
+	for _, b := range [][]byte{k, k[:8]} {
+		out = append(out,
+			hex.EncodeToString(b), strings.ToUpper(hex.EncodeToString(b)),
+			base32.StdEncoding.EncodeToString(b), base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b),
+			base64.StdEncoding.EncodeToString(b), base64.RawStdEncoding.EncodeToString(b),
+			base64.URLEncoding.EncodeToString(b), base64.RawURLEncoding.EncodeToString(b))
+	}
+	return out
+}
+
+// TestSelftestAndNoSecretInOutput runs the full selftest and then greps
+// everything it printed and every status snapshot for every key the
+// sessions ever held (and everything derived from them).
+func TestSelftestAndNoSecretInOutput(t *testing.T) {
+	var mu sync.Mutex
+	var keys [][]byte
+	keylog := func(name string, k []byte) {
+		mu.Lock()
+		defer mu.Unlock()
+		keys = append(keys, k)
+		if strings.HasPrefix(name, "psk") {
+			psk := pqkex.Key(k)
+			ek := pqkex.DeriveEpochKeys(&psk)
+			keys = append(keys, ek.I2R[:], ek.R2I[:], ek.Confirm[:], ek.WGPSK[:])
+		}
+	}
+	var out syncBuffer
+	if err := runSelftest(context.Background(), ui.NewPrinter(&out), SelftestTiming(), keylog); err != nil {
+		t.Fatalf("selftest: %v\n%s", err, out.String())
+	}
+	text := out.String()
+	if !strings.Contains(text, "Selftest passed: ") {
+		t.Fatalf("no success line:\n%s", text)
+	}
+	if !strings.Contains(text, "Waiting for post-quantum key exchange") {
+		t.Fatal("the waiting-for-post-quantum state was never shown")
+	}
+	// 3 pairing keys + psk_0 ×2 sessions + ≥3 rounds × 2 sides, each with 4 derived keys.
+	if len(keys) < 3+2*5+6*5 {
+		t.Fatalf("only %d keys logged", len(keys))
+	}
+	for _, k := range keys {
+		for _, f := range secretForms(k) {
+			if strings.Contains(text, f) {
+				t.Fatalf("secret material printed: %q", f)
+			}
+		}
+	}
+}
+
+// pairInProcess builds two sessions over loopback, as selftest does, with
+// per-test timing and hooks.
+func pairInProcess(t *testing.T, t1 Timing, cfgA, cfgB Config) (*Session, *Session) {
+	t.Helper()
+	opts := bundle.Options{AllowLoopback: true}
+	ma, err := mux.Listen(mux.Options{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ma.Close() })
+	mb, err := mux.Listen(mux.Options{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { mb.Close() })
+	g := func(m *mux.Mux) []bundle.Candidate {
+		return punch.Gather(punch.GatherOptions{Port: m.Port(), HasIPv4: m.HasIPv4(), HasIPv6: m.HasIPv6(), Loopback: true})
+	}
+	inv, err := NewInviter(time.Now(), bundle.DefaultTTL, g(ma), bundle.NATEasy, 0, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, pb, err := Join(inv.Secret(), inv.Frame, time.Now(), g(mb), bundle.NATEasy, 0, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pa, err := inv.AcceptReply(j.ReplyFrame, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgA.Mux, cfgA.Timing = ma, t1
+	cfgB.Mux, cfgB.Timing = mb, t1
+	sa, err := New(cfgA, pa)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sb, err := New(cfgB, pb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sa, sb
+}
+
+func runBoth(sa, sb *Session) (errA, errB error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ca, cb := make(chan error, 1), make(chan error, 1)
+	go func() { ca <- sa.Run(ctx) }()
+	go func() { cb <- sb.Run(ctx) }()
+	return <-ca, <-cb
+}
+
+// TestRound0FailureIsVisibleAndDistinct drops every datagram above 1000
+// bytes (the X-Wing messages) on both sides. Probes still work, so the path
+// is found; the sessions must then sit visibly in "waiting-pq", and end with
+// the dedicated post-quantum message and exit code 6, not "no path".
+func TestRound0FailureIsVisibleAndDistinct(t *testing.T) {
+	tm := SelftestTiming()
+	tm.Round0Timeout = 1500 * time.Millisecond
+	big := func(d []byte) bool { return len(d) > 1000 }
+	var mu sync.Mutex
+	var states []State
+	var waitingStatus string
+	var out syncBuffer
+	onState := func(s Snapshot) {
+		mu.Lock()
+		defer mu.Unlock()
+		states = append(states, s.State)
+		if s.State == StateWaitingPQ {
+			waitingStatus = s.Format()
+		}
+	}
+	sa, sb := pairInProcess(t, tm,
+		Config{Out: ui.NewPrinter(&out), dropOut: big, OnState: onState},
+		Config{dropOut: big})
+	errA, errB := runBoth(sa, sb)
+	for _, err := range []error{errA, errB} {
+		var p *ui.Problem
+		if !errors.As(err, &p) || (p != ui.PQRound0Failed && p != ui.PeerClosed) {
+			t.Fatalf("got %v, want the round-0 post-quantum failure", err)
+		}
+	}
+	if !errors.Is(errA, ui.PQRound0Failed) && !errors.Is(errB, ui.PQRound0Failed) {
+		t.Fatal("neither side reported the post-quantum failure")
+	}
+	if ui.PQRound0Failed.Code != ui.CodePQFailed || ui.PQRound0Failed.Code == ui.NoPath(false).Code {
+		t.Fatal("round-0 failure must have its own exit code")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !containsState(states, StateWaitingPQ) || containsState(states, StateConnected) {
+		t.Fatalf("states %v: must pass through waiting-pq and never claim connected", states)
+	}
+	if !strings.Contains(waitingStatus, "waiting-pq") || !strings.Contains(waitingStatus, "waiting for the first key exchange") {
+		t.Fatalf("status while waiting:\n%s", waitingStatus)
+	}
+	if !strings.Contains(out.String(), "Waiting for post-quantum key exchange") {
+		t.Fatalf("terminal output never showed the waiting state:\n%s", out.String())
+	}
+}
+
+func containsState(ss []State, s State) bool {
+	for _, x := range ss {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// TestStaleKeyFailsClosed: no pump round after round 0, so the key ages out.
+// The ending side shows the owner's wording; the peer learns why.
+func TestStaleKeyFailsClosed(t *testing.T) {
+	tm := SelftestTiming()
+	tm.PumpInterval = time.Hour
+	tm.PSKWarnAge = 300 * time.Millisecond
+	tm.PSKMaxAge = 700 * time.Millisecond
+	var out syncBuffer
+	sa, sb := pairInProcess(t, tm, Config{Out: ui.NewPrinter(&out)}, Config{Out: ui.NewPrinter(&out)})
+	errA, errB := runBoth(sa, sb)
+	stale := 0
+	for _, err := range []error{errA, errB} {
+		switch {
+		case errors.Is(err, ui.PQStale):
+			stale++
+		case errors.Is(err, ui.PeerClosedStale):
+		default:
+			t.Fatalf("unexpected end: %v", err)
+		}
+	}
+	if stale == 0 {
+		t.Fatal("nobody failed closed")
+	}
+	want := "Session ended because the post-quantum key couldn't be refreshed for 30 minutes — this is a safety feature."
+	if ui.PQStale.What != want || ui.PQStale.Do != "Run postqpn invite again to reconnect." {
+		t.Fatal("fail-closed wording differs from the owner's text")
+	}
+	if !strings.Contains(out.String(), "has not been refreshed") {
+		t.Fatal("no warning before the fail-closed stop")
+	}
+}
+
+// TestNoPathFailure: the peer's candidate is a port nobody listens on.
+func TestNoPathFailure(t *testing.T) {
+	m, err := mux.Listen(mux.Options{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	var own, peer pqkex.Key
+	own[0], peer[0] = 1, 2
+	tm := SelftestTiming()
+	s, err := New(Config{Mux: m, Timing: tm}, Peer{
+		OwnWG: own, PeerWG: peer,
+		PeerCandidates: []bundle.Candidate{{Kind: bundle.CandLAN, Addr: netip.MustParseAddrPort("127.0.0.1:9")}},
+		ProbeDeadline:  time.Now().Add(500 * time.Millisecond),
+		OwnNAT:         bundle.NATHard, PeerNAT: bundle.NATHard,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Run(context.Background())
+	var p *ui.Problem
+	if !errors.As(err, &p) || p.Code != ui.CodeNoPath || !strings.Contains(p.What, "hard NAT on both sides") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestProbeReplyEncoding(t *testing.T) {
+	b := probeReply([]byte("12345678"), netip.MustParseAddrPort("203.0.113.7:51243"))
+	if len(b) != ctrl.ProbeReplySize || b[8] != 4 || b[9] != 0x2b || b[10] != 0xc8 || !bytes.Equal(b[11:15], []byte{203, 0, 113, 7}) {
+		t.Fatalf("%x", b)
+	}
+}

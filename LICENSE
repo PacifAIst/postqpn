@@ -660,3 +660,36 @@ if any, to sign a "copyright disclaimer" for the program, if necessary.
 For more information on this, and how to apply and follow the GNU AGPL, see
 <https://www.gnu.org/licenses/>.
 
+=======================================================================
+
+     ADDITIONAL PERMISSION UNDER GNU AGPL VERSION 3, SECTION 7
+     (Wintun linking exception)
+
+     DRAFT - PENDING LEGAL REVIEW. Not in force until this notice
+     is removed after review (see docs/PROGRESS.md).
+
+PostQPN is licensed under the GNU Affero General Public License,
+version 3 only (the text above). The licensors of PostQPN grant the
+following additional permission, under section 7 of that license:
+
+If you modify this Program, or any covered work, by linking or
+combining it with the Wintun library, meaning the unmodified file
+"wintun.dll" as distributed in binary form by WireGuard LLC at
+https://www.wintun.net/ under the Wintun Prebuilt Binaries License,
+the licensors of this Program grant you additional permission to
+convey the resulting work. Corresponding Source for a non-source form
+of such a combination is not required to include the source code of
+the Wintun library.
+
+This permission:
+
+  1. covers only the Wintun library named above, used only through the
+     interface declared in its "wintun.h" header file;
+  2. does not extend to any other library or program. A further
+     library is covered only if it is added to this section by name;
+  3. does not change the license of any part of this Program, which
+     remains licensed under the GNU Affero General Public License,
+     version 3 only.
+
+As section 7 allows, anyone conveying a copy of this Program may
+remove this additional permission from that copy.

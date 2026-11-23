@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package mux
+
+import (
+	"encoding/binary"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/PacifAIst/postqpn/internal/stun"
+)
+
+func TestClassify(t *testing.T) {
+	var id [12]byte
+	stunOK := stun.NewRequest(id)
+	binary.BigEndian.PutUint16(stunOK[0:2], 0x0101)
+	stunErr := stun.NewRequest(id)
+	binary.BigEndian.PutUint16(stunErr[0:2], 0x0111)
+	wgInit := make([]byte, 148)
+	wgInit[0] = 1
+	wgCookie := make([]byte, 148) // WireGuard index that equals the STUN cookie
+	wgCookie[0] = 4
+	binary.BigEndian.PutUint32(wgCookie[4:8], stun.MagicCookie)
+	ctrlPkt := make([]byte, 28)
+	ctrlPkt[0] = 0x55
+	cases := []struct {
+		name string
+		d    []byte
+		want Class
+	}{
+		{"STUN success", stunOK, ClassSTUN},
+		{"STUN error", stunErr, ClassSTUN},
+		{"STUN request (never accepted)", stun.NewRequest(id), ClassDrop},
+		{"WireGuard initiation", wgInit, ClassWireGuard},
+		{"WireGuard data whose index equals the cookie", wgCookie, ClassWireGuard},
+		{"control", ctrlPkt, ClassControl},
+		{"control too short", ctrlPkt[:27], ClassDrop},
+		{"control type 0x5F", append([]byte{0x5F}, make([]byte, 27)...), ClassControl},
+		{"type 0x60", append([]byte{0x60}, make([]byte, 27)...), ClassDrop},
+		{"WireGuard type 5", append([]byte{5, 0, 0, 0}, make([]byte, 28)...), ClassDrop},
+		{"WireGuard with non-zero reserved", append([]byte{1, 0, 1, 0}, make([]byte, 28)...), ClassDrop},
+		{"empty", nil, ClassDrop},
+		{"invite bundle (starts with P = 0x50) is never sent, but is short", []byte("PQN1"), ClassDrop},
+	}
+	for _, c := range cases {
+		if got := Classify(c.d); got != c.want {
+			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestLoopbackDemux(t *testing.T) {
+	gotSTUN := make(chan netip.AddrPort, 1)
+	a, err := Listen(Options{Loopback: true, OnSTUN: func(_ []byte, from netip.AddrPort) { gotSTUN <- from }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := Listen(Options{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if !a.HasIPv4() || a.Port() == 0 {
+		t.Fatal("no IPv4 socket")
+	}
+	dst := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), a.Port())
+	junk := []byte("hello, are you there?")
+	ctrlPkt := append([]byte{0x56}, make([]byte, 40)...)
+	var id [12]byte
+	resp := stun.NewRequest(id)
+	binary.BigEndian.PutUint16(resp[0:2], 0x0101)
+	for _, d := range [][]byte{junk, ctrlPkt, resp} {
+		if err := b.WriteTo(d, dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case p := <-a.Control():
+		if p.Data[0] != 0x56 || p.From.Port() != b.Port() {
+			t.Fatalf("control packet: %+v", p)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("control packet not delivered")
+	}
+	select {
+	case from := <-gotSTUN:
+		if from.Port() != b.Port() {
+			t.Fatal("STUN source")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("STUN packet not delivered")
+	}
+	time.Sleep(50 * time.Millisecond)
+	if _, _, dropped := a.Stats(); dropped < 1 {
+		t.Fatal("junk was not dropped")
+	}
+	if a.HasIPv6() {
+		dst6 := netip.AddrPortFrom(netip.IPv6Loopback(), a.Port())
+		if err := b.WriteTo(ctrlPkt, dst6); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case p := <-a.Control():
+			if !p.From.Addr().Is6() {
+				t.Fatal("IPv6 packet arrived with an IPv4 source")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("IPv6 control packet not delivered")
+		}
+	}
+}
