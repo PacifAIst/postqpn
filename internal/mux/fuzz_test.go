@@ -48,15 +48,7 @@ func FuzzBindHandover(f *testing.F) {
 		for i, op := range ops {
 			switch op % 5 {
 			case 0:
-				pkt := Packet{Data: []byte{1, 0, 0, 0, byte(i)}, From: netip.MustParseAddrPort("127.0.0.1:9")}
-				if m.wgOpen.Load() {
-					select {
-					case m.wg <- pkt:
-					default:
-					}
-				} else {
-					m.holdEarly(pkt)
-				}
+				m.deliverWG(Packet{Data: []byte{1, 0, 0, 0, byte(i)}, From: netip.MustParseAddrPort("127.0.0.1:9")})
 			case 1:
 				if fns, _, err := b.Open(0); err == nil {
 					recv, open = fns[0], true

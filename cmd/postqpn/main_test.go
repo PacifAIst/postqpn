@@ -203,6 +203,27 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
+// TestNoTunnelTestBuild: the dist/phase2 binaries (-X main.testBuild=no-tunnel)
+// say so in their version line and refuse --overlay.
+func TestNoTunnelTestBuild(t *testing.T) {
+	old := testBuild
+	testBuild = "no-tunnel"
+	defer func() { testBuild = old }()
+	var out bytes.Buffer
+	if c := run([]string{"version"}, nil, &out, io.Discard); c != ui.CodeOK || !strings.Contains(out.String(), "test build without the tunnel") {
+		t.Fatalf("version: %d %q", c, out.String())
+	}
+	out.Reset()
+	if c := run([]string{"invite", "--text", "--overlay", "10.123.0.0/24"}, strings.NewReader(""), io.Discard, &out); c != ui.CodeUsage || !strings.Contains(out.String(), "test build has no tunnel") {
+		t.Fatalf("--overlay: %d %q", c, out.String())
+	}
+	f := netFlags{}
+	o, err := f.options(ui.NewPrinter(io.Discard))
+	if err != nil || !o.NoTunnel {
+		t.Fatalf("test build did not force --no-tunnel: %v %+v", err, o.NoTunnel)
+	}
+}
+
 // TestDownCommand: `postqpn down` stops a running session through the local
 // socket; both sides end.
 func TestDownCommand(t *testing.T) {

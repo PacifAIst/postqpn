@@ -57,6 +57,12 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 	case len(servers) == 0:
 		servers = stun.DefaultServers
 	}
+	if noTunnelBuild() {
+		if n.overlay != "" {
+			return session.FlowOptions{}, ui.Usage("This test build has no tunnel, so --overlay is not available. Use the phase3 binary for tunnel tests.")
+		}
+		n.noTunnel = true
+	}
 	var forced netip.Prefix
 	if n.overlay != "" {
 		p, err := netip.ParsePrefix(n.overlay)

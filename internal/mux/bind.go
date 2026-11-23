@@ -78,8 +78,7 @@ func (b *Bind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 	closed := make(chan struct{})
 	b.closed = closed
 	if b.activated {
-		b.m.wgOpen.Store(true)
-		b.m.releaseEarly() // datagrams held while the bind was closed
+		b.m.setWGOpen(true) // with the datagrams held while the bind was closed
 	}
 	// Otherwise WireGuard datagrams keep being held until Activate:
 	// wireguard-go opens the bind *before* it starts its peers, and it drops
@@ -99,8 +98,7 @@ func (b *Bind) Activate() {
 	defer b.mu.Unlock()
 	b.activated = true
 	if b.open {
-		b.m.wgOpen.Store(true)
-		b.m.releaseEarly()
+		b.m.setWGOpen(true)
 	}
 }
 
@@ -140,7 +138,7 @@ func (b *Bind) Close() error {
 		return nil
 	}
 	b.open = false
-	b.m.wgOpen.Store(false)
+	b.m.setWGOpen(false)
 	close(b.closed)
 	for {
 		select {

@@ -207,18 +207,7 @@ func (m *Mux) read(c *net.UDPConn) {
 				m.dropped.Add(1) // session busy: UDP is lossy anyway
 			}
 		case ClassWireGuard:
-			if !m.wgOpen.Load() {
-				// No WireGuard device yet: keep a few recent datagrams for
-				// it (the peer's first handshake arrives about half a
-				// round-trip before our tunnel starts; PROTOCOL.md 9.7).
-				m.holdEarly(Packet{Data: append([]byte(nil), d...), From: from})
-				break
-			}
-			select {
-			case m.wg <- Packet{Data: append([]byte(nil), d...), From: from}:
-			default:
-				m.dropped.Add(1) // WireGuard busy: like a congested UDP path
-			}
+			m.deliverWG(Packet{Data: append([]byte(nil), d...), From: from})
 		default:
 			// Everything else: silently dropped, never answered.
 			m.dropped.Add(1)
@@ -254,23 +243,42 @@ type earlyPacket struct {
 	at time.Time
 }
 
-func (m *Mux) holdEarly(p Packet) {
+// deliverWG hands a WireGuard datagram to the device, or holds it while
+// there is no device yet (the peer's first handshake arrives about half a
+// round-trip before our tunnel starts; PROTOCOL.md 9.7). The open check and
+// the hold happen under earlyMu, the lock under which setWGOpen flips the
+// state and drains the buffer: a datagram can never be held after the drain
+// and stay stranded (CI run 45182142713 lost a first handshake that way).
+func (m *Mux) deliverWG(p Packet) {
 	m.earlyMu.Lock()
-	defer m.earlyMu.Unlock()
-	if len(m.early) == earlyMax {
-		m.early = m.early[1:] // keep the most recent
-		m.dropped.Add(1)
+	if !m.wgOpen.Load() {
+		if len(m.early) == earlyMax {
+			m.early = m.early[1:] // keep the most recent
+			m.dropped.Add(1)
+		}
+		m.early = append(m.early, earlyPacket{p: p, at: time.Now()})
+		m.earlyMu.Unlock()
+		return
 	}
-	m.early = append(m.early, earlyPacket{p: p, at: time.Now()})
+	m.earlyMu.Unlock()
+	select {
+	case m.wg <- p:
+	default:
+		m.dropped.Add(1) // WireGuard busy: like a congested UDP path
+	}
 }
 
-// releaseEarly moves still-fresh early datagrams into the WireGuard queue.
-func (m *Mux) releaseEarly() {
+// setWGOpen starts or stops delivery to WireGuard. Opening first moves the
+// still-fresh early datagrams into the queue, in arrival order and before
+// any later datagram (the sends never block, so holding the lock is fine).
+func (m *Mux) setWGOpen(open bool) {
 	m.earlyMu.Lock()
-	early := m.early
-	m.early = nil
-	m.earlyMu.Unlock()
-	for _, e := range early {
+	defer m.earlyMu.Unlock()
+	m.wgOpen.Store(open)
+	if !open {
+		return
+	}
+	for _, e := range m.early {
 		if time.Since(e.at) > earlyMaxAge {
 			m.dropped.Add(1)
 			continue
@@ -281,4 +289,5 @@ func (m *Mux) releaseEarly() {
 			m.dropped.Add(1)
 		}
 	}
+	m.early = nil
 }

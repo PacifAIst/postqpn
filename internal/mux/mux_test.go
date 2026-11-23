@@ -125,7 +125,7 @@ func TestEarlyWireGuardDatagrams(t *testing.T) {
 	defer m.Close()
 	from := netip.MustParseAddrPort("127.0.0.1:9")
 	for i := 0; i < earlyMax+5; i++ {
-		m.holdEarly(Packet{Data: []byte{1, 0, 0, 0, byte(i)}, From: from})
+		m.deliverWG(Packet{Data: []byte{1, 0, 0, 0, byte(i)}, From: from})
 	}
 	m.earlyMu.Lock()
 	m.early[0].at = time.Now().Add(-earlyMaxAge - time.Second) // one stale datagram

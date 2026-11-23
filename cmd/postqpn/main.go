@@ -28,6 +28,21 @@ import (
 // version is overwritten at release time with -ldflags "-X main.version=...".
 var version = "0.1.0-dev"
 
+// testBuild is set to "no-tunnel" with -ldflags "-X main.testBuild=no-tunnel"
+// for the owner's pairing test binaries (scripts/dist.sh, dist/phase2): they
+// behave as if --no-tunnel were always given, so they never need
+// administrator rights and never touch the network configuration.
+var testBuild = ""
+
+func noTunnelBuild() bool { return testBuild == "no-tunnel" }
+
+func versionLine() string {
+	if noTunnelBuild() {
+		return "postqpn " + version + " (test build without the tunnel: pairing, NAT traversal and post-quantum keys only)"
+	}
+	return "postqpn " + version
+}
+
 const usage = `postqpn: private, post-quantum tunnels between your own devices.
 Experimental, unaudited. Do not rely on it for life-critical security.
 
@@ -84,7 +99,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 		defer f.Close()
 		rw := ui.NewRedactingWriter(f)
 		fmt.Fprintf(rw, "PostQPN report (redacted: no codes, secrets, domain or public IPs)\n")
-		fmt.Fprintf(rw, "Version: postqpn %s, %s/%s\n", version, runtime.GOOS, runtime.GOARCH)
+		fmt.Fprintf(rw, "Version: %s, %s/%s\n", versionLine(), runtime.GOOS, runtime.GOARCH)
 		fmt.Fprintf(rw, "Time (UTC): %s\n", time.Now().UTC().Format("2006-01-02 15:04:05"))
 		fmt.Fprintf(rw, "Command: postqpn %s\n\n", strings.Join(args, " "))
 		stdout, stderr = io.MultiWriter(stdout, rw), io.MultiWriter(stderr, rw)
@@ -97,7 +112,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 	var err error
 	switch args[0] {
 	case "version", "--version":
-		fmt.Fprintln(stdout, "postqpn", version)
+		fmt.Fprintln(stdout, versionLine())
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 	case "selftest":

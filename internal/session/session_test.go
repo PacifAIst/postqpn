@@ -444,6 +444,9 @@ func overlayPair(t *testing.T, routesA, routesB []netip.Prefix, forcedA netip.Pr
 	defer cancel()
 	go func() { passed.Store(tunnelPings(ctx, a, b, ta, tb, 2)) }()
 	errA, errB := runBoth(a, b)
+	if !passed.Load() {
+		t.Logf("pings through the tunnel did not complete; status at the end:\nA:\n%s\nB:\n%s", a.Snapshot().Format(), b.Snapshot().Format())
+	}
 	sa, _ := snapA.Load().(Snapshot)
 	sb, _ := snapB.Load().(Snapshot)
 	return sa, sb, out.String(), errA, errB
