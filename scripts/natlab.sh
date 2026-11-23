@@ -24,6 +24,16 @@
 #            hard  = MASQUERADE --random-fully (endpoint-dependent, "symmetric")
 # Linux connection tracking filters by address AND port, which is what most
 # home routers do too.
+#
+# Every NAT router also has a WAN firewall, like a home router (OpenWrt's
+# default rejects unsolicited input on the WAN side): new packets addressed
+# to the router itself are dropped. This matters for hole punching. Without
+# it, Linux accepts the peer's first unsolicited probe into the router's own
+# stack and confirms a conntrack entry for it; MASQUERADE then cannot reuse
+# that port pair for our own packets to the same peer and picks another
+# port, so an "easy" NAT turns symmetric towards exactly that peer and
+# easy:easy fails (seen in CI before the firewall was added). Set
+# NATLAB_NO_WAN_FIREWALL=1 to reproduce that behaviour.
 
 set -euo pipefail
 
@@ -82,6 +92,11 @@ setup() { # setup NAT_A NAT_B
       nsx pq-host-$side ip route add default via 10.$i.0.1
       local extra=""; [ "$t" = hard ] && extra="--random-fully"
       nsx pq-nat-$side iptables -t nat -A POSTROUTING -o wan -j MASQUERADE $extra
+      if [ "${NATLAB_NO_WAN_FIREWALL:-}" != 1 ]; then
+        # The router's WAN firewall (see the header): dropped in the filter
+        # table, so the unsolicited packet's conntrack entry is never confirmed.
+        nsx pq-nat-$side iptables -A INPUT -i wan -m conntrack --ctstate NEW -j DROP
+      fi
     fi
   done
   nsx pq-inet "$NATLAB_STUN_BIN" -listen $STUN1:3478 >/dev/null 2>&1 &
@@ -229,6 +244,12 @@ fi
 
 matrix=("$@")
 [ ${#matrix[@]} -gt 0 ] || matrix=(none:none easy:easy easy:hard hard:easy hard:hard none:hard)
+if [ "${NATLAB_NO_WAN_FIREWALL:-}" = 1 ]; then
+  echo "NAT routers: MASQUERADE without a WAN firewall (NATLAB_NO_WAN_FIREWALL=1)"
+else
+  echo "NAT routers: MASQUERADE with a WAN firewall (unsolicited input dropped, like a home router)"
+fi
+echo
 echo "| NAT A (inviter) | NAT B (joiner) | Result | A's STUN verdict | B's STUN verdict |"
 echo "|---|---|---|---|---|"
 for s in "${matrix[@]}"; do

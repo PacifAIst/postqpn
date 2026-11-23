@@ -178,6 +178,13 @@ jobs:
           cat natlab-out/matrix-verdict.md
           { echo "## NAT lab matrix"; echo; cat natlab-out/matrix.md; echo; echo "### Against theory"; echo; cat natlab-out/matrix-verdict.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
+      - name: easy:easy without the routers' WAN firewall (informational, never fails)
+        if: always()
+        run: |
+          mkdir -p natlab-out/no-wan-firewall
+          sudo NATLAB_NO_WAN_FIREWALL=1 NATLAB_KEEP="$PWD/natlab-out/no-wan-firewall" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh easy:easy | tee natlab-out/no-wan-firewall/matrix.md || true
+          { echo "## easy:easy without a WAN firewall (informational)"; echo; cat natlab-out/no-wan-firewall/matrix.md; } >> "$GITHUB_STEP_SUMMARY"
       - name: real tunnel through the lab, with packet capture
         if: always()
         run: |
