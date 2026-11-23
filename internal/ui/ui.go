@@ -211,6 +211,31 @@ var (
 		Do:   "Check your internet connection. On a strict network (office, hotel), try another one. You can name a different server with --stun host:port.",
 		Code: CodeUnreachable,
 	}
+	NeedAdmin = &Problem{
+		What: "Creating the tunnel needs administrator rights.",
+		Do:   "On Linux or macOS run it with sudo; on Windows open the terminal with \"Run as administrator\". To test the connection without a tunnel, add --no-tunnel.",
+		Code: CodeAdmin,
+	}
+	TunnelDriverMissing = &Problem{
+		What: "The tunnel driver is missing: on Windows, wintun.dll must sit next to postqpn.exe; on Linux, /dev/net/tun must exist.",
+		Do:   "Windows: put wintun.dll (from https://www.wintun.net/, folder bin\\amd64 or bin\\arm64) in the same folder as postqpn.exe. Linux: load the tun module (sudo modprobe tun).",
+		Code: CodeTunnel,
+	}
+	OverlayInUse = &Problem{
+		What: "The tunnel's address range 10.77.0.0/24 is already used on this device (another VPN or network uses it).",
+		Do:   "Disconnect the VPN or network that uses 10.77.0.x, then try again.",
+		Code: CodeTunnel,
+	}
+	TunnelFailed = &Problem{
+		What: "The WireGuard tunnel could not be started, although the post-quantum key exchange worked.",
+		Do:   "Try again. If it keeps failing, report it with your operating system and version.",
+		Code: CodeTunnel,
+	}
+	TunnelUnsupported = &Problem{
+		What: "This operating system is not supported for the tunnel yet (Linux, Windows and macOS are).",
+		Do:   "Use --no-tunnel to test the connection without a tunnel.",
+		Code: CodeTunnel,
+	}
 	Interrupted = &Problem{
 		What: "Stopped. Keys were erased from memory.",
 		Code: CodeInterrupted,

@@ -18,7 +18,9 @@ import (
 	"github.com/PacifAIst/postqpn/internal/mux"
 	"github.com/PacifAIst/postqpn/internal/pqkex"
 	"github.com/PacifAIst/postqpn/internal/punch"
+	"github.com/PacifAIst/postqpn/internal/tunnel"
 	"github.com/PacifAIst/postqpn/internal/ui"
+	"golang.zx2c4.com/wireguard/tun"
 )
 
 // State is the session state shown in the terminal and by `postqpn status`
@@ -98,6 +100,7 @@ type Peer struct {
 	Inviter        bool
 	PSK0, TH0      pqkex.Key
 	OwnWG, PeerWG  [32]byte
+	OwnWGPriv      [32]byte // WireGuard static private key; used once, at the tunnel start
 	PeerCandidates []bundle.Candidate
 	ProbeDeadline  time.Time
 	OwnNAT         bundle.NATHint
@@ -112,9 +115,20 @@ type Config struct {
 	PrintPings bool                // one line per encrypted ping (Phase 2 demo)
 	Until      func(Snapshot) bool // end successfully once true (selftest)
 	OnState    func(Snapshot)      // called on every state change (tests)
+	Tunnel     *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
 
-	keylog  func(name string, key []byte) // tests only: every key the session derives
-	dropOut func(d []byte) bool           // tests only: drop outgoing datagrams
+	keylog       func(name string, key []byte)  // tests only: every key the session derives
+	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
+	afterInstall func(s *Session, epoch uint64) // tests only: called after each install
+}
+
+// TunnelOptions hand the session an interface created before pairing (so
+// missing privileges show up at once). The session owns Dev from then on and
+// closes it when it ends.
+type TunnelOptions struct {
+	Dev       tun.Device
+	Name      string
+	Configure func(own, peer netip.Addr) error // nil for in-memory test interfaces
 }
 
 // Snapshot is the read-only status of a session. It never contains keys.
@@ -135,6 +149,13 @@ type Snapshot struct {
 	Ended        string
 	EndedCode    ui.Code
 	Round0Left   time.Duration // time left for the first post-quantum round (waiting-pq only)
+	Tunnel       string        // "", "waiting" (until the first post-quantum key) or "up"
+	TunnelName   string
+	OwnIP        string
+	PeerIP       string
+	Handshake    time.Duration // since the last WireGuard handshake (0: none yet)
+	TunnelRx     uint64
+	TunnelTx     uint64
 }
 
 // Format renders the snapshot for `postqpn status`.
@@ -161,6 +182,17 @@ func (s Snapshot) Format() string {
 		fmt.Fprintf(&b, "Round trip:     %s (%d encrypted pings answered)\n", s.RTT.Round(100*time.Microsecond), s.Pongs)
 	}
 	fmt.Fprintf(&b, "Traffic:        %d bytes in, %d bytes out\n", s.RxBytes, s.TxBytes)
+	switch s.Tunnel {
+	case "waiting":
+		b.WriteString("Tunnel:         not started: it starts after the first post-quantum key exchange\n")
+	case "up":
+		fmt.Fprintf(&b, "Tunnel:         up on %s: this device %s, peer %s\n", s.TunnelName, s.OwnIP, s.PeerIP)
+		hs := "none yet"
+		if s.Handshake > 0 {
+			hs = s.Handshake.Round(time.Second).String() + " ago"
+		}
+		fmt.Fprintf(&b, "WireGuard:      last handshake %s; %d bytes in, %d bytes out\n", hs, s.TunnelRx, s.TunnelTx)
+	}
 	if s.Warning != "" {
 		fmt.Fprintf(&b, "Warning:        %s\n", s.Warning)
 	}
@@ -203,6 +235,15 @@ type Session struct {
 	ended          string
 	endedCode      ui.Code
 
+	pendingWG      pqkex.Key // wgpsk of the next epoch, waiting for Install
+	havePendingWG  bool
+	tun            *tunnel.Tunnel
+	ownIP, peerIP  netip.Addr
+	tstats         tunnel.Stats
+	nextStats      time.Time
+	fatal          error // set by apply (which cannot return an error)
+	announceTunnel bool
+
 	mu   sync.Mutex
 	snap Snapshot
 }
@@ -227,6 +268,9 @@ func New(cfg Config, p Peer) (*Session, error) {
 		pump: pqkex.NewPump(role, &p.PSK0, &p.TH0),
 	}
 	s.log("psk_0", p.PSK0[:])
+	if p.OwnWGPriv != ([32]byte{}) {
+		s.log("wireguard private key", p.OwnWGPriv[:])
+	}
 	clear(s.peer.PSK0[:])
 	s.state = StateFindingPath
 	s.publish()
@@ -276,6 +320,16 @@ func (s *Session) publish() {
 	if s.state == StateWaitingPQ {
 		snap.Round0Left = max(0, time.Until(s.round0Deadline))
 	}
+	if s.cfg.Tunnel != nil {
+		snap.Tunnel, snap.TunnelName = "waiting", s.cfg.Tunnel.Name
+		if s.tun != nil {
+			snap.Tunnel, snap.OwnIP, snap.PeerIP = "up", s.ownIP.String(), s.peerIP.String()
+			snap.TunnelRx, snap.TunnelTx = s.tstats.RxBytes, s.tstats.TxBytes
+			if s.tstats.LastHandshakeSec > 0 {
+				snap.Handshake = time.Since(time.Unix(s.tstats.LastHandshakeSec, 0))
+			}
+		}
+	}
 	s.mu.Lock()
 	changed := s.snap.State != snap.State
 	s.snap = snap
@@ -306,6 +360,9 @@ func (s *Session) Run(ctx context.Context) error {
 		case now := <-ticker.C:
 			err = s.tick(now)
 		}
+		if err == nil && s.fatal != nil {
+			err = s.fatal
+		}
 		if err != nil {
 			s.ended, s.endedCode = err.Error(), ui.CodeInternal
 			var p *ui.Problem
@@ -325,6 +382,14 @@ func (s *Session) Run(ctx context.Context) error {
 
 func (s *Session) shutdown() {
 	s.state = StateClosed
+	switch {
+	case s.tun != nil:
+		s.tun.Close() // also closes the interface
+	case s.cfg.Tunnel != nil:
+		s.cfg.Tunnel.Dev.Close()
+	}
+	clear(s.peer.OwnWGPriv[:])
+	clear(s.pendingWG[:])
 	s.pump.Close()
 	s.ch.Close()
 	s.publish()
@@ -398,6 +463,12 @@ func (s *Session) tick(now time.Time) error {
 		if !now.Before(s.nextPing) {
 			s.ping(now)
 		}
+	}
+	if s.tun != nil && !now.Before(s.nextStats) {
+		if st, err := s.tun.Stats(); err == nil {
+			s.tstats = st
+		}
+		s.nextStats = now.Add(time.Second)
 	}
 	if now.Sub(s.lastHeard) > s.t.PeerSilence {
 		return ui.ConnectionLost
@@ -478,6 +549,7 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 		s.log("psk", st.NewKeys[:])
 		k := pqkex.DeriveEpochKeys(st.NewKeys)
 		s.ch.AddNext(&k.I2R, &k.R2I)
+		s.pendingWG, s.havePendingWG = k.WGPSK, true
 		k.Erase()
 		clear(st.NewKeys[:])
 	}
@@ -485,6 +557,14 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 		s.ch.Install(now)
 		s.epochStart = now
 		s.warned = false
+		// WireGuard gets the new PSK in the same step, before anything is
+		// sent under the new epoch (docs/PROTOCOL.md section 9.7).
+		if err := s.installWireGuard(); err != nil && s.fatal == nil {
+			s.fatal = err
+		}
+		if s.cfg.afterInstall != nil {
+			s.cfg.afterInstall(s, s.pump.Epoch())
+		}
 	}
 	for _, m := range st.Send {
 		ds, err := s.ch.Seal(m.Epoch, m.Type, m.Body)
@@ -507,6 +587,10 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 		s.out.OK("Safety number: %s. Compare it with your peer by phone: it must be the same on both screens.", s.sn)
 		s.nextPing = now
 	}
+	if s.announceTunnel {
+		s.announceTunnel = false
+		s.out.OK("Tunnel up on %s: this device is %s, your peer is %s.", s.cfg.Tunnel.Name, s.ownIP, s.peerIP)
+	}
 	if s.pump.Role() == pqkex.Initiator {
 		jitter := time.Duration(0)
 		if s.t.PumpJitter > 0 {
@@ -514,6 +598,54 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 		}
 		s.nextRound = now.Add(s.t.PumpInterval + jitter)
 	}
+}
+
+// installWireGuard applies wgpsk of the newly installed epoch: at epoch 1 it
+// configures the interface and starts WireGuard, later it replaces the PSK.
+func (s *Session) installWireGuard() error {
+	if !s.havePendingWG {
+		return nil
+	}
+	psk := s.pendingWG
+	defer clear(psk[:])
+	clear(s.pendingWG[:])
+	s.havePendingWG = false
+	if s.cfg.Tunnel == nil {
+		return nil
+	}
+	if s.tun != nil {
+		if err := s.tun.SetPSK(&psk); err != nil {
+			return ui.TunnelFailed
+		}
+		return nil
+	}
+	s.ownIP, s.peerIP = tunnel.OverlayJoiner, tunnel.OverlayInviter
+	if s.peer.Inviter {
+		s.ownIP, s.peerIP = tunnel.OverlayInviter, tunnel.OverlayJoiner
+	}
+	if s.cfg.Tunnel.Configure != nil {
+		if err := s.cfg.Tunnel.Configure(s.ownIP, s.peerIP); err != nil {
+			if errors.Is(err, tunnel.ErrCollision) {
+				return ui.OverlayInUse
+			}
+			return ui.TunnelFailed
+		}
+	}
+	t, err := tunnel.Start(s.cfg.Tunnel.Dev, s.cfg.Mux.Bind(), &tunnel.Config{
+		PrivateKey: s.peer.OwnWGPriv,
+		PeerPublic: s.peer.PeerWG,
+		PSK:        psk,
+		Endpoint:   s.remote,
+		PeerIPs:    []netip.Prefix{netip.PrefixFrom(s.peerIP, 32)},
+		Keepalive:  25,
+	})
+	clear(s.peer.OwnWGPriv[:])
+	if err != nil {
+		return ui.TunnelFailed
+	}
+	s.tun = t
+	s.announceTunnel = true // printed after the post-quantum lines
+	return nil
 }
 
 func (s *Session) sendTo(typ byte, body []byte, to netip.AddrPort) {

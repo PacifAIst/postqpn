@@ -20,6 +20,7 @@ import (
 	"github.com/PacifAIst/postqpn/internal/punch"
 	"github.com/PacifAIst/postqpn/internal/rendezvous"
 	"github.com/PacifAIst/postqpn/internal/stun"
+	"github.com/PacifAIst/postqpn/internal/tunnel"
 	"github.com/PacifAIst/postqpn/internal/ui"
 )
 
@@ -44,6 +45,7 @@ type FlowOptions struct {
 	NoStatus   bool
 	ExitAfter  uint64 // test only: end successfully after this many answered pings
 	PrintPings bool
+	NoTunnel   bool // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
 }
 
 func (o FlowOptions) bundleOpts() bundle.Options { return bundle.Options{AllowLoopback: o.Loopback} }
@@ -118,8 +120,37 @@ func flags(o FlowOptions) uint8 {
 	return 0
 }
 
-func (o FlowOptions) sessionConfig(m *mux.Mux) Config {
-	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings}
+// openTunnel creates the interface before anything else, so that missing
+// administrator rights are reported at once and not after the invite
+// exchange. It returns nil options for --no-tunnel (and for loopback tests).
+func openTunnel(o FlowOptions) (*TunnelOptions, error) {
+	if o.NoTunnel || o.Loopback {
+		return nil, nil
+	}
+	iface, err := tunnel.CreateInterface()
+	switch {
+	case err == nil:
+		o.Out.OK("Tunnel interface %s created (it gets its address once the post-quantum key exists).", iface.Name)
+		return &TunnelOptions{Dev: iface.Dev, Name: iface.Name, Configure: iface.Configure}, nil
+	case errors.Is(err, tunnel.ErrPrivileges):
+		return nil, ui.NeedAdmin
+	case errors.Is(err, tunnel.ErrDriver):
+		return nil, ui.TunnelDriverMissing
+	case errors.Is(err, tunnel.ErrUnsupported):
+		return nil, ui.TunnelUnsupported
+	}
+	return nil, ui.TunnelFailed
+}
+
+// closeUnused closes an interface that never reached a session.
+func closeUnused(t **TunnelOptions) {
+	if *t != nil {
+		(*t).Dev.Close()
+	}
+}
+
+func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
+	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t}
 	if o.ExitAfter > 0 {
 		n := o.ExitAfter
 		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }
@@ -134,6 +165,11 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 	stop := startStatus(o, st)
 	defer stop()
 
+	tunOpts, err := openTunnel(o)
+	if err != nil {
+		return err
+	}
+	defer closeUnused(&tunOpts)
 	m, client, n, cands, err := prepare(ctx, o)
 	if err != nil {
 		return err
@@ -194,10 +230,11 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 		return err
 	}
 	o.Out.OK("Reply code accepted. The invite can no longer be used.")
-	s, err := New(o.sessionConfig(m), peer)
+	s, err := New(o.sessionConfig(m, tunOpts), peer)
 	if err != nil {
 		return ui.Internal("starting the session")
 	}
+	tunOpts = nil // the session owns the interface now
 	st.sess.Store(s)
 	return s.Run(ctx)
 }
@@ -304,6 +341,11 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 		return err
 	}
 	defer clear(secret[:])
+	tunOpts, err := openTunnel(o)
+	if err != nil {
+		return err
+	}
+	defer closeUnused(&tunOpts)
 	m, _, n, cands, err := prepare(ctx, o)
 	if err != nil {
 		return err
@@ -319,7 +361,7 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 	o.Out.Info("")
 	o.Out.Info("%s", bundle.ReplyText(j.ReplyFrame))
 	o.Out.Info("")
-	s, err := New(o.sessionConfig(m), peer)
+	s, err := New(o.sessionConfig(m, tunOpts), peer)
 	if err != nil {
 		var p *ui.Problem
 		if errors.As(err, &p) {
@@ -327,6 +369,7 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 		}
 		return ui.Internal("starting the session")
 	}
+	tunOpts = nil // the session owns the interface now
 	st.sess.Store(s)
 	return s.Run(ctx)
 }

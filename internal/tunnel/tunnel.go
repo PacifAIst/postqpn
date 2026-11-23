@@ -3,6 +3,7 @@
 package tunnel
 
 import (
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -84,6 +85,28 @@ func (t *Tunnel) SetPSK(psk *[32]byte) error {
 		return errors.New("tunnel: wireguard-go rejected the new pre-shared key")
 	}
 	return nil
+}
+
+// PSKMatches reports, in constant time, whether WireGuard currently holds
+// psk as the peer's pre-shared key. It never returns the key itself; tests
+// use it to check the install timing of docs/PROTOCOL.md section 9.7.
+func (t *Tunnel) PSKMatches(psk *[32]byte) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return false
+	}
+	text, err := t.dev.IpcGet()
+	if err != nil {
+		return false
+	}
+	want := hex.EncodeToString(psk[:])
+	for line := range strings.Lines(text) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "preshared_key="); ok {
+			return subtle.ConstantTimeCompare([]byte(v), []byte(want)) == 1
+		}
+	}
+	return false
 }
 
 // Stats are the counters `postqpn status` shows. They are read through

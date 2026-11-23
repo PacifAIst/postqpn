@@ -9,9 +9,11 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -331,5 +333,64 @@ func TestRound0NeverStartedIsAPathProblem(t *testing.T) {
 	}
 	if ui.OneWayPath.Code != ui.CodeNoPath {
 		t.Fatal("a one-way path is a path problem (exit 5)")
+	}
+}
+
+// TestWireGuardPSKFollowsEveryEpoch runs the full session with in-memory
+// tunnels: after every install (docs/PROTOCOL.md section 9.7) WireGuard must
+// hold exactly wgpsk of the new epoch, and no longer the previous one, on
+// both sides; and data must flow through the tunnel.
+func TestWireGuardPSKFollowsEveryEpoch(t *testing.T) {
+	type side struct {
+		mu     sync.Mutex
+		chain  [][]byte // psk_0, psk_1, ... in the order the session derived them
+		checks int
+		bad    string
+	}
+	var sa, sb side
+	keylogFor := func(sd *side) func(string, []byte) {
+		return func(name string, k []byte) {
+			if strings.HasPrefix(name, "psk") {
+				sd.mu.Lock()
+				sd.chain = append(sd.chain, k)
+				sd.mu.Unlock()
+			}
+		}
+	}
+	checkFor := func(sd *side) func(*Session, uint64) {
+		return func(s *Session, epoch uint64) {
+			sd.mu.Lock()
+			defer sd.mu.Unlock()
+			sd.checks++
+			if s.tun == nil || int(epoch) >= len(sd.chain) {
+				sd.bad = "no tunnel or unknown epoch"
+				return
+			}
+			cur := pqkex.Key(sd.chain[epoch])
+			prev := pqkex.Key(sd.chain[epoch-1])
+			want, old := pqkex.DeriveEpochKeys(&cur).WGPSK, pqkex.DeriveEpochKeys(&prev).WGPSK
+			if !s.tun.PSKMatches(&want) || s.tun.PSKMatches(&old) {
+				sd.bad = fmt.Sprintf("epoch %d: WireGuard does not hold wgpsk_%d", epoch, epoch)
+			}
+		}
+	}
+	tm := SelftestTiming()
+	ta, tb := newMemTUN(), newMemTUN()
+	var passed atomic.Bool
+	done := func(s Snapshot) bool { return s.Epoch >= 3 && passed.Load() }
+	a, b := pairInProcess(t, tm,
+		Config{Until: done, keylog: keylogFor(&sa), afterInstall: checkFor(&sa), Tunnel: &TunnelOptions{Dev: ta, Name: "a"}},
+		Config{keylog: keylogFor(&sb), afterInstall: checkFor(&sb), Tunnel: &TunnelOptions{Dev: tb, Name: "b"}})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() { passed.Store(tunnelPings(ctx, a, b, ta, tb, 2)) }()
+	errA, errB := runBoth(a, b)
+	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
+		t.Fatalf("A: %v, B: %v", errA, errB)
+	}
+	for name, sd := range map[string]*side{"A": &sa, "B": &sb} {
+		if sd.bad != "" || sd.checks < 3 {
+			t.Fatalf("%s: %d installs checked, problem: %q", name, sd.checks, sd.bad)
+		}
 	}
 }

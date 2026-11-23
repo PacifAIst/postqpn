@@ -45,11 +45,14 @@ Flags for invite and join:
   --no-stun          Do not ask any STUN server (only local and IPv6 addresses work)
   --no-lan           Do not reveal local network addresses to the other side
   --port N           Local UDP port (default: random)
+  --no-tunnel        Connect and exchange encrypted pings only: no network interface,
+                     no administrator rights needed
 Flags for invite only:
   --expires 10m      Invite lifetime (at most 60m)
   --dir PATH         Where to write the invite file (default: current folder)
 
-Phase 2: devices connect and exchange encrypted pings; there is no tunnel yet.
+The tunnel needs administrator rights (sudo on Linux/macOS, "Run as administrator"
+on Windows). Inviter: 10.77.0.1, joiner: 10.77.0.2.
 Docs: https://github.com/PacifAIst/postqpn
 `
 

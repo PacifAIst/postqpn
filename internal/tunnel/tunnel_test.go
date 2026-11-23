@@ -118,11 +118,20 @@ func TestWireGuardOverMuxAndPSKInstall(t *testing.T) {
 	var psk1, psk2 [32]byte
 	rand.Read(psk1[:])
 	rand.Read(psk2[:])
+	start := time.Now()
 	a.start(t, b, psk1)
 	b.start(t, a, psk1)
 
-	if !ping(a, b, 5*time.Second) || !ping(b, a, 5*time.Second) {
+	// A comes up first, so its first handshake hits B before B's bind is
+	// open and is dropped; B's own handshake at Up must still connect them.
+	// Generous timeout (the race detector slows everything); the measured
+	// time is logged so a slow path (WireGuard's 5 s retry) is visible.
+	if !ping(a, b, 20*time.Second) {
 		t.Fatal("no traffic through the tunnel with matching PSKs")
+	}
+	t.Logf("first ping through the tunnel after %v", time.Since(start).Round(time.Millisecond))
+	if !ping(b, a, 5*time.Second) {
+		t.Fatal("no traffic in the other direction")
 	}
 	controlStillWorks(t, a, b)
 

@@ -7,6 +7,7 @@
 #
 #   sudo scripts/natlab.sh                 # full matrix
 #   sudo scripts/natlab.sh easy:hard       # one scenario
+#   sudo scripts/natlab.sh tunnel          # Phase 3: real TUN, ping, 100 MB transfer
 #
 # Needs: Linux (or WSL2), root, iproute2, iptables (for NAT scenarios).
 # Binaries: built with `go` if available, otherwise set POSTQPN_BIN and
@@ -133,6 +134,73 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   echo "| $a | $b | $result | ${verdict_a:-?} | ${verdict_b:-?} |"
   cp "$out_a" "$out_b" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
 }
+
+# tunnel_test: Phase 3 data-plane check on Linux (docs/TESTING.md section 6).
+# Real kernel TUN interfaces in both namespaces (no NAT, so no iptables), the
+# tunnel ON, then: ping both ways through 10.77.0.x and a 100 MB transfer whose
+# SHA-256 must match. TUNNEL_SECONDS (default 60) keeps the session open;
+# raise it (for example to 2100) for the 30-minute epoch test.
+tunnel_test() {
+  local secs=${TUNNEL_SECONDS:-60} out_a=$WORK/tun.a out_b=$WORK/tun.b fifo=$WORK/tun.fifo
+  setup none none
+  local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status)
+  mkfifo "$fifo"
+  nsx pq-host-a "$POSTQPN_BIN" invite --text --expires 2m --exit-after-pings "$secs" "${flags[@]}" <"$fifo" >"$out_a" 2>&1 &
+  local pid_a=$!
+  exec 3>"$fifo"
+  local code reply
+  code=$(waitgrep "$out_a" 'PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}' 15) || { echo "FAIL: no invite"; cat "$out_a"; return 1; }
+  nsx pq-host-b "$POSTQPN_BIN" join "${flags[@]}" "$code" >"$out_b" 2>&1 &
+  reply=$(waitgrep "$out_b" 'PQR1-[A-Za-z0-9_-]{360}' 15) || { echo "FAIL: no reply code"; cat "$out_b"; return 1; }
+  echo "$reply" >&3
+  waitgrep "$out_a" 'Tunnel up on' 30 >/dev/null && waitgrep "$out_b" 'Tunnel up on' 30 >/dev/null ||
+    { echo "FAIL: tunnel did not come up"; tail -5 "$out_a" "$out_b"; return 1; }
+  echo "tunnel up: $(grep -oE 'Tunnel up on [^:]+' "$out_a" | head -1) (A), $(grep -oE 'Tunnel up on [^:]+' "$out_b" | head -1) (B)"
+  echo "safety numbers: A $(grep -oE '[0-9]{3} [0-9]{3}' "$out_a" | head -1), B $(grep -oE '[0-9]{3} [0-9]{3}' "$out_b" | head -1)"
+
+  echo "--- ping through the tunnel"
+  nsx pq-host-a ping -c 5 -i 0.2 -W 2 10.77.0.2 | tail -2
+  nsx pq-host-b ping -c 5 -i 0.2 -W 2 10.77.0.1 | tail -2
+
+  echo "--- 100 MB transfer through the tunnel (HTTP, B serves, A downloads)"
+  mkdir -p "$WORK/www"
+  head -c 100M /dev/urandom >"$WORK/www/blob"
+  nsx pq-host-b python3 -m http.server 8080 --bind 10.77.0.2 --directory "$WORK/www" >/dev/null 2>&1 &
+  sleep 1
+  local t0 t1 res
+  t0=$(date +%s.%N)
+  res=$(nsx pq-host-a curl -s -o "$WORK/got" -w '%{http_code} %{size_download}' http://10.77.0.2:8080/blob) || res="curl failed"
+  t1=$(date +%s.%N)
+  local want got
+  want=$(sha256sum <"$WORK/www/blob" | cut -c1-64)
+  got=$(sha256sum <"$WORK/got" 2>/dev/null | cut -c1-64)
+  echo "http status and bytes: $res; seconds: $(echo "$t1 $t0" | awk '{printf "%.2f", $1-$2}'); Mbit/s: $(echo "$t1 $t0" | awk '{printf "%.0f", 838.8608/($1-$2)}')"
+  [ "$want" = "$got" ] && echo "sha256 match: yes" || echo "sha256 match: NO"
+
+  local long=""
+  if [ "$secs" -gt 180 ]; then
+    # Long run: ping through the tunnel every 2 s for the whole session, so a
+    # key switch that disturbed WireGuard would show up as lost packets.
+    long=$WORK/long.ping
+    nsx pq-host-a ping -i 2 -W 2 -w $((secs - 60)) 10.77.0.2 >"$long" 2>&1 &
+  fi
+  echo "--- waiting for the session to end (${secs}s of pings)"
+  local rc_a=0
+  timeout $((secs + 60)) tail --pid=$pid_a -f /dev/null || true
+  wait $pid_a || rc_a=$?
+  exec 3>&-
+  echo "inviter exit code: $rc_a; last post-quantum epoch seen: $(grep -oE 'post-quantum epoch [0-9]+' "$out_a" | tail -1)"
+  if [ -n "$long" ]; then
+    echo "continuous ping through the tunnel during the session: $(grep -E 'packets transmitted' "$long")"
+    echo "distinct post-quantum epochs seen in the ping lines: $(grep -oE 'post-quantum epoch [0-9]+' "$out_a" | sort -u | wc -l)"
+  fi
+  cp "$out_a" "$out_b" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
+}
+
+if [ "${1:-}" = tunnel ]; then
+  tunnel_test
+  exit $?
+fi
 
 matrix=("$@")
 [ ${#matrix[@]} -gt 0 ] || matrix=(none:none easy:easy easy:hard hard:easy hard:hard none:hard)

@@ -25,6 +25,7 @@ type netFlags struct {
 	loopback  bool   // test only (docs/TESTING.md)
 	exitAfter uint64 // test only
 	noStatus  bool
+	noTunnel  bool
 }
 
 func (n *netFlags) register(fs *flag.FlagSet) {
@@ -35,6 +36,7 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.BoolVar(&n.loopback, "loopback", false, "test only: loopback addresses")
 	fs.Uint64Var(&n.exitAfter, "exit-after-pings", 0, "test only: end after N answered pings")
 	fs.BoolVar(&n.noStatus, "no-status", false, "do not serve postqpn status")
+	fs.BoolVar(&n.noTunnel, "no-tunnel", false, "connect and exchange encrypted pings only (no admin rights)")
 }
 
 func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
@@ -61,6 +63,7 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 		NoStatus:   n.noStatus,
 		ExitAfter:  n.exitAfter,
 		PrintPings: true,
+		NoTunnel:   n.noTunnel,
 	}, nil
 }
 

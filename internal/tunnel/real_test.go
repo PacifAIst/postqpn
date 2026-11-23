@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package tunnel
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"net/netip"
+	"os"
+	"os/exec"
+	"runtime"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// TestRealInterface creates this operating system's real tunnel interface,
+// gives it 10.77.0.1 with the same code the product uses, and runs the OS's
+// own ping to 10.77.0.2. The peer is a WireGuard device on an in-memory TUN in
+// this process that answers ICMP echo requests. A reply proves: interface
+// creation, address and route configuration, WireGuard on the mux, and the
+// path back. Needs administrator rights (and wintun.dll on Windows), so it is
+// opt-in: POSTQPN_TUN_TEST=1. CI runs it on Linux, Windows and macOS.
+func TestRealInterface(t *testing.T) {
+	if os.Getenv("POSTQPN_TUN_TEST") != "1" {
+		t.Skip("set POSTQPN_TUN_TEST=1 and run with administrator rights")
+	}
+	iface, err := CreateInterface()
+	if err != nil {
+		t.Fatalf("creating the interface: %v", err)
+	}
+	t.Logf("interface %s", iface.Name)
+	if err := iface.Configure(OverlayInviter, OverlayJoiner); err != nil {
+		iface.Dev.Close()
+		t.Fatalf("configuring: %v", err)
+	}
+
+	a, b := newSide(t, "10.77.0.1"), newSide(t, "10.77.0.2")
+	var psk [32]byte
+	rand.Read(psk[:])
+	ta, err := Start(iface.Dev, a.m.Bind(), &Config{
+		PrivateKey: [32]byte(a.key.Bytes()), PeerPublic: [32]byte(b.key.PublicKey().Bytes()), PSK: psk,
+		Endpoint: netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), b.m.Port()),
+		PeerIPs:  []netip.Prefix{netip.MustParsePrefix("10.77.0.2/32")}, Keepalive: 25,
+	})
+	if err != nil {
+		iface.Dev.Close()
+		t.Fatal(err)
+	}
+	defer ta.Close()
+	b.start(t, a, psk)
+
+	var answered atomic.Int32
+	go func() {
+		for pkt := range b.tun.Inbound {
+			if reply := echoReply(pkt); reply != nil {
+				answered.Add(1)
+				select {
+				case b.tun.Outbound <- reply:
+				case <-time.After(time.Second):
+				}
+			}
+		}
+	}()
+
+	args := []string{"-c", "4", "10.77.0.2"}
+	if runtime.GOOS == "windows" {
+		args = []string{"-n", "4", "10.77.0.2"}
+	}
+	time.Sleep(time.Second) // let the OS finish bringing the interface up
+	out, err := exec.Command("ping", args...).CombinedOutput()
+	t.Logf("ping output:\n%s", out)
+	if err != nil || answered.Load() == 0 {
+		t.Fatalf("the operating system's ping did not get through the tunnel (err %v, %d echo requests answered)", err, answered.Load())
+	}
+	if st, err := ta.Stats(); err != nil || st.LastHandshakeSec == 0 {
+		t.Fatalf("no WireGuard handshake on the real interface: %+v %v", st, err)
+	}
+}
+
+// echoReply turns an IPv4 ICMP echo request into its reply, or returns nil.
+func echoReply(p []byte) []byte {
+	if len(p) < 28 || p[0]>>4 != 4 || p[9] != 1 {
+		return nil
+	}
+	hl := int(p[0]&0x0f) * 4
+	if hl < 20 || len(p) < hl+8 || p[hl] != 8 {
+		return nil
+	}
+	r := append([]byte(nil), p...)
+	copy(r[12:16], p[16:20])
+	copy(r[16:20], p[12:16])
+	r[hl] = 0 // echo reply
+	binary.BigEndian.PutUint16(r[hl+2:], 0)
+	binary.BigEndian.PutUint16(r[hl+2:], sum16(r[hl:]))
+	binary.BigEndian.PutUint16(r[10:12], 0)
+	binary.BigEndian.PutUint16(r[10:12], sum16(r[:hl]))
+	return r
+}
+
+func sum16(b []byte) uint16 {
+	var s uint32
+	for i := 0; i+1 < len(b); i += 2 {
+		s += uint32(binary.BigEndian.Uint16(b[i:]))
+	}
+	if len(b)%2 == 1 {
+		s += uint32(b[len(b)-1]) << 8
+	}
+	for s>>16 != 0 {
+		s = s&0xffff + s>>16
+	}
+	return ^uint16(s)
+}

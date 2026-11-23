@@ -55,7 +55,7 @@ var (
 	reSafety = regexp.MustCompile(`Safety number: (\d{3} \d{3})`)
 )
 
-var loopbackArgs = []string{"--loopback", "--no-stun", "--exit-after-pings", "3"}
+var loopbackArgs = []string{"--loopback", "--no-stun", "--no-tunnel", "--exit-after-pings", "3"}
 
 // TestLiveRealAddresses pairs two sessions on this machine without the
 // loopback shortcut: real STUN servers, real interface addresses. Opt-in,
@@ -65,7 +65,7 @@ func TestLiveRealAddresses(t *testing.T) {
 		t.Skip("set POSTQPN_LIVE=1 to run against real STUN servers and interfaces")
 	}
 	isolateStatusDir(t)
-	a, b, ca, cb := pairProcesses(t, []string{"--exit-after-pings", "3"}, []string{"--text"}, func(s string) string { return s })
+	a, b, ca, cb := pairProcesses(t, []string{"--no-tunnel", "--exit-after-pings", "3"}, []string{"--text"}, func(s string) string { return s })
 	checkPair(t, a, b, ca, cb)
 	t.Logf("path chosen: %s", regexp.MustCompile(`Direct path found \(([^)]+)\)`).FindStringSubmatch(a)[1])
 	t.Logf("network verdict: %s", regexp.MustCompile(`(?m)^. (Your (?:network|device).*)$`).FindStringSubmatch(a)[1])

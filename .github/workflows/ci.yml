@@ -74,3 +74,41 @@ jobs:
             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags="-s -w" -o /tmp/postqpn ./cmd/postqpn
             echo "$t $(stat -c %s /tmp/postqpn) bytes"
           done
+
+  tunnel-os:
+    # Real tunnel interfaces need administrator rights, which CI runners have.
+    # The OS's own ping crosses the real interface to an in-process WireGuard
+    # peer (internal/tunnel TestRealInterface).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: wintun.dll (Windows; checksum from docs/DEPENDENCIES.md section 5)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://www.wintun.net/builds/wintun-0.14.1.zip -OutFile wintun.zip
+          $h = (Get-FileHash wintun.zip -Algorithm SHA256).Hash
+          if ($h -ne '07C256185D6EE3652E09FA55C0B673E2624B565E02C4B9091C79CA7D2F24EF51') { throw "wintun zip hash mismatch: $h" }
+          Expand-Archive wintun.zip -DestinationPath wintun
+          Copy-Item wintun/wintun/bin/amd64/wintun.dll C:/Windows/System32/
+      - name: build the test binary
+        run: go test -c -o tunnel-test.exe ./internal/tunnel
+      - name: real interface test (administrator)
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            POSTQPN_TUN_TEST=1 ./tunnel-test.exe -test.run TestRealInterface -test.v
+          else
+            sudo POSTQPN_TUN_TEST=1 ./tunnel-test.exe -test.run TestRealInterface -test.v
+          fi

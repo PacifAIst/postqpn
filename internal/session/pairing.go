@@ -89,6 +89,7 @@ func (i *Inviter) AcceptReply(frame []byte, now time.Time) (Peer, error) {
 	th0, psk0 := i.pairing.Finish(i.pt, rpt)
 	p := Peer{
 		Inviter: true, PSK0: psk0, TH0: th0, OwnWG: i.Invite.WGPublic, PeerWG: rep.WGPublic,
+		OwnWGPriv:      [32]byte(i.wgPriv.Bytes()),
 		PeerCandidates: rep.Candidates, ProbeDeadline: now.Add(InviterProbeDeadline),
 		OwnNAT: i.Invite.NAT, PeerNAT: rep.NAT,
 	}
@@ -131,6 +132,7 @@ func Join(secret *pqkex.Key, frame []byte, now time.Time, cands []bundle.Candida
 	j := &Joiner{Invite: inv, ReplyFrame: rframe, wgPriv: priv}
 	p := Peer{
 		PSK0: psk0, TH0: th0, OwnWG: pub, PeerWG: inv.WGPublic,
+		OwnWGPriv:      [32]byte(priv.Bytes()),
 		PeerCandidates: inv.Candidates, ProbeDeadline: inv.Expires,
 		OwnNAT: nat, PeerNAT: inv.NAT,
 	}
