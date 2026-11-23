@@ -314,6 +314,24 @@ post-quantum failures (6).
 | Ping through real `pqn0` interfaces, both ways | WSL2 namespaces, 2026-11-23 | 5/5 each way, 0 % loss, ~0.4 ms |
 | 100 MB transfer through the tunnel | WSL2 namespaces | HTTP 200, 104 857 600 bytes in 0.63 s (~1.3 Gbit/s), SHA-256 matches |
 | OS `ping` through the real interface (`TestRealInterface`) | Linux (WSL2) | 4/4 |
-| Same, in CI | Linux, Windows, macOS runners | RESULTS_CI |
+| Same, in CI (run 45180411781) | Linux `pqn0`, Windows Wintun `PostQPN`, macOS `utun4` | 4/4 on each. WireGuard handshake 10 / 11 / 12 ms after both devices were up; the OS's first ping reached the peer after 31 / 22 / 12 ms |
 | 35 minutes with continuous ping, ~15 epochs | WSL2 namespaces | RESULTS_LONG |
 | Two physical computers, Windows and macOS | Owner | pending |
+
+**Startup delays found and fixed in Phase 3.** The first CI runs of the
+real-interface test showed the first packets 4–5 s late on all three
+operating systems. There were three separate causes:
+
+1. Both sides sent a WireGuard handshake initiation at the same moment; each
+   answered the other's and discarded its own state, so nothing flowed until
+   WireGuard's 5 s retry. Now only R starts the handshake, and wireguard-go no
+   longer sees the interface's own up/down events (PROTOCOL.md 9.7).
+2. R's handshake reached I before I's tunnel existed and was dropped. I's
+   socket now holds early WireGuard datagrams, and releases them only once
+   wireguard-go's peer is running (it drops initiations for peers that are
+   not).
+3. Windows ran duplicate-address detection on the new adapter and dropped
+   the first packets. It is now turned off for the PostQPN adapter.
+
+Regression tests: `TestStartupGap`, `TestStartupInterfaceFlap` (2 s limit)
+and the two timings in `TestRealInterface`.
