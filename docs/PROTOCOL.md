@@ -954,6 +954,13 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
    I hold back WireGuard handshakes until DONE?
 5. Should `PSK_MAX_AGE` be shorter (forward secrecy) or longer (flaky networks)?
 6. Clock skew of ±120 s: too strict for phones, too loose for anything?
+7. PSK install timing (section 9.7): R installs on a verified PUMP_ACK, I on
+   PUMP_DONE or any later packet from R. Is "install only with proof that
+   the peer will reach the same key" the right invariant, and does anything
+   in wireguard-go's handshake timing break it?
+8. Overlay addresses (section 9.8, proposed): is deriving the candidate
+   subnets and the ULA prefix from `th_1` sound, given that `th_1` is not
+   secret?
 
 ## 17. References
 
