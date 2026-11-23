@@ -62,7 +62,7 @@ glue code from the plan.
 |---|---|---|
 | `crypto/mlkem` | none (reference only) | Verified constants: `EncapsulationKeySize768` = 1184, `CiphertextSize768` = 1088, `SharedKeySize` = 32 |
 | `crypto/hkdf` | `Extract(h, secret, salt)`, `Expand(h, prk, info string, keyLength)` | Note the argument order: **secret before salt** |
-| `crypto/ecdh` | `X25519()` | Per-session WireGuard static keys. RFC 7748 clamping is applied internally. **VERIFY in Phase 3**: the public key from `ecdh` equals the one wireguard-go derives from the same 32 private bytes |
+| `crypto/ecdh` | `X25519()` | Per-session WireGuard static keys. RFC 7748 clamping is applied internally. **VERIFIED (Phase 3, 2026-11-23)**: two wireguard-go devices configured with `ecdh` private keys and each other's `ecdh` public keys complete handshakes and carry traffic (`internal/tunnel` `TestWireGuardOverMuxAndPSKInstall`), so both derive the same public keys |
 | `crypto/sha256`, `crypto/hmac` | `sha256.Sum256`, `hmac.New`, `hmac.Equal` | Transcript hashes and key confirmation |
 | `crypto/rand` | `rand.Read` | CSPRNG for every secret, nonce and identifier |
 | `crypto/subtle` | `ConstantTimeCompare` | Comparing secrets, MACs, session IDs |

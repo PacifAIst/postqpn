@@ -60,9 +60,14 @@ type Mux struct {
 	port   uint16
 	onSTUN func([]byte, netip.AddrPort)
 	ctrl   chan Packet
+	wg     chan Packet // WireGuard datagrams for Bind (only while it is open)
 	done   chan struct{}
 	once   sync.Once
-	wg     sync.WaitGroup
+	rwg    sync.WaitGroup
+
+	wgOpen   atomic.Bool
+	bind     *Bind
+	bindOnce sync.Once
 
 	rxBytes, txBytes, dropped atomic.Uint64
 }
@@ -91,7 +96,7 @@ func Listen(o Options) (*Mux, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Mux{v4: v4, v6: v6, onSTUN: o.OnSTUN, ctrl: make(chan Packet, o.CtrlQueue), done: make(chan struct{})}
+	m := &Mux{v4: v4, v6: v6, onSTUN: o.OnSTUN, ctrl: make(chan Packet, o.CtrlQueue), wg: make(chan Packet, wgQueueSize), done: make(chan struct{})}
 	if v4 != nil {
 		m.port = uint16(v4.LocalAddr().(*net.UDPAddr).Port)
 	} else {
@@ -99,7 +104,7 @@ func Listen(o Options) (*Mux, error) {
 	}
 	for _, c := range []*net.UDPConn{v4, v6} {
 		if c != nil {
-			m.wg.Add(1)
+			m.rwg.Add(1)
 			go m.read(c)
 		}
 	}
@@ -166,7 +171,7 @@ func (m *Mux) Stats() (rx, tx, dropped uint64) {
 }
 
 func (m *Mux) read(c *net.UDPConn) {
-	defer m.wg.Done()
+	defer m.rwg.Done()
 	buf := make([]byte, 65536)
 	for {
 		n, from, err := c.ReadFromUDPAddrPort(buf)
@@ -198,9 +203,18 @@ func (m *Mux) read(c *net.UDPConn) {
 			default:
 				m.dropped.Add(1) // session busy: UDP is lossy anyway
 			}
+		case ClassWireGuard:
+			if !m.wgOpen.Load() {
+				m.dropped.Add(1) // no WireGuard device yet
+				break
+			}
+			select {
+			case m.wg <- Packet{Data: append([]byte(nil), d...), From: from}:
+			default:
+				m.dropped.Add(1) // WireGuard busy: like a congested UDP path
+			}
 		default:
-			// WireGuard (until Phase 3) and everything else: silently dropped,
-			// never answered.
+			// Everything else: silently dropped, never answered.
 			m.dropped.Add(1)
 		}
 	}
@@ -215,7 +229,7 @@ func (m *Mux) Close() error {
 				c.Close()
 			}
 		}
-		m.wg.Wait()
+		m.rwg.Wait()
 	})
 	return nil
 }

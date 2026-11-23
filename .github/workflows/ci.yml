@@ -52,7 +52,7 @@ jobs:
       - name: gVisor stays out of the default build (docs/DEPENDENCIES.md section 4)
         run: |
           for os in linux windows darwin; do for arch in amd64 arm64; do
-            if GOOS=$os GOARCH=$arch go list -deps ./cmd/postqpn | grep -i -E 'gvisor|netstack'; then
+            if GOOS=$os GOARCH=$arch go list -deps ./... | grep -i -E 'gvisor|netstack'; then
               echo "gVisor reached the default build for $os/$arch"; exit 1
             fi
           done; done
