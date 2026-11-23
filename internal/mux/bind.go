@@ -47,9 +47,10 @@ func (*Endpoint) SrcIP() netip.Addr { return netip.Addr{} }
 type Bind struct {
 	m *Mux
 
-	mu     sync.Mutex
-	open   bool
-	closed chan struct{}
+	mu        sync.Mutex
+	open      bool
+	activated bool // the WireGuard device is fully up (see Activate)
+	closed    chan struct{}
 }
 
 var _ conn.Bind = (*Bind)(nil)
@@ -76,12 +77,30 @@ func (b *Bind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 	b.open = true
 	closed := make(chan struct{})
 	b.closed = closed
-	b.m.wgOpen.Store(true)
-	b.m.releaseEarly()
+	if b.activated {
+		b.m.wgOpen.Store(true)
+	}
+	// Otherwise WireGuard datagrams keep being held until Activate:
+	// wireguard-go opens the bind *before* it starts its peers, and it drops
+	// a handshake initiation for a peer that is not running yet
+	// (device/noise-protocol.go, ConsumeMessageInitiation).
 	recv := func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		return b.receive(closed, packets, sizes, eps)
 	}
 	return []conn.ReceiveFunc{recv}, b.m.Port(), nil
+}
+
+// Activate is called once the WireGuard device is fully up (its peers are
+// running). From then on WireGuard datagrams are delivered, starting with
+// the ones held while there was no device (docs/PROTOCOL.md section 9.7).
+func (b *Bind) Activate() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.activated = true
+	if b.open {
+		b.m.wgOpen.Store(true)
+		b.m.releaseEarly()
+	}
 }
 
 // receive blocks for one datagram, then takes whatever else is queued, up to

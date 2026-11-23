@@ -88,6 +88,11 @@ func Start(t tun.Device, bind conn.Bind, c *Config) (*Tunnel, error) {
 		dev.Close()
 		return nil, errors.New("tunnel: could not bring the WireGuard device up")
 	}
+	// Only now are the peers running: let the bind deliver WireGuard
+	// datagrams, including any that arrived before this device existed.
+	if a, ok := bind.(interface{ Activate() }); ok {
+		a.Activate()
+	}
 	return &Tunnel{dev: dev, peerHex: hex.EncodeToString(c.PeerPublic[:]),
 		keepalive: c.Keepalive, kaOn: c.Initiate && c.Keepalive > 0}, nil
 }

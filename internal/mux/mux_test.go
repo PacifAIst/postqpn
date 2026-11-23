@@ -139,6 +139,15 @@ func TestEarlyWireGuardDatagrams(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Bind().Close()
+	// Open alone must not deliver: wireguard-go starts its peers only after
+	// opening the bind, and drops initiations for peers not yet running.
+	m.earlyMu.Lock()
+	held := len(m.early)
+	m.earlyMu.Unlock()
+	if held != earlyMax || m.wgOpen.Load() {
+		t.Fatalf("datagrams released before Activate (%d still held, open=%v)", held, m.wgOpen.Load())
+	}
+	m.Bind().Activate()
 	bufs := make([][]byte, 64)
 	for i := range bufs {
 		bufs[i] = make([]byte, 64)
