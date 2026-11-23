@@ -1,0 +1,71 @@
+{
+  "comment": "PostQPN v1 overlay selection (docs/PROTOCOL.md section 9.8). th_1 is pqkex.json rounds[0].th_next. Messages are OVERLAY bodies; 'prefix' is what both peers must choose (the rule is symmetric).",
+  "th_1": "426ee188bf230a59d31ab6a4adb12ed26d35c42f1788b577fc17dd328522c43a",
+  "candidates": [
+    "10.77.0.0/24",
+    "10.83.6.0/24",
+    "10.111.47.0/24",
+    "10.68.89.0/24",
+    "10.122.68.0/24",
+    "172.18.41.0/24",
+    "172.31.84.0/24",
+    "172.21.35.0/24"
+  ],
+  "ula": "fd54:5d1b:65d6::/64",
+  "cases": [
+    {
+      "name": "nothing in use: candidate 0",
+      "a_msg": "0000000000000000",
+      "b_msg": "0002000000000000",
+      "prefix": "10.77.0.0/24"
+    },
+    {
+      "name": "10.77.0.0/24 in A's route table: candidate 1",
+      "a_msg": "0100000000000000",
+      "b_msg": "0000000000000000",
+      "prefix": "10.83.6.0/24"
+    },
+    {
+      "name": "candidates 0-2 used on A, 3 on B: candidate 4",
+      "a_msg": "0700000000000000",
+      "b_msg": "0800000000000000",
+      "prefix": "10.122.68.0/24"
+    },
+    {
+      "name": "all 10.x used (VPN on 10/8): candidate 5 in 172.16/12",
+      "a_msg": "1f00000000000000",
+      "b_msg": "0000000000000000",
+      "prefix": "172.18.41.0/24"
+    },
+    {
+      "name": "--overlay on A wins",
+      "a_msg": "01010a6300001800",
+      "b_msg": "0200000000000000",
+      "prefix": "10.99.0.0/24"
+    },
+    {
+      "name": "same --overlay on both",
+      "a_msg": "00010a6300001800",
+      "b_msg": "00010a6300001800",
+      "prefix": "10.99.0.0/24"
+    },
+    {
+      "name": "different --overlay ranges",
+      "a_msg": "00010a6300001800",
+      "b_msg": "00010a6200001800",
+      "error": "overlay: the two devices were given different --overlay ranges"
+    },
+    {
+      "name": "every candidate in use",
+      "a_msg": "f000000000000000",
+      "b_msg": "0f00000000000000",
+      "error": "overlay: every candidate range is in use on one of the devices"
+    },
+    {
+      "name": "the other side runs without a tunnel",
+      "a_msg": "0000000000000000",
+      "b_msg": "0004000000000000",
+      "error": "overlay: the other device runs without a tunnel"
+    }
+  ]
+}

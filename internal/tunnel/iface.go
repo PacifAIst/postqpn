@@ -17,8 +17,8 @@ import (
 // over IPv6 (docs/ARCHITECTURE.md section 4.4).
 const MTU = 1420
 
-// Overlay addresses until PROTOCOL.md section 9.8 (row 14) is approved:
-// the brief's fixed /24, inviter .1, joiner .2.
+// The default overlay range (candidate 0 of PROTOCOL.md section 9.8) and its
+// two hosts; tests use them directly.
 var (
 	OverlayNet     = netip.MustParsePrefix("10.77.0.0/24")
 	OverlayInviter = netip.MustParseAddr("10.77.0.1")
@@ -29,7 +29,6 @@ var (
 var (
 	ErrPrivileges  = errors.New("tunnel: creating a network interface needs administrator rights")
 	ErrUnsupported = errors.New("tunnel: this operating system is not supported yet")
-	ErrCollision   = errors.New("tunnel: the overlay network is already used on this device")
 	ErrDriver      = errors.New("tunnel: the TUN driver is missing")
 )
 
@@ -54,30 +53,30 @@ func CreateInterface() (*Interface, error) {
 	return &Interface{Dev: dev, Name: name}, nil
 }
 
-// Configure gives the interface its overlay address and brings it up.
-func (i *Interface) Configure(own netip.Addr, peer netip.Addr) error {
-	if err := checkCollision(OverlayNet); err != nil {
-		return err
-	}
-	return configure(i.Name, netip.PrefixFrom(own, OverlayNet.Bits()), peer)
+// Configure gives the interface its address own inside the agreed overlay
+// range p (docs/PROTOCOL.md section 9.8) and brings it up. Choosing p, and
+// checking it against this device's addresses and routes, is the session's
+// job (internal/overlay).
+func (i *Interface) Configure(p netip.Prefix, own, peer netip.Addr) error {
+	return configure(i.Name, netip.PrefixFrom(own, p.Bits()), peer)
 }
 
-// checkCollision reports whether an address on one of this device's other
-// interfaces lies inside the overlay network (PROTOCOL.md 9.8, local rule).
-func checkCollision(p netip.Prefix) error {
+// LocalAddrs lists the addresses on this device's interfaces.
+func LocalAddrs() []netip.Addr {
+	var out []netip.Addr
 	ifs, err := net.Interfaces()
 	if err != nil {
-		return nil // cannot tell; configuring will fail loudly if it collides
+		return nil
 	}
 	for _, ifc := range ifs {
 		addrs, _ := ifc.Addrs()
 		for _, a := range addrs {
-			if q, err := netip.ParsePrefix(a.String()); err == nil && p.Contains(q.Addr().Unmap()) {
-				return fmt.Errorf("%w (%s has %s)", ErrCollision, ifc.Name, q.Addr())
+			if q, err := netip.ParsePrefix(a.String()); err == nil {
+				out = append(out, q.Addr().Unmap())
 			}
 		}
 	}
-	return nil
+	return out
 }
 
 // run executes a system networking command without a shell. Its output is

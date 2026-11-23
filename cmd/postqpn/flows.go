@@ -7,10 +7,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/netip"
 	"time"
 
 	"github.com/PacifAIst/postqpn/internal/bundle"
 	"github.com/PacifAIst/postqpn/internal/localstatus"
+	"github.com/PacifAIst/postqpn/internal/overlay"
 	"github.com/PacifAIst/postqpn/internal/session"
 	"github.com/PacifAIst/postqpn/internal/stun"
 	"github.com/PacifAIst/postqpn/internal/ui"
@@ -26,6 +28,7 @@ type netFlags struct {
 	exitAfter uint64 // test only
 	noStatus  bool
 	noTunnel  bool
+	overlay   string
 }
 
 func (n *netFlags) register(fs *flag.FlagSet) {
@@ -37,6 +40,8 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.Uint64Var(&n.exitAfter, "exit-after-pings", 0, "test only: end after N answered pings")
 	fs.BoolVar(&n.noStatus, "no-status", false, "do not serve postqpn status")
 	fs.BoolVar(&n.noTunnel, "no-tunnel", false, "connect and exchange encrypted pings only (no admin rights)")
+	fs.StringVar(&n.overlay, "overlay", "", "force the tunnel's address range, for example 10.123.0.0/24")
+	fs.String("report", "", "also write a redacted copy of the output to this file")
 }
 
 func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
@@ -52,7 +57,19 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 	case len(servers) == 0:
 		servers = stun.DefaultServers
 	}
+	var forced netip.Prefix
+	if n.overlay != "" {
+		p, err := netip.ParsePrefix(n.overlay)
+		if err != nil || overlay.CheckForced(p) != nil {
+			return session.FlowOptions{}, ui.Usage("--overlay must be an IPv4 range from /8 to /30 written as its network address, for example 10.123.0.0/24.")
+		}
+		if n.noTunnel {
+			return session.FlowOptions{}, ui.Usage("--overlay has no effect with --no-tunnel; use one or the other.")
+		}
+		forced = p
+	}
 	return session.FlowOptions{
+		Overlay:    forced,
 		Out:        out,
 		STUN:       servers,
 		NoLAN:      n.noLAN,
@@ -126,6 +143,24 @@ func cmdStatus(args []string, stdout io.Writer) error {
 			fmt.Fprintln(stdout)
 		}
 		fmt.Fprint(stdout, t)
+	}
+	return nil
+}
+
+func cmdDown(args []string, stdout io.Writer) error {
+	if err := parse(newFlags("down"), args); err != nil {
+		return err
+	}
+	pids, err := localstatus.Down()
+	if err != nil {
+		return ui.Internal("reaching the running sessions")
+	}
+	if len(pids) == 0 {
+		fmt.Fprintln(stdout, "No PostQPN session is running on this device.")
+		return nil
+	}
+	for _, pid := range pids {
+		fmt.Fprintf(stdout, "Stopped the session in process %s: tunnel closed, keys erased.\n", pid)
 	}
 	return nil
 }

@@ -144,6 +144,15 @@ tunnel_test() {
   local secs=${TUNNEL_SECONDS:-60} out_a=$WORK/tun.a out_b=$WORK/tun.b fifo=$WORK/tun.fifo
   setup none none
   local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status)
+  local tcpdump_pid=""
+  if [ -n "${NATLAB_PCAP:-}" ]; then
+    # Capture A's side of the "Internet" link for the whole session
+    # (headers and the first payload bytes are enough to classify).
+    command -v tcpdump >/dev/null || die "tcpdump is missing (needed for NATLAB_PCAP)"
+    nsx pq-inet tcpdump -i i-a -s 96 -B 32768 -U -Z root -w "$NATLAB_PCAP" 2>"$WORK/tcpdump.err" &
+    tcpdump_pid=$!
+    sleep 1
+  fi
   mkfifo "$fifo"
   nsx pq-host-a "$POSTQPN_BIN" invite --text --expires 2m --exit-after-pings "$secs" "${flags[@]}" <"$fifo" >"$out_a" 2>&1 &
   local pid_a=$!
@@ -156,33 +165,41 @@ tunnel_test() {
   waitgrep "$out_a" 'Tunnel up on' 30 >/dev/null && waitgrep "$out_b" 'Tunnel up on' 30 >/dev/null ||
     { echo "FAIL: tunnel did not come up"; tail -5 "$out_a" "$out_b"; return 1; }
   echo "tunnel up: $(grep -oE 'Tunnel up on [^:]+' "$out_a" | head -1) (A), $(grep -oE 'Tunnel up on [^:]+' "$out_b" | head -1) (B)"
+  echo "overlay: $(grep -E 'Using overlay' "$out_a" | head -1 | sed 's/^ *//')"
   echo "safety numbers: A $(grep -oE '[0-9]{3} [0-9]{3}' "$out_a" | head -1), B $(grep -oE '[0-9]{3} [0-9]{3}' "$out_b" | head -1)"
+  # The overlay range is chosen at run time (PROTOCOL.md section 9.8): read
+  # both addresses from the inviter's "Tunnel up" line.
+  local ip_a ip_b fails=0
+  ip_a=$(grep -oE 'this device is [0-9]+(\.[0-9]+){3}' "$out_a" | head -1 | awk '{print $4}')
+  ip_b=$(grep -oE 'your peer is [0-9]+(\.[0-9]+){3}' "$out_a" | head -1 | awk '{print $4}')
+  [ -n "$ip_a" ] && [ -n "$ip_b" ] || { echo "FAIL: no tunnel addresses in the inviter's output"; return 1; }
 
   echo "--- ping through the tunnel"
-  nsx pq-host-a ping -c 5 -i 0.2 -W 2 10.77.0.2 | tail -2
-  nsx pq-host-b ping -c 5 -i 0.2 -W 2 10.77.0.1 | tail -2
+  nsx pq-host-a ping -c 5 -i 0.2 -W 2 "$ip_b" | tail -2 || fails=$((fails + 1))
+  nsx pq-host-b ping -c 5 -i 0.2 -W 2 "$ip_a" | tail -2 || fails=$((fails + 1))
 
   echo "--- 100 MB transfer through the tunnel (HTTP, B serves, A downloads)"
   mkdir -p "$WORK/www"
   head -c 100M /dev/urandom >"$WORK/www/blob"
-  nsx pq-host-b python3 -m http.server 8080 --bind 10.77.0.2 --directory "$WORK/www" >/dev/null 2>&1 &
+  nsx pq-host-b python3 -m http.server 8080 --bind "$ip_b" --directory "$WORK/www" >/dev/null 2>&1 &
   sleep 1
   local t0 t1 res
   t0=$(date +%s.%N)
-  res=$(nsx pq-host-a curl -s -o "$WORK/got" -w '%{http_code} %{size_download}' http://10.77.0.2:8080/blob) || res="curl failed"
+  res=$(nsx pq-host-a curl -s -o "$WORK/got" -w '%{http_code} %{size_download}' "http://$ip_b:8080/blob") || res="curl failed"
   t1=$(date +%s.%N)
   local want got
   want=$(sha256sum <"$WORK/www/blob" | cut -c1-64)
-  got=$(sha256sum <"$WORK/got" 2>/dev/null | cut -c1-64)
+  got=none
+  [ -f "$WORK/got" ] && got=$(sha256sum <"$WORK/got" | cut -c1-64)
   echo "http status and bytes: $res; seconds: $(echo "$t1 $t0" | awk '{printf "%.2f", $1-$2}'); Mbit/s: $(echo "$t1 $t0" | awk '{printf "%.0f", 838.8608/($1-$2)}')"
-  [ "$want" = "$got" ] && echo "sha256 match: yes" || echo "sha256 match: NO"
+  if [ "$want" = "$got" ]; then echo "sha256 match: yes"; else echo "sha256 match: NO"; fails=$((fails + 1)); fi
 
   local long=""
   if [ "$secs" -gt 180 ]; then
     # Long run: ping through the tunnel every 2 s for the whole session, so a
     # key switch that disturbed WireGuard would show up as lost packets.
     long=$WORK/long.ping
-    nsx pq-host-a ping -i 2 -W 2 -w $((secs - 60)) 10.77.0.2 >"$long" 2>&1 &
+    nsx pq-host-a ping -i 2 -W 2 -w $((secs - 60)) "$ip_b" >"$long" 2>&1 &
   fi
   echo "--- waiting for the session to end (${secs}s of pings)"
   local rc_a=0
@@ -194,7 +211,15 @@ tunnel_test() {
     echo "continuous ping through the tunnel during the session: $(grep -E 'packets transmitted' "$long")"
     echo "distinct post-quantum epochs seen in the ping lines: $(grep -oE 'post-quantum epoch [0-9]+' "$out_a" | sort -u | wc -l)"
   fi
+  if [ -n "$tcpdump_pid" ]; then
+    sleep 1
+    kill -INT "$tcpdump_pid" 2>/dev/null || true
+    wait "$tcpdump_pid" 2>/dev/null || true
+    echo "packet capture written to $NATLAB_PCAP ($(grep -E 'captured|dropped' "$WORK/tcpdump.err" | tr '\n' ' '))"
+  fi
   cp "$out_a" "$out_b" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
+  [ "$rc_a" -eq 0 ] || fails=$((fails + 1))
+  if [ "$fails" -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($fails checks failed)"; return 1; fi
 }
 
 if [ "${1:-}" = tunnel ]; then

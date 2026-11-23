@@ -45,15 +45,17 @@ type FlowOptions struct {
 	NoStatus   bool
 	ExitAfter  uint64 // test only: end successfully after this many answered pings
 	PrintPings bool
-	NoTunnel   bool // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
+	NoTunnel   bool         // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
+	Overlay    netip.Prefix // --overlay: force the tunnel's address range
 }
 
 func (o FlowOptions) bundleOpts() bundle.Options { return bundle.Options{AllowLoopback: o.Loopback} }
 
 // statusText serves `postqpn status` for whatever phase the flow is in.
 type statusText struct {
-	pre  atomic.Value // string shown before the session exists
-	sess atomic.Pointer[Session]
+	cancel context.CancelFunc // ends the flow before a session exists
+	pre    atomic.Value       // string shown before the session exists
+	sess   atomic.Pointer[Session]
 }
 
 func (s *statusText) text() string {
@@ -66,11 +68,21 @@ func (s *statusText) text() string {
 	return "State:          starting\n"
 }
 
+// down is `postqpn down`: stop the session, or end the flow if it is still
+// pairing.
+func (s *statusText) down() {
+	if sess := s.sess.Load(); sess != nil {
+		sess.Stop()
+	} else if s.cancel != nil {
+		s.cancel()
+	}
+}
+
 func startStatus(o FlowOptions, st *statusText) func() {
 	if o.NoStatus {
 		return func() {}
 	}
-	srv, err := localstatus.Serve(st.text)
+	srv, err := localstatus.Serve(st.text, st.down)
 	if err != nil {
 		o.Out.Warn("`postqpn status` will not work for this session (could not open its local status socket).")
 		return func() {}
@@ -150,7 +162,7 @@ func closeUnused(t **TunnelOptions) {
 }
 
 func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
-	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t}
+	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay}
 	if o.ExitAfter > 0 {
 		n := o.ExitAfter
 		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }
@@ -161,6 +173,9 @@ func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
 // RunInvite is `postqpn invite`.
 func RunInvite(ctx context.Context, o FlowOptions) error {
 	st := &statusText{}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	st.cancel = cancel
 	st.pre.Store("State:          " + StatePairing.Describe() + " (" + StatePairing.String() + ")\n")
 	stop := startStatus(o, st)
 	defer stop()
@@ -332,6 +347,9 @@ func waitForReply(ctx context.Context, o FlowOptions, inv *Inviter, client *stun
 // RunJoin is `postqpn join <link or PQN1 code>`.
 func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 	st := &statusText{}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	st.cancel = cancel
 	st.pre.Store("State:          joining\n")
 	stop := startStatus(o, st)
 	defer stop()

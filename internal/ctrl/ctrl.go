@@ -33,6 +33,7 @@ const (
 	TypePing       byte = 0x56
 	TypePong       byte = 0x57
 	TypeClose      byte = 0x58
+	TypeOverlay    byte = 0x59 // docs/PROTOCOL.md section 9.8
 
 	typeFirst = 0x50
 	typeLast  = 0x5F
@@ -47,6 +48,7 @@ const (
 	PumpACKSize    = 64
 	PumpDoneSize   = 0
 	CloseSize      = 1
+	OverlaySize    = 8
 	PingMinSize    = 18
 	PingMaxData    = 1024
 )
@@ -104,7 +106,7 @@ func ParseHeader(d []byte) (Header, error) {
 	return h, nil
 }
 
-func knownType(t byte) bool { return t >= TypeProbe && t <= TypeClose }
+func knownType(t byte) bool { return t >= TypeProbe && t <= TypeOverlay }
 
 // fragmented reports whether a message type always uses fragment framing.
 func fragmented(t byte) bool { return t == TypePumpPK || t == TypePumpCT }
@@ -128,6 +130,8 @@ func CheckBodySize(t byte, body []byte) error {
 		ok = n == PumpDoneSize
 	case TypeClose:
 		ok = n == CloseSize
+	case TypeOverlay:
+		ok = n == OverlaySize
 	case TypePing, TypePong:
 		if n >= PingMinSize {
 			l := int(binary.LittleEndian.Uint16(body[16:18]))

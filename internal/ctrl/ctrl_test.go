@@ -279,3 +279,21 @@ func TestCounterLimit(t *testing.T) {
 		t.Fatal("sealed past the counter limit")
 	}
 }
+
+// TestCloseErasesKeys: Close overwrites the raw keys of every key set.
+func TestCloseErasesKeys(t *testing.T) {
+	a, _ := newPair(t)
+	var n1, n2 [32]byte
+	n1[0], n2[0] = 3, 4
+	a.AddNext(&n1, &n2)
+	a.Install(time.Now())
+	a.AddNext(&n2, &n1)
+	sets := []*KeySet{a.prev, a.cur, a.next}
+	a.Close()
+	var zero [32]byte
+	for i, ks := range sets {
+		if ks.sendKey != zero || ks.recvKey != zero || ks.send != nil || ks.recv != nil {
+			t.Fatalf("key set %d not erased", i)
+		}
+	}
+}

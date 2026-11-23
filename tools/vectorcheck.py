@@ -171,12 +171,49 @@ def check_ctrl(v):
             check(f"{p['name']}[{i}] max 1200", len(d) <= 1200, True)
 
 
+def check_overlay(v, pq):
+    # PROTOCOL.md 9.8: h = Expand(Extract(salt="postqpn v1 overlay", ikm=th_1), "postqpn v1 overlay", 32)
+    th1 = x(v["th_1"])
+    check("overlay th_1 is pqkex round 0 th_next", v["th_1"], pq["rounds"][0]["th_next"])
+    lbl = b"postqpn v1 overlay"
+    h = expand(extract(lbl, th1), lbl, 32)
+    cands = ["10.77.0.0/24"]
+    for i in range(1, 8):
+        a, b = h[2 * i], h[2 * i + 1]
+        cands.append(f"10.{64 + a % 64}.{b}.0/24" if i <= 4 else f"172.{16 + a % 16}.{b}.0/24")
+    check("overlay candidates", cands, v["candidates"])
+    u = bytes([0xFD]) + h[16:21] + bytes(10)
+    groups = [u[i:i + 2].hex() for i in range(0, 16, 2)]
+    ula = ":".join(g.lstrip("0") or "0" for g in groups)
+    # compress the trailing zero groups the way Go prints them (fd..:..:..::/64)
+    while ula.endswith(":0:0"):
+        ula = ula[:-2]
+    ula = ula[:-2] + "::" if ula.endswith(":0") else ula + "::"
+    check("overlay ULA", ula + "/64", v["ula"])
+    for c in v["cases"]:
+        a, b = x(c["a_msg"]), x(c["b_msg"])
+        def forced(m):
+            return f"{m[2]}.{m[3]}.{m[4]}.{m[5]}/{m[6]}" if m[1] & 1 else None
+        if a[1] & 4 or b[1] & 4:
+            want = ("error", "overlay: the other device runs without a tunnel")
+        elif forced(a) and forced(b) and forced(a) != forced(b):
+            want = ("error", "overlay: the two devices were given different --overlay ranges")
+        elif forced(a) or forced(b):
+            want = ("prefix", forced(a) or forced(b))
+        else:
+            free = [i for i in range(8) if not ((a[0] | b[0]) >> i) & 1]
+            want = ("prefix", cands[free[0]]) if free else ("error", "overlay: every candidate range is in use on one of the devices")
+        got = ("prefix", c["prefix"]) if "prefix" in c else ("error", c["error"])
+        check(f"overlay case {c['name']}", got, want)
+
+
 def main():
     d = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "testdata", "vectors")
     load = lambda n: json.load(open(os.path.join(d, n), encoding="utf-8"))
     check_pqkex(load("pqkex.json"))
     check_bundle(load("bundle.json"))
     check_ctrl(load("ctrl.json"))
+    check_overlay(load("overlay.json"), load("pqkex.json"))
     if FAILED:
         print(f"{len(FAILED)} check(s) failed")
         sys.exit(1)

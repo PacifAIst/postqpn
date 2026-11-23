@@ -189,6 +189,8 @@ func TestUsageErrors(t *testing.T) {
 	for _, args := range [][]string{
 		{"nope"}, {"join"}, {"join", "a", "b"}, {"invite", "--expires", "2h"},
 		{"invite", "--text", "--url", "https://x/"}, {"invite", "--stun", "x:1", "--no-stun"},
+		{"invite", "--overlay", "10.0.0.1/24"}, {"invite", "--overlay", "fd00::/64"}, {"join", "--overlay", "10.9.0.0/31", "x"},
+		{"invite", "--overlay", "10.9.0.0/24", "--no-tunnel"},
 	} {
 		var out bytes.Buffer
 		if c := run(args, strings.NewReader(""), io.Discard, &out); c != ui.CodeUsage || !strings.Contains(out.String(), "What you can do") {
@@ -198,5 +200,71 @@ func TestUsageErrors(t *testing.T) {
 	var out bytes.Buffer
 	if c := run([]string{"join", "--no-stun", "PQR1-abc"}, nil, io.Discard, &out); c != ui.CodeBadCode {
 		t.Errorf("reply code given to join: %d %s", c, out.String())
+	}
+}
+
+// TestDownCommand: `postqpn down` stops a running session through the local
+// socket; both sides end.
+func TestDownCommand(t *testing.T) {
+	isolateStatusDir(t)
+	inR, inW := io.Pipe()
+	defer inW.Close()
+	var outA, outB syncBuffer
+	codeA, codeB := make(chan ui.Code, 1), make(chan ui.Code, 1)
+	args := []string{"--loopback", "--no-stun", "--no-tunnel"}
+	go func() { codeA <- run(append([]string{"invite", "--text"}, args...), inR, &outA, &outA) }()
+	code := waitFor(t, &outA, reInvite)
+	go func() {
+		codeB <- run(append(append([]string{"join"}, args...), code), strings.NewReader(""), &outB, &outB)
+	}()
+	io.WriteString(inW, waitFor(t, &outB, reReply)+"\n")
+	waitFor(t, &outA, regexp.MustCompile(`Post-quantum key established`))
+	waitFor(t, &outB, regexp.MustCompile(`Post-quantum key established`))
+	var d bytes.Buffer
+	if c := run([]string{"down"}, nil, &d, io.Discard); c != 0 || !strings.Contains(d.String(), "Stopped the session in process") {
+		t.Fatalf("down: code %d, %q", c, d.String())
+	}
+	for _, ch := range []chan ui.Code{codeA, codeB} {
+		select {
+		case c := <-ch:
+			if c != ui.CodeOK && c != ui.CodePeerClosed {
+				t.Fatalf("exit code %d", c)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("a session did not end after postqpn down\n%s\n%s", outA.String(), outB.String())
+		}
+	}
+	var none bytes.Buffer
+	run([]string{"down"}, nil, &none, io.Discard)
+	if !strings.Contains(none.String(), "No PostQPN session is running") {
+		t.Fatalf("second down: %q", none.String())
+	}
+}
+
+// TestReportFileIsRedacted: --report writes the whole transcript, including
+// the final problem and exit code, without codes or secrets.
+func TestReportFileIsRedacted(t *testing.T) {
+	isolateStatusDir(t)
+	dir := t.TempDir()
+	rep := filepath.Join(dir, "report.txt")
+	var out bytes.Buffer
+	code := run([]string{"invite", "--text", "--loopback", "--no-stun", "--no-tunnel", "--expires", "1m", "--report", rep},
+		strings.NewReader(""), &out, &out)
+	if code != ui.CodeUsage { // stdin closes at once: "input closed" (usage)
+		t.Fatalf("code %d\n%s", code, out.String())
+	}
+	b, err := os.ReadFile(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := string(b)
+	inv := reInvite.FindString(out.String())
+	if inv == "" || strings.Contains(r, inv[5:40]) || !strings.Contains(r, "PQN1-[redacted invite code]") {
+		t.Fatalf("invite code not redacted:\n%s", r)
+	}
+	for _, want := range []string{"Version: postqpn", "Command: postqpn invite", "(exit code 2)", "(report ends)"} {
+		if !strings.Contains(r, want) {
+			t.Fatalf("report lacks %q:\n%s", want, r)
+		}
 	}
 }

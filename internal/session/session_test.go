@@ -361,6 +361,9 @@ func TestWireGuardPSKFollowsEveryEpoch(t *testing.T) {
 		return func(s *Session, epoch uint64) {
 			sd.mu.Lock()
 			defer sd.mu.Unlock()
+			if s.tun == nil && epoch == 1 {
+				return // the tunnel starts once the overlay range is agreed (PROTOCOL.md 9.8)
+			}
 			sd.checks++
 			if s.tun == nil || int(epoch) >= len(sd.chain) {
 				sd.bad = "no tunnel or unknown epoch"
@@ -389,7 +392,7 @@ func TestWireGuardPSKFollowsEveryEpoch(t *testing.T) {
 		t.Fatalf("A: %v, B: %v", errA, errB)
 	}
 	for name, sd := range map[string]*side{"A": &sa, "B": &sb} {
-		if sd.bad != "" || sd.checks < 3 {
+		if sd.bad != "" || sd.checks < 2 {
 			t.Fatalf("%s: %d installs checked, problem: %q", name, sd.checks, sd.bad)
 		}
 	}
@@ -410,5 +413,132 @@ func TestStatusFormatTunnel(t *testing.T) {
 	ended := Snapshot{State: StateClosed, Ended: "Your peer ended the session.", EndedCode: ui.CodePeerClosed}.Format()
 	if !strings.Contains(ended, "(exit code 7)") {
 		t.Fatalf("ended:\n%s", ended)
+	}
+}
+
+// overlayPair runs two sessions with in-memory tunnels and fake route tables
+// (no real interface addresses), and returns both snapshots taken once both
+// tunnels carry traffic, plus everything they printed.
+func overlayPair(t *testing.T, routesA, routesB []netip.Prefix, forcedA netip.Prefix) (Snapshot, Snapshot, string, error, error) {
+	t.Helper()
+	ta, tb := newMemTUN(), newMemTUN()
+	var out syncBuffer
+	var passed atomic.Bool
+	var snapA, snapB atomic.Value
+	none := func() []netip.Addr { return nil }
+	var a, b *Session
+	done := func(s Snapshot) bool {
+		if passed.Load() {
+			snapA.Store(a.Snapshot())
+			snapB.Store(b.Snapshot())
+			return true
+		}
+		return false
+	}
+	a, b = pairInProcess(t, SelftestTiming(),
+		Config{Out: ui.NewPrinter(&out).WithPrefix("A: "), Until: done, Overlay: forcedA,
+			Tunnel: &TunnelOptions{Dev: ta, Name: "a"}, routes: func() []netip.Prefix { return routesA }, addrs: none},
+		Config{Out: ui.NewPrinter(&out).WithPrefix("B: "),
+			Tunnel: &TunnelOptions{Dev: tb, Name: "b"}, routes: func() []netip.Prefix { return routesB }, addrs: none})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() { passed.Store(tunnelPings(ctx, a, b, ta, tb, 2)) }()
+	errA, errB := runBoth(a, b)
+	sa, _ := snapA.Load().(Snapshot)
+	sb, _ := snapB.Load().(Snapshot)
+	return sa, sb, out.String(), errA, errB
+}
+
+// TestOverlayFakeRouteTableTwoPeersAgree is the owner's acceptance test for
+// row 14: A's route table already has 10.77.0.0/24; both peers must pick the
+// same next range, say why on each side, show it in status, and carry traffic.
+func TestOverlayFakeRouteTableTwoPeersAgree(t *testing.T) {
+	routesA := []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("10.77.0.0/24")}
+	sa, sb, out, errA, errB := overlayPair(t, routesA, nil, netip.Prefix{})
+	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
+		t.Fatalf("A: %v, B: %v\n%s", errA, errB, out)
+	}
+	pa, _, _ := strings.Cut(sa.Overlay, " ")
+	pb, _, _ := strings.Cut(sb.Overlay, " ")
+	if pa == "" || pa != pb || pa == "10.77.0.0/24" {
+		t.Fatalf("A chose %q, B chose %q", sa.Overlay, sb.Overlay)
+	}
+	p := netip.MustParsePrefix(pa)
+	if sa.OwnIP != sb.PeerIP || sb.OwnIP != sa.PeerIP || !p.Contains(netip.MustParseAddr(sa.OwnIP)) {
+		t.Fatalf("addresses: A %s/%s, B %s/%s", sa.OwnIP, sa.PeerIP, sb.OwnIP, sb.PeerIP)
+	}
+	wantA := "A: ✔ Using overlay " + sa.OwnIP + "/24 (10.77.0.0/24 was in use on this machine)."
+	wantB := "B: ✔ Using overlay " + sb.OwnIP + "/24 (10.77.0.0/24 was in use on the other device)."
+	if !strings.Contains(out, wantA) || !strings.Contains(out, wantB) {
+		t.Fatalf("log lines missing; want\n%s\n%s\ngot:\n%s", wantA, wantB, out)
+	}
+	if !strings.Contains(sa.Format(), "Overlay:        "+pa+" (10.77.0.0/24 was in use on this machine)") {
+		t.Fatalf("status:\n%s", sa.Format())
+	}
+}
+
+func TestOverlayForced(t *testing.T) {
+	f := netip.MustParsePrefix("10.123.0.0/24")
+	sa, sb, out, errA, _ := overlayPair(t, nil, nil, f)
+	if errA != nil || !strings.HasPrefix(sa.Overlay, "10.123.0.0/24") || !strings.HasPrefix(sb.Overlay, "10.123.0.0/24") {
+		t.Fatalf("A %q, B %q, err %v\n%s", sa.Overlay, sb.Overlay, errA, out)
+	}
+	if !strings.Contains(out, "B: ✔ Using overlay 10.123.0.") || !strings.Contains(sb.Overlay, "--overlay on the other device") {
+		t.Fatalf("B did not explain the forced range:\n%s", out)
+	}
+}
+
+func TestOverlayPeerWithoutTunnel(t *testing.T) {
+	ta := newMemTUN()
+	none := func() []netip.Addr { return nil }
+	a, b := pairInProcess(t, SelftestTiming(),
+		Config{Tunnel: &TunnelOptions{Dev: ta, Name: "a"}, routes: func() []netip.Prefix { return nil }, addrs: none},
+		Config{})
+	start := time.Now()
+	errA, errB := runBoth(a, b)
+	if !errors.Is(errA, ui.PeerNoTunnel) || !errors.Is(errB, ui.PeerClosedTunnel) {
+		t.Fatalf("A: %v, B: %v", errA, errB)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("took %v: the side without a tunnel was not told", time.Since(start))
+	}
+	if ui.PeerNoTunnel.Code != ui.CodeTunnel {
+		t.Fatal("exit code 11 expected")
+	}
+}
+
+// TestDownErasesKeys: Stop (postqpn down) sends CLOSE, closes the tunnel and
+// leaves no key material in the session.
+func TestDownErasesKeys(t *testing.T) {
+	ta, tb := newMemTUN(), newMemTUN()
+	none := func() []netip.Addr { return nil }
+	noRoutes := func() []netip.Prefix { return nil }
+	var out syncBuffer
+	a, b := pairInProcess(t, SelftestTiming(),
+		Config{Out: ui.NewPrinter(&out), Tunnel: &TunnelOptions{Dev: ta, Name: "a"}, routes: noRoutes, addrs: none},
+		Config{Tunnel: &TunnelOptions{Dev: tb, Name: "b"}, routes: noRoutes, addrs: none})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() {
+		if tunnelPings(ctx, a, b, ta, tb, 1) {
+			a.Stop()
+		}
+	}()
+	errA, errB := runBoth(a, b)
+	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
+		t.Fatalf("A: %v, B: %v", errA, errB)
+	}
+	var zero pqkex.Key
+	if a.peer.OwnWGPriv != ([32]byte{}) || a.pendingWG != zero || a.curWG != zero || a.peer.PSK0 != zero {
+		t.Fatal("key material left in the session after postqpn down")
+	}
+	if a.tun == nil || a.tun.PSKMatches(&zero) {
+		t.Fatal("tunnel not closed")
+	}
+	if !strings.Contains(out.String(), "Stopped by postqpn down") {
+		t.Fatalf("output:\n%s", out.String())
+	}
+	if s := a.Snapshot(); s.State != StateClosed || s.EndedCode != ui.CodeOK {
+		t.Fatalf("snapshot %+v", s)
 	}
 }

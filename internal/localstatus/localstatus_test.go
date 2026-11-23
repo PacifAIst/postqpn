@@ -33,7 +33,8 @@ func TestServeAndQuery(t *testing.T) {
 	isolate(t)
 	var state atomic.Value // read by the server goroutine
 	state.Store("State: waiting-pq\n")
-	s, err := Serve(func() string { return state.Load().(string) })
+	var downs atomic.Int32
+	s, err := Serve(func() string { return state.Load().(string) }, func() { downs.Add(1) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +46,10 @@ func TestServeAndQuery(t *testing.T) {
 	got, _ = Query()
 	if !strings.Contains(got[0], "connected") {
 		t.Fatal("status is not live")
+	}
+	pids, err := Down()
+	if err != nil || len(pids) != 1 || downs.Load() != 1 {
+		t.Fatalf("down: %v %v, %d calls", pids, err, downs.Load())
 	}
 	s.Close()
 	if got, _ := Query(); len(got) != 0 {
@@ -64,7 +69,7 @@ func TestPathTooLong(t *testing.T) {
 	long := filepath.Join(shortTempDir(t), strings.Repeat("d", 120))
 	t.Setenv("XDG_RUNTIME_DIR", long)
 	t.Setenv("LOCALAPPDATA", long)
-	if _, err := Serve(func() string { return "" }); !errors.Is(err, ErrPathTooLong) {
+	if _, err := Serve(func() string { return "" }, nil); !errors.Is(err, ErrPathTooLong) {
 		t.Fatalf("got %v, want ErrPathTooLong", err)
 	}
 }

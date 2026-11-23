@@ -30,7 +30,7 @@ func TestRealInterface(t *testing.T) {
 		t.Fatalf("creating the interface: %v", err)
 	}
 	t.Logf("interface %s", iface.Name)
-	if err := iface.Configure(OverlayInviter, OverlayJoiner); err != nil {
+	if err := iface.Configure(OverlayNet, OverlayInviter, OverlayJoiner); err != nil {
 		iface.Dev.Close()
 		t.Fatalf("configuring: %v", err)
 	}

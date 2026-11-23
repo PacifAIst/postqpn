@@ -78,6 +78,8 @@ type Pump struct {
 	nextTH  Key
 	sn      SafetyNumber
 	hasSN   bool
+	th1     Key // transcript after round 0 (not secret; overlay candidates, PROTOCOL.md 9.8)
+	hasTH1  bool
 }
 
 // NewPump starts a pump in epoch 0 with psk_0 and th_0.
@@ -97,6 +99,11 @@ func (p *Pump) Epoch() uint64 { return p.epoch }
 func (p *Pump) StateName() string {
 	return [...]string{"idle", "wait-ct", "wait-done", "pending"}[p.st]
 }
+
+// TH1 returns th_1, the transcript hash after round 0, once round 0 is
+// complete. It is not key material (a hash over messages that are public to
+// the two peers); the overlay candidates are derived from it.
+func (p *Pump) TH1() (Key, bool) { return p.th1, p.hasTH1 }
 
 // Busy reports whether a round is running.
 func (p *Pump) Busy() bool { return p.st != idle }
@@ -325,6 +332,9 @@ func (p *Pump) finish(ackCache []byte) Step {
 	p.pkBody, p.ctBody = nil, nil
 	p.ackBod = ackCache
 	st := Step{Install: true, Done: true}
+	if round == 0 {
+		p.th1, p.hasTH1 = p.th, true
+	}
 	if round == 0 && p.hasSN {
 		st.SafetyNumber, st.HasSafety = p.sn, true
 	}

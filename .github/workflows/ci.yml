@@ -10,10 +10,11 @@ permissions:
 
 jobs:
   test:
+    # The six release targets (docs/TESTING.md section 1).
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -34,8 +35,13 @@ jobs:
       - name: selftest (two peers over loopback, three post-quantum epochs)
         run: go run ./cmd/postqpn selftest
 
-  checks:
-    runs-on: ubuntu-latest
+  race:
+    # The race detector needs cgo; it runs where the runner has a C toolchain.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,6 +51,21 @@ jobs:
           go-version-file: go.mod
       - name: race detector
         run: go test -race -count=1 ./...
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: go vet for all six targets
+        run: |
+          for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
+            echo "vet $t"; GOOS=${t%/*} GOARCH=${t#*/} go vet ./...
+          done
       - name: staticcheck
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - name: govulncheck
@@ -68,9 +89,12 @@ jobs:
           go test ./internal/stun -run '^$' -fuzz '^FuzzSTUNParser$' -fuzztime 30s
           go test ./internal/ctrl -run '^$' -fuzz '^FuzzControlParser$' -fuzztime 30s
           go test ./internal/mux -run '^$' -fuzz '^FuzzClassify$' -fuzztime 30s
+          go test ./internal/mux -run '^$' -fuzz '^FuzzBindHandover$' -fuzztime 30s
+          go test ./internal/punch -run '^$' -fuzz '^FuzzProber$' -fuzztime 30s
+          go test ./internal/overlay -run '^$' -fuzz '^FuzzOverlay$' -fuzztime 30s
       - name: binary sizes
         run: |
-          for t in linux/amd64 linux/arm64 windows/amd64 darwin/arm64; do
+          for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
             CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags="-s -w" -o /tmp/postqpn ./cmd/postqpn
             echo "$t $(stat -c %s /tmp/postqpn) bytes"
           done
@@ -82,7 +106,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -102,7 +126,9 @@ jobs:
           $h = (Get-FileHash wintun.zip -Algorithm SHA256).Hash
           if ($h -ne '07C256185D6EE3652E09FA55C0B673E2624B565E02C4B9091C79CA7D2F24EF51') { throw "wintun zip hash mismatch: $h" }
           Expand-Archive wintun.zip -DestinationPath wintun
-          Copy-Item wintun/wintun/bin/amd64/wintun.dll C:/Windows/System32/
+          $arch = if ($env:RUNNER_ARCH -eq 'ARM64') { 'arm64' } else { 'amd64' }
+          Copy-Item "wintun/wintun/bin/$arch/wintun.dll" C:/Windows/System32/
+          Write-Output "installed the $arch wintun.dll"
       - name: build the test binary
         run: go test -c -o tunnel-test.exe ./internal/tunnel
       - name: real interface test (administrator)
@@ -112,3 +138,64 @@ jobs:
           else
             sudo POSTQPN_TUN_TEST=1 ./tunnel-test.exe -test.run TestRealInterface -test.v
           fi
+
+  natlab:
+    # The NAT lab (scripts/natlab.sh) needs root, network namespaces and
+    # iptables: a GitHub Ubuntu runner has all three. It runs the full NAT
+    # matrix, then a real-tunnel session with a 100 MB transfer while tcpdump
+    # records the lab's "Internet" link; tools/pcapcheck.py then checks that
+    # only WireGuard, PostQPN control and STUN packets crossed it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: lab tools
+        run: |
+          missing=""
+          for c in iptables tcpdump curl; do command -v $c >/dev/null || missing="$missing $c"; done
+          if [ -n "$missing" ]; then sudo apt-get update -q && sudo apt-get install -y -q $missing; fi
+          iptables --version; tcpdump --version 2>&1 | head -1; uname -r
+      - name: build the lab binaries
+        run: |
+          mkdir -p natbin natlab-out
+          CGO_ENABLED=0 go build -o natbin/postqpn ./cmd/postqpn
+          CGO_ENABLED=0 go build -o natbin/natlab-stun ./tools/natlab-stun
+      - name: NAT matrix
+        run: |
+          sudo NATLAB_KEEP="$PWD/natlab-out" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh | tee natlab-out/matrix.md
+      - name: NAT matrix against theory (docs/TESTING.md section 4)
+        run: |
+          rc=0; python3 -I tools/natlabcheck.py natlab-out/matrix.md > natlab-out/matrix-verdict.md || rc=$?
+          cat natlab-out/matrix-verdict.md
+          { echo "## NAT lab matrix"; echo; cat natlab-out/matrix.md; echo; echo "### Against theory"; echo; cat natlab-out/matrix-verdict.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: real tunnel through the lab, with packet capture
+        if: always()
+        run: |
+          sudo NATLAB_PCAP="$PWD/natlab-out/tunnel.pcap" NATLAB_KEEP="$PWD/natlab-out" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh tunnel | tee natlab-out/tunnel.txt
+          grep -q 'RESULT: PASS' natlab-out/tunnel.txt
+      - name: packet capture shows only WireGuard, control and STUN packets
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" natlab-out
+          rc=0; python3 -I tools/pcapcheck.py natlab-out/tunnel.pcap > natlab-out/pcap.md 2>&1 || rc=$?
+          cat natlab-out/pcap.md
+          { echo "## Tunnel session"; echo; echo '```'; cat natlab-out/tunnel.txt; echo '```'; echo; echo "## Packet capture"; echo; cat natlab-out/pcap.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: publish the lab results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natlab-results
+          path: natlab-out/
+          retention-days: 90

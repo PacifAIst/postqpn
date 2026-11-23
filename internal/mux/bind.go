@@ -79,6 +79,7 @@ func (b *Bind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 	b.closed = closed
 	if b.activated {
 		b.m.wgOpen.Store(true)
+		b.m.releaseEarly() // datagrams held while the bind was closed
 	}
 	// Otherwise WireGuard datagrams keep being held until Activate:
 	// wireguard-go opens the bind *before* it starts its peers, and it drops

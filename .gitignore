@@ -2,6 +2,8 @@
 /postqpn
 /postqpn.exe
 /dist/
+/natbin/
+/natlab-out/
 *.test
 *.out
 

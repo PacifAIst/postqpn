@@ -5,12 +5,14 @@
 // (docs/ARCHITECTURE.md section 7.2).
 //
 // Each running session listens on a Unix socket in a per-user directory
-// (mode 0700) and, on every connection, writes one plain-text status snapshot
-// and closes. It reads nothing from the client, so it accepts no commands.
+// (mode 0700). A client sends one line: "status" (gets a plain-text snapshot)
+// or "down" (the session stops and erases its keys). Nothing else is
+// accepted.
 // Unix sockets work on Linux, macOS and Windows 10 1803 or later.
 package localstatus
 
 import (
+	"bufio"
 	"errors"
 	"io"
 	"net"
@@ -59,15 +61,24 @@ func Dir() (string, error) {
 	return d, nil
 }
 
-// Server serves status snapshots for one session.
+// Server serves one session's status, and stops it on request.
 type Server struct {
 	ln   net.Listener
 	path string
 	wg   sync.WaitGroup
 }
 
-// Serve starts serving text() to every connection.
-func Serve(text func() string) (*Server, error) {
+// Commands, one line each. Nothing else is accepted.
+const (
+	cmdStatus = "status"
+	cmdDown   = "down"
+)
+
+// Serve answers each connection's one-line command: "status" gets text();
+// "down" calls down() (the session sends CLOSE, closes the tunnel and erases
+// its keys) and gets "stopping". Only the user who owns the per-user
+// directory can connect (mode 0700; %LocalAppData% on Windows).
+func Serve(text func() string, down func()) (*Server, error) {
 	d, err := Dir()
 	if err != nil {
 		return nil, err
@@ -90,8 +101,17 @@ func Serve(text func() string) (*Server, error) {
 			if err != nil {
 				return
 			}
-			c.SetWriteDeadline(time.Now().Add(time.Second))
-			io.WriteString(c, text())
+			c.SetDeadline(time.Now().Add(2 * time.Second))
+			line, _ := bufio.NewReader(io.LimitReader(c, 64)).ReadString('\n')
+			switch strings.TrimSpace(line) {
+			case cmdStatus:
+				io.WriteString(c, text())
+			case cmdDown:
+				io.WriteString(c, "stopping\n")
+				if down != nil {
+					down()
+				}
+			}
 			c.Close()
 		}
 	}()
@@ -109,6 +129,21 @@ func (s *Server) Close() {
 // connections belong to sessions that ended without cleaning up; they are
 // removed.
 func Query() ([]string, error) {
+	return each(cmdStatus, func(pid, reply string) string { return "Session (process " + pid + ")\n" + reply })
+}
+
+// Down asks every running session to stop. It returns the process IDs that
+// confirmed.
+func Down() ([]string, error) {
+	return each(cmdDown, func(pid, reply string) string {
+		if strings.TrimSpace(reply) == "stopping" {
+			return pid
+		}
+		return ""
+	})
+}
+
+func each(cmd string, f func(pid, reply string) string) ([]string, error) {
 	d, err := Dir()
 	if err != nil {
 		return nil, err
@@ -127,11 +162,14 @@ func Query() ([]string, error) {
 			}
 			continue
 		}
-		c.SetReadDeadline(time.Now().Add(2 * time.Second))
+		c.SetDeadline(time.Now().Add(2 * time.Second))
+		io.WriteString(c, cmd+"\n")
 		b, _ := io.ReadAll(io.LimitReader(c, maxReply))
 		c.Close()
 		pid := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), prefix), suffix)
-		out = append(out, "Session (process "+pid+")\n"+string(b))
+		if r := f(pid, string(b)); r != "" {
+			out = append(out, r)
+		}
 	}
 	return out, nil
 }

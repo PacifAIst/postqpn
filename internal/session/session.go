@@ -16,6 +16,7 @@ import (
 	"github.com/PacifAIst/postqpn/internal/bundle"
 	"github.com/PacifAIst/postqpn/internal/ctrl"
 	"github.com/PacifAIst/postqpn/internal/mux"
+	"github.com/PacifAIst/postqpn/internal/overlay"
 	"github.com/PacifAIst/postqpn/internal/pqkex"
 	"github.com/PacifAIst/postqpn/internal/punch"
 	"github.com/PacifAIst/postqpn/internal/tunnel"
@@ -116,10 +117,13 @@ type Config struct {
 	Until      func(Snapshot) bool // end successfully once true (selftest)
 	OnState    func(Snapshot)      // called on every state change (tests)
 	Tunnel     *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
+	Overlay    netip.Prefix        // --overlay: force this range (docs/PROTOCOL.md 9.8)
 
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
 	afterInstall func(s *Session, epoch uint64) // tests only: called after each install
+	routes       func() []netip.Prefix          // tests only: fake route table
+	addrs        func() []netip.Addr            // tests only: fake interface addresses
 }
 
 // TunnelOptions hand the session an interface created before pairing (so
@@ -128,7 +132,7 @@ type Config struct {
 type TunnelOptions struct {
 	Dev       tun.Device
 	Name      string
-	Configure func(own, peer netip.Addr) error // nil for in-memory test interfaces
+	Configure func(p netip.Prefix, own, peer netip.Addr) error // nil for in-memory test interfaces
 }
 
 // Snapshot is the read-only status of a session. It never contains keys.
@@ -150,6 +154,7 @@ type Snapshot struct {
 	EndedCode    ui.Code
 	Round0Left   time.Duration // time left for the first post-quantum round (waiting-pq only)
 	Tunnel       string        // "", "waiting" (until the first post-quantum key) or "up"
+	Overlay      string        // agreed range and why it was chosen
 	TunnelName   string
 	OwnIP        string
 	PeerIP       string
@@ -184,9 +189,12 @@ func (s Snapshot) Format() string {
 	fmt.Fprintf(&b, "Traffic:        %d bytes in, %d bytes out\n", s.RxBytes, s.TxBytes)
 	switch s.Tunnel {
 	case "waiting":
-		b.WriteString("Tunnel:         not started: it starts after the first post-quantum key exchange\n")
+		b.WriteString("Tunnel:         not started: it starts once the first post-quantum key exists and both devices agree on an address range\n")
 	case "up":
 		fmt.Fprintf(&b, "Tunnel:         up on %s: this device %s, peer %s\n", s.TunnelName, s.OwnIP, s.PeerIP)
+		if s.Overlay != "" {
+			fmt.Fprintf(&b, "Overlay:        %s\n", s.Overlay)
+		}
 		hs := "none yet"
 		if s.Handshake > 0 {
 			hs = s.Handshake.Round(time.Second).String() + " ago"
@@ -244,6 +252,13 @@ type Session struct {
 	fatal          error // set by apply (which cannot return an error)
 	announceTunnel bool
 	tunStart       time.Time
+	curWG          pqkex.Key // wgpsk of the installed epoch
+	haveCurWG      bool
+	ov             overlayState
+
+	stopCh   chan struct{} // closed by Stop (postqpn down)
+	stopOnce sync.Once
+	isShut   bool
 
 	mu   sync.Mutex
 	snap Snapshot
@@ -261,12 +276,13 @@ func New(cfg Config, p Peer) (*Session, error) {
 	k := pqkex.DeriveEpochKeys(&p.PSK0)
 	defer k.Erase()
 	s := &Session{
-		cfg:  cfg,
-		t:    cfg.Timing,
-		peer: p,
-		out:  cfg.Out,
-		ch:   ctrl.NewChannel(role == pqkex.Initiator, 0, &k.I2R, &k.R2I),
-		pump: pqkex.NewPump(role, &p.PSK0, &p.TH0),
+		cfg:    cfg,
+		t:      cfg.Timing,
+		peer:   p,
+		out:    cfg.Out,
+		ch:     ctrl.NewChannel(role == pqkex.Initiator, 0, &k.I2R, &k.R2I),
+		pump:   pqkex.NewPump(role, &p.PSK0, &p.TH0),
+		stopCh: make(chan struct{}),
 	}
 	s.log("psk_0", p.PSK0[:])
 	if p.OwnWGPriv != ([32]byte{}) {
@@ -325,6 +341,7 @@ func (s *Session) publish() {
 		snap.Tunnel, snap.TunnelName = "waiting", s.cfg.Tunnel.Name
 		if s.tun != nil {
 			snap.Tunnel, snap.OwnIP, snap.PeerIP = "up", s.ownIP.String(), s.peerIP.String()
+			snap.Overlay = s.overlayText()
 			snap.TunnelRx, snap.TunnelTx = s.tstats.RxBytes, s.tstats.TxBytes
 			if s.tstats.LastHandshakeSec > 0 {
 				snap.Handshake = time.Since(time.Unix(s.tstats.LastHandshakeSec, 0))
@@ -353,6 +370,12 @@ func (s *Session) Run(ctx context.Context) error {
 	for {
 		var err error
 		select {
+		case <-s.stopCh:
+			s.sendClose(0)
+			s.shutdown()
+			s.ended, s.endedCode = "stopped by postqpn down", ui.CodeOK
+			s.out.OK("Stopped by postqpn down. The tunnel is closed and the keys were erased from memory.")
+			return nil
 		case <-ctx.Done():
 			s.sendClose(0)
 			err = ui.Interrupted
@@ -363,6 +386,10 @@ func (s *Session) Run(ctx context.Context) error {
 		}
 		if err == nil && s.fatal != nil {
 			err = s.fatal
+		}
+		var tp *ui.Problem
+		if errors.As(err, &tp) && tp.Code == ui.CodeTunnel {
+			s.sendClose(4) // tell the peer why (docs/PROTOCOL.md section 11)
 		}
 		if err != nil {
 			s.ended, s.endedCode = err.Error(), ui.CodeInternal
@@ -381,7 +408,17 @@ func (s *Session) Run(ctx context.Context) error {
 	}
 }
 
+// Stop ends the session from another goroutine (postqpn down): CLOSE to
+// the peer, tunnel closed, keys erased, Run returns nil.
+func (s *Session) Stop() { s.stopOnce.Do(func() { close(s.stopCh) }) }
+
+// shutdown closes the tunnel and erases every key the session holds
+// (best effort in Go, docs/PROTOCOL.md section 11). It may run twice.
 func (s *Session) shutdown() {
+	if s.isShut {
+		return
+	}
+	s.isShut = true
 	s.state = StateClosed
 	switch {
 	case s.tun != nil:
@@ -391,6 +428,7 @@ func (s *Session) shutdown() {
 	}
 	clear(s.peer.OwnWGPriv[:])
 	clear(s.pendingWG[:])
+	clear(s.curWG[:])
 	s.pump.Close()
 	s.ch.Close()
 	s.publish()
@@ -472,9 +510,14 @@ func (s *Session) tick(now time.Time) error {
 		s.nextStats = now.Add(250 * time.Millisecond)
 		// The passive side turns keepalives on once the first handshake is
 		// done (or after 3 s), so they can never start a crossing handshake.
-		if !s.tun.KeepaliveOn() && (s.tstats.LastHandshakeSec > 0 || now.Sub(s.tunStart) > 3*time.Second) {
+		// (Only after a handshake: a fallback timer could start a crossing
+		// handshake when R's tunnel starts late, docs/PROTOCOL.md 9.7.)
+		if !s.tun.KeepaliveOn() && s.tstats.LastHandshakeSec > 0 {
 			_ = s.tun.EnableKeepalive()
 		}
+	}
+	if err := s.overlayTick(now); err != nil {
+		return err
 	}
 	if now.Sub(s.lastHeard) > s.t.PeerSilence {
 		return ui.ConnectionLost
@@ -537,12 +580,16 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 		}
 	case ctrl.TypePong:
 		s.onPong(m.Body, now)
+	case ctrl.TypeOverlay:
+		return s.onOverlay(m.Body, now)
 	case ctrl.TypeClose:
 		switch m.Body[0] {
 		case 1:
 			return ui.PeerClosedStale
 		case 2:
 			return ui.PeerClosedPQ
+		case 4:
+			return ui.PeerClosedTunnel
 		}
 		return ui.PeerClosed
 	}
@@ -592,6 +639,7 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 		s.out.OK("Post-quantum key established (ML-KEM-768 + X25519).")
 		s.out.OK("Safety number: %s. Compare it with your peer by phone: it must be the same on both screens.", s.sn)
 		s.nextPing = now
+		s.startOverlay(now)
 	}
 	if s.announceTunnel {
 		s.announceTunnel = false
@@ -606,46 +654,55 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 	}
 }
 
-// installWireGuard applies wgpsk of the newly installed epoch: at epoch 1 it
-// configures the interface and starts WireGuard, later it replaces the PSK.
+// installWireGuard applies wgpsk of the newly installed epoch: it becomes the
+// current WireGuard PSK; a running tunnel gets it at once, otherwise the
+// tunnel starts with it once the overlay range is agreed (PROTOCOL.md 9.7,
+// 9.8).
 func (s *Session) installWireGuard() error {
 	if !s.havePendingWG {
 		return nil
 	}
-	psk := s.pendingWG
-	defer clear(psk[:])
+	clear(s.curWG[:])
+	s.curWG, s.haveCurWG = s.pendingWG, true
 	clear(s.pendingWG[:])
 	s.havePendingWG = false
 	if s.cfg.Tunnel == nil {
 		return nil
 	}
 	if s.tun != nil {
-		if err := s.tun.SetPSK(&psk); err != nil {
+		if err := s.tun.SetPSK(&s.curWG); err != nil {
 			return ui.TunnelFailed
 		}
 		return nil
 	}
-	s.ownIP, s.peerIP = tunnel.OverlayJoiner, tunnel.OverlayInviter
+	return s.tryStartTunnel()
+}
+
+// tryStartTunnel starts WireGuard at the later of "epoch 1 installed" and
+// "overlay agreed".
+func (s *Session) tryStartTunnel() error {
+	if s.cfg.Tunnel == nil || s.tun != nil || !s.haveCurWG || s.ov.choice == nil {
+		return nil
+	}
+	p := s.ov.choice.Prefix
+	s.ownIP, s.peerIP = overlay.Host(p, 2), overlay.Host(p, 1)
 	if s.peer.Inviter {
-		s.ownIP, s.peerIP = tunnel.OverlayInviter, tunnel.OverlayJoiner
+		s.ownIP, s.peerIP = overlay.Host(p, 1), overlay.Host(p, 2)
 	}
 	if s.cfg.Tunnel.Configure != nil {
-		if err := s.cfg.Tunnel.Configure(s.ownIP, s.peerIP); err != nil {
-			if errors.Is(err, tunnel.ErrCollision) {
-				return ui.OverlayInUse
-			}
+		if err := s.cfg.Tunnel.Configure(p, s.ownIP, s.peerIP); err != nil {
 			return ui.TunnelFailed
 		}
 	}
 	t, err := tunnel.Start(s.cfg.Tunnel.Dev, s.cfg.Mux.Bind(), &tunnel.Config{
 		PrivateKey: s.peer.OwnWGPriv,
 		PeerPublic: s.peer.PeerWG,
-		PSK:        psk,
+		PSK:        s.curWG,
 		Endpoint:   s.remote,
 		PeerIPs:    []netip.Prefix{netip.PrefixFrom(s.peerIP, 32)},
 		Keepalive:  25,
-		// R's tunnel starts first, so R starts the first WireGuard
-		// handshake; I's socket holds it until I's tunnel exists
+		// Exactly one side starts the first WireGuard handshake: R. I's
+		// socket holds R's initiation until I's tunnel is up
 		// (docs/PROTOCOL.md section 9.7).
 		Initiate: s.pump.Role() == pqkex.Responder,
 	})
@@ -655,7 +712,7 @@ func (s *Session) installWireGuard() error {
 	}
 	s.tun = t
 	s.tunStart = time.Now()
-	s.announceTunnel = true // printed after the post-quantum lines
+	s.announceTunnel = true
 	return nil
 }
 
@@ -734,3 +791,9 @@ func (s *Session) sendClose(reason byte) {
 		s.sendTo(ctrl.TypeClose, []byte{reason}, s.remote)
 	}
 }
+
+// Indirections so tests can fake the route table and addresses.
+var (
+	localRoutesFunc = tunnel.LocalRoutes
+	localAddrsFunc  = tunnel.LocalAddrs
+)

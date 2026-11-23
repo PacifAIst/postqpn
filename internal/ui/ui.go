@@ -196,6 +196,11 @@ var (
 		Do:   "Read the message on the other device: it says what failed.",
 		Code: CodePeerClosed,
 	}
+	PeerClosedTunnel = &Problem{
+		What: "Your peer stopped the session because its tunnel could not start.",
+		Do:   "Read the message on the other device: it says what failed.",
+		Code: CodePeerClosed,
+	}
 	PeerClosedStale = &Problem{
 		What: "Your peer ended the session because the post-quantum key couldn't be refreshed for 30 minutes — this is a safety feature.",
 		Do:   "Run postqpn invite again to reconnect.",
@@ -222,8 +227,28 @@ var (
 		Code: CodeTunnel,
 	}
 	OverlayInUse = &Problem{
-		What: "The tunnel's address range 10.77.0.0/24 is already used on this device (another VPN or network uses it).",
-		Do:   "Disconnect the VPN or network that uses 10.77.0.x, then try again.",
+		What: "No free private address range for the tunnel: 10.77.0.0/24 and all 7 alternatives are already used on one of the two devices (another VPN or network uses them).",
+		Do:   "Disconnect the VPN or network that uses them, or pick a range that is free on both devices with --overlay, for example --overlay 10.123.0.0/24 on both.",
+		Code: CodeTunnel,
+	}
+	OverlayForcedMismatch = &Problem{
+		What: "The two devices were given different --overlay ranges.",
+		Do:   "Use the same --overlay value on both devices, or leave it out on both and let PostQPN choose.",
+		Code: CodeTunnel,
+	}
+	OverlayForcedInUse = &Problem{
+		What: "The --overlay range chosen on the other device is already used on this device.",
+		Do:   "Choose another --overlay range on the other device, or leave it out on both and let PostQPN choose.",
+		Code: CodeTunnel,
+	}
+	PeerNoTunnel = &Problem{
+		What: "The other device runs without a tunnel (--no-tunnel, or a phase 2 build), so there is no tunnel to connect to.",
+		Do:   "Run both devices with a tunnel (phase 3 build, as administrator), or both with --no-tunnel.",
+		Code: CodeTunnel,
+	}
+	OverlayTimeout = &Problem{
+		What: "The two devices could not agree on the tunnel's address range within 10 seconds, although the post-quantum key exchange worked.",
+		Do:   "Try again. If it keeps failing, the connection is probably losing most packets; check both networks.",
 		Code: CodeTunnel,
 	}
 	TunnelFailed = &Problem{

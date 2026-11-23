@@ -16,7 +16,9 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
+	"time"
 
 	"github.com/PacifAIst/postqpn/internal/session"
 	"github.com/PacifAIst/postqpn/internal/stun"
@@ -36,6 +38,7 @@ Commands:
   postqpn join [flags] "<link or PQN1-… code>"
                                    Join an invite; prints a reply code, then connects
   postqpn status                   Show the sessions running on this device
+  postqpn down                     Stop them: close the tunnel and erase the keys
   postqpn stun                     Show your public address and network type
   postqpn selftest                 Run two peers inside this process (no network, no admin rights)
   postqpn version                  Print the version
@@ -47,12 +50,16 @@ Flags for invite and join:
   --port N           Local UDP port (default: random)
   --no-tunnel        Connect and exchange encrypted pings only: no network interface,
                      no administrator rights needed
+  --overlay CIDR     Force the tunnel's address range (default: 10.77.0.0/24, or a free
+                     alternative both devices agree on), for example 10.123.0.0/24
+  --report FILE      Also write a redacted copy of the output to FILE (no codes,
+                     secrets, domain or public IPs), safe to share
 Flags for invite only:
   --expires 10m      Invite lifetime (at most 60m)
   --dir PATH         Where to write the invite file (default: current folder)
 
 The tunnel needs administrator rights (sudo on Linux/macOS, "Run as administrator"
-on Windows). Inviter: 10.77.0.1, joiner: 10.77.0.2.
+on Windows). Inviter: 10.77.0.1, joiner: 10.77.0.2 (unless that range is in use).
 Docs: https://github.com/PacifAIst/postqpn
 `
 
@@ -61,11 +68,29 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
-	out := ui.NewPrinter(stdout)
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return ui.CodeUsage
 	}
+	// --report FILE: everything printed also goes, redacted, to FILE
+	// (docs/OWNER_TASKS.md). The flag sets accept --report too; its value is
+	// read here so the final problem and exit code land in the file as well.
+	if path := reportPath(args); path != "" {
+		f, err := os.Create(path)
+		if err != nil {
+			ui.NewPrinter(stderr).Problem(ui.Usage("Could not create the --report file " + path + "."))
+			return ui.CodeUsage
+		}
+		defer f.Close()
+		rw := ui.NewRedactingWriter(f)
+		fmt.Fprintf(rw, "PostQPN report (redacted: no codes, secrets, domain or public IPs)\n")
+		fmt.Fprintf(rw, "Version: postqpn %s, %s/%s\n", version, runtime.GOOS, runtime.GOARCH)
+		fmt.Fprintf(rw, "Time (UTC): %s\n", time.Now().UTC().Format("2006-01-02 15:04:05"))
+		fmt.Fprintf(rw, "Command: postqpn %s\n\n", strings.Join(args, " "))
+		stdout, stderr = io.MultiWriter(stdout, rw), io.MultiWriter(stderr, rw)
+		defer func() { fmt.Fprintf(rw, "\n(report ends)\n") }()
+	}
+	out := ui.NewPrinter(stdout)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -85,10 +110,36 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 		err = cmdJoin(ctx, args[1:], out)
 	case "status":
 		err = cmdStatus(args[1:], stdout)
+	case "down":
+		err = cmdDown(args[1:], stdout)
 	default:
 		err = ui.Usage(fmt.Sprintf("Unknown command %q.", args[0]))
 	}
-	return finish(err, ui.NewPrinter(stderr))
+	code := finish(err, ui.NewPrinter(stderr))
+	return code
+}
+
+// reportPath finds --report FILE (or --report=FILE) for the commands that
+// support it.
+func reportPath(args []string) string {
+	switch args[0] {
+	case "invite", "join", "stun":
+	default:
+		return ""
+	}
+	for i, a := range args[1:] {
+		switch {
+		case a == "--report" || a == "-report":
+			if i+2 < len(args) {
+				return args[i+2]
+			}
+		case strings.HasPrefix(a, "--report="):
+			return strings.TrimPrefix(a, "--report=")
+		case strings.HasPrefix(a, "-report="):
+			return strings.TrimPrefix(a, "-report=")
+		}
+	}
+	return ""
 }
 
 // finish prints a problem and returns its exit code. Errors that are not a
@@ -141,6 +192,7 @@ func cmdSTUN(ctx context.Context, args []string, out *ui.Printer) error {
 	var servers listFlag
 	fs.Var(&servers, "stun", "STUN server host:port (repeatable)")
 	port := fs.Uint("port", 0, "local UDP port (default: random)")
+	fs.String("report", "", "also write a redacted copy of the output to this file")
 	if err := parse(fs, args); err != nil {
 		return err
 	}

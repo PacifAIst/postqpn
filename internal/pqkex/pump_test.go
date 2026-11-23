@@ -281,3 +281,22 @@ func TestSafetyNumberFormat(t *testing.T) {
 		}
 	}
 }
+
+// TestPumpCloseErases: after Close the pump holds no key material
+// (postqpn down, fail-closed and normal teardown all end in Close).
+func TestPumpCloseErases(t *testing.T) {
+	i, r := newPeers(t)
+	st, _ := i.pump.StartRound()
+	resp, _ := r.pump.Handle(Msg{Type: ctrl.TypePumpPK, Epoch: 0, Body: st.Send[0].Body})
+	_, _ = i.pump.Handle(Msg{Type: ctrl.TypePumpCT, Epoch: 0, Body: resp.Send[0].Body})
+	for _, p := range []*Pump{i.pump, r.pump} {
+		p.Close()
+		var zero Key
+		if p.psk != zero || p.th != zero || p.nextPSK != zero || p.nextTH != zero || p.nonce != zero || p.kconf != zero {
+			t.Fatal("key material left after Close")
+		}
+		if p.sk != nil || p.pkBody != nil || p.ctBody != nil || p.ackBod != nil {
+			t.Fatal("round state left after Close")
+		}
+	}
+}
