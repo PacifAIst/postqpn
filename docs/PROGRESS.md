@@ -33,8 +33,8 @@ and open questions between work sessions. The brief itself
 | Exact pins (DEPENDENCIES 4) | Done |
 | `mux.Bind`, `internal/tunnel`, session integration, `--no-tunnel` | Done |
 | Linux: real interfaces in namespaces, ping, 100 MB transfer | Done (see TESTING 6) |
-| Real-interface test in CI on Linux, Windows, macOS | See session log |
-| 30+ minute epoch run with continuous ping | See session log |
+| Real-interface test in CI on Linux, Windows, macOS | **Done**: run 45180411781 green; handshake 10–12 ms, OS ping's first packet 12–31 ms on all three |
+| 30+ minute epoch run with continuous ping | **Done**: 37.6 min, 19 epochs, 1012/1012 pings, 0 % loss |
 | Overlay address agreement (PROTOCOL 9.8, row 14) | **Needs owner approval**; fixed 10.77.0.1/.2 meanwhile |
 | Tests on physical Windows and macOS machines | Owner (needs admin; Windows needs wintun.dll) |
 | `postqpn down` | Needs the Phase 4 daemon; Ctrl+C tears down (CLOSE, device closed, keys erased) |
@@ -140,3 +140,15 @@ Implementation-level choices:
   above). CONTRIBUTING.md now carries the owner's "CLA not yet in effect"
   notice. Exit codes added to every printed failure and to `postqpn status`
   (waiting-pq lists exit 6 and exit 5; ended sessions show their exit code).
+- **2026-11-23, Phase 3 (in progress)**: pushed Phases 1–2 (CI race gate
+  passed after fixing a test race and a macOS socket-path limit). Phase 3
+  design: PSK install timing (PROTOCOL 9.7) with 9 hand-written
+  state-transition vectors, `conn.Bind` plan, exact pins, overlay proposal
+  (row 14, awaiting approval). Code: `mux.Bind`, `internal/tunnel` (Linux,
+  Windows, macOS), session integration, `--no-tunnel`, selftest over
+  WireGuard. Linux in WSL namespaces: ping 0 % loss, 100 MB transfer with
+  SHA-256 match (~1.4 Gbit/s), 37.6-minute run with 19 epochs and 1012/1012
+  pings. CI real-interface test green on all three OSes after fixing three
+  startup-delay causes (crossing handshakes, initiation lost before the
+  peer existed or ran, Windows duplicate-address detection); see TESTING 6.
+  Binary 6.2–6.9 MiB.

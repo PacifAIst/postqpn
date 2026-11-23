@@ -315,7 +315,7 @@ post-quantum failures (6).
 | 100 MB transfer through the tunnel | WSL2 namespaces | HTTP 200, 104 857 600 bytes in 0.63 s (~1.3 Gbit/s), SHA-256 matches |
 | OS `ping` through the real interface (`TestRealInterface`) | Linux (WSL2) | 4/4 |
 | Same, in CI (run 45180411781) | Linux `pqn0`, Windows Wintun `PostQPN`, macOS `utun4` | 4/4 on each. WireGuard handshake 10 / 11 / 12 ms after both devices were up; the OS's first ping reached the peer after 31 / 22 / 12 ms |
-| 35 minutes with continuous ping, ~15 epochs | WSL2 namespaces | RESULTS_LONG |
+| 37.6 minutes with continuous ping (`TUNNEL_SECONDS=2100`) | WSL2 namespaces, 2026-11-23 | **19 post-quantum epochs** (18 PSK switches, one about every 2 min); continuous ping through the tunnel **1012/1012, 0 % loss**; no warnings; clean end (exit 0). The 100 MB transfer at the start: 0.59 s, SHA-256 match |
 | Two physical computers, Windows and macOS | Owner | pending |
 
 **Startup delays found and fixed in Phase 3.** The first CI runs of the
