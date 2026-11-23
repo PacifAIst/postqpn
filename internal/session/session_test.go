@@ -394,3 +394,21 @@ func TestWireGuardPSKFollowsEveryEpoch(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusFormatTunnel(t *testing.T) {
+	waiting := Snapshot{State: StateWaitingPQ, Tunnel: "waiting", TunnelName: "pqn0", Round0Left: 12 * time.Second}.Format()
+	if !strings.Contains(waiting, "Tunnel:         not started") || !strings.Contains(waiting, "exit code 6") || !strings.Contains(waiting, "exit code 5") {
+		t.Fatalf("waiting:\n%s", waiting)
+	}
+	up := Snapshot{State: StateConnected, Epoch: 4, Tunnel: "up", TunnelName: "pqn0", OwnIP: "10.77.0.1", PeerIP: "10.77.0.2",
+		Handshake: 7 * time.Second, TunnelRx: 1234, TunnelTx: 5678}.Format()
+	for _, want := range []string{"up on pqn0: this device 10.77.0.1, peer 10.77.0.2", "last handshake 7s ago; 1234 bytes in, 5678 bytes out", "epoch 4"} {
+		if !strings.Contains(up, want) {
+			t.Fatalf("missing %q in:\n%s", want, up)
+		}
+	}
+	ended := Snapshot{State: StateClosed, Ended: "Your peer ended the session.", EndedCode: ui.CodePeerClosed}.Format()
+	if !strings.Contains(ended, "(exit code 7)") {
+		t.Fatalf("ended:\n%s", ended)
+	}
+}

@@ -20,9 +20,24 @@ and open questions between work sessions. The brief itself
 |---|---|---|
 | Namecheap test, docs/TESTING.md section 3 | Owner | Waiting for the owner's result |
 | NAT-lab matrix (easy/hard combinations), results in docs/TESTING.md section 4 | Owner installs `iptables` in WSL, then the agent re-runs `scripts/natlab.sh` | Waiting for iptables. A failing cell is a Phase 3 *finding*, not a blocker |
-| Race detector green in CI on Linux (`go test -race ./...`) | Agent, after the first push | See the session log |
+| Race detector green in CI on Linux (`go test -race ./...`) | Agent, after the first push | **Passed.** First run (45172428672) found a data race in a *test* (localstatus) and a macOS socket-path issue; both fixed; run 45172884408 green on every job, `-race` clean on all packages |
 | x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Agent | Documented; switch on or after 2026-11-25 |
-| Binary size per OS/arch in the Phase 3 report (brief section 9) | Agent | Phase 1+2 baseline: 5.6–6.3 MB |
+| Binary size per OS/arch in the Phase 3 report (brief section 9) | Agent | With wireguard-go: windows/amd64 6.87 MiB, windows/arm64 6.21, linux/amd64 6.70, linux/arm64 6.19, darwin/arm64 6.24, darwin/amd64 6.75 (Phase 1+2: 5.6–6.3 MB) |
+
+### Phase 3 work status
+
+| Item | Status |
+|---|---|
+| PSK install timing specified (PROTOCOL 9.7) + state-transition vectors | Done |
+| `conn.Bind` signatures and plan (ARCHITECTURE 4.3) | Done |
+| Exact pins (DEPENDENCIES 4) | Done |
+| `mux.Bind`, `internal/tunnel`, session integration, `--no-tunnel` | Done |
+| Linux: real interfaces in namespaces, ping, 100 MB transfer | Done (see TESTING 6) |
+| Real-interface test in CI on Linux, Windows, macOS | See session log |
+| 30+ minute epoch run with continuous ping | See session log |
+| Overlay address agreement (PROTOCOL 9.8, row 14) | **Needs owner approval**; fixed 10.77.0.1/.2 meanwhile |
+| Tests on physical Windows and macOS machines | Owner (needs admin; Windows needs wintun.dll) |
+| `postqpn down` | Needs the Phase 4 daemon; Ctrl+C tears down (CLOSE, device closed, keys erased) |
 
 ## Owner decisions (locked 2026-11-23)
 

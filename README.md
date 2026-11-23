@@ -2,11 +2,13 @@
 
 > **⚠ Experimental, unaudited. Do not rely on it for life-critical security.**
 >
-> **Status: Phase 2 of 6.** Two devices can pair through an invite file on
-> any web space (or a text code), find a direct path through their routers,
-> agree on a post-quantum key and exchange encrypted pings. There is **no
-> tunnel yet**: that is Phase 3. See [docs/TESTING.md](docs/TESTING.md) to
-> try it.
+> **Status: Phase 3 of 6, in progress.** Two devices pair through an invite
+> file on any web space (or a text code), find a direct path through their
+> routers, agree on a post-quantum key, and then run a **WireGuard tunnel**
+> whose pre-shared key is replaced by a fresh post-quantum one about every
+> two minutes. Tested on Linux with real interfaces; Windows and macOS are
+> covered by CI and await testing on real machines. See
+> [docs/TESTING.md](docs/TESTING.md).
 
 **PostQPN connects your own devices through a private, post-quantum-encrypted
 tunnel: free, with no accounts, no subscriptions and no router settings.**
@@ -98,13 +100,15 @@ Then try it:
 ```
 ./postqpn selftest                               # two peers inside one process
 ./postqpn stun                                   # your network type
-./postqpn invite --url https://YOURDOMAIN/pq/    # computer A: writes the invite file, prints the link
-./postqpn join "https://YOURDOMAIN/pq/invite-….pqn#k=…"   # computer B
+sudo ./postqpn invite --url https://YOURDOMAIN/pq/    # computer A: writes the invite file, prints the link
+sudo ./postqpn join "https://YOURDOMAIN/pq/invite-….pqn#k=…"   # computer B
+ping 10.77.0.2                                   # on A, once both say "Tunnel up"
 ./postqpn status                                 # in another terminal, on either computer
 ```
 
 Without web space: `postqpn invite --text` on A and `postqpn join "PQN1-…"`
-on B. The full walkthrough, including what each message means, is in
+on B. Without administrator rights: add `--no-tunnel` (encrypted pings only).
+On Windows, `wintun.dll` must sit next to `postqpn.exe`. The full walkthrough, including what each message means, is in
 [docs/TESTING.md](docs/TESTING.md).
 
 ## Roadmap
@@ -114,7 +118,7 @@ on B. The full walkthrough, including what each message means, is in
 | 0 | Design documents ✔ |
 | 1 | Core modules and an in-process self-test ✔ |
 | 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) ✔ |
-| 3 | The real tunnel on Linux, Windows and macOS |
+| 3 | The real tunnel on Linux, Windows and macOS (in progress) |
 | 4 | Automatic invite exchange, relays, IPv6-first, background service |
 | 5 | Linux packages, Microsoft Store, website |
 | 6 | External review, simple GUI |

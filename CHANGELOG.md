@@ -5,6 +5,27 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 3: the data plane (in progress, 2026-11-23)
+
+- wireguard-go (pinned `b3bc704ef0ee`) runs on PostQPN's own UDP socket
+  through `mux.Bind` (`conn.Bind`); closing WireGuard's bind never silences
+  the control channel.
+- The tunnel starts with the first post-quantum key; every later key
+  becomes WireGuard's pre-shared key at the moment specified in
+  PROTOCOL.md 9.7 (with state-transition vectors, `pump-install.json`).
+- Real interfaces: `pqn0` (Linux), Wintun (Windows), `utun` (macOS);
+  addresses via `ip` / `netsh` / `ifconfig`+`route`. Inviter 10.77.0.1,
+  joiner 10.77.0.2.
+- `--no-tunnel` keeps the Phase 2 behaviour without admin rights; missing
+  rights fail at once (exit 9); tunnel failures use exit 11.
+- `postqpn selftest` now sends packets through a real WireGuard tunnel (in
+  memory, no admin rights).
+- Every failure prints its exit code; `postqpn status` shows the tunnel and
+  WireGuard handshake, and while waiting for the first key both possible
+  failure codes.
+- CONTRIBUTING.md: no pull requests until the CLA is in effect.
+- Binary size (stripped): 6.2 to 6.9 MiB.
+
 ### Phase 2: invite and join over real networks (2026-11-23)
 
 - `postqpn invite` (file mode with `--url`, or `--text`), `postqpn join`

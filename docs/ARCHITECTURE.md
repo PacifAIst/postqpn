@@ -392,7 +392,7 @@ clean.
 | 0 | These documents, skeleton, licence |
 | 1 (done) | `stun`, `bundle`, `pqkex`, `ctrl`, `ui`, `session`, `selftest`, `postqpn stun`, test vectors, CI. `mux` and `punch` were pulled forward from Phase 2 because selftest runs over real loopback UDP sockets |
 | 2 (done) | `rendezvous`, `localstatus`; `invite`/`join` in file and text modes; `status`; encrypted ping over the Internet; triggered checks; natlab; TESTING.md |
-| 3 | `tunnel` (wireguard-go, TUN on Linux → Windows → macOS); `mux` as `conn.Bind`; PSK installation |
+| 3 (in progress) | `tunnel` (wireguard-go, TUN on Linux → Windows → macOS); `mux` as `conn.Bind`; PSK installation. Done: Bind, PSK install timing, session integration, Linux tested with real interfaces, CI real-interface test on all three OSes. Open: overlay agreement (PROTOCOL row 14), tests on physical Windows and macOS machines |
 | 4 | Mailbox, IPv6-first, UPnP/NAT-PMP/PCP, relay, daemon + local control socket, exit node (if approved) |
 | 5 | `.deb`/`.rpm`, Microsoft Store Lite (MSIX), website |
 | 6 | External review, reproducible builds, GUI, translations |

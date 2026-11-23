@@ -4,7 +4,7 @@ How to test PostQPN at every level, from unit tests to two real computers on
 different networks. Section 3 is the owner's acceptance test for Phase 2.
 
 Contents: 1 Automated tests · 2 Local tests (one computer) · 3 Two networks,
-using basic web hosting · 4 NAT lab · 5 Reading failures · 6 Phase 3 (later)
+using basic web hosting · 4 NAT lab · 5 Reading failures · 6 Phase 3: the real tunnel
 
 ---
 
@@ -79,7 +79,7 @@ account with a domain. No admin rights are needed in Phase 2.
 
 ### Getting the binary
 
-Built on the development PC into `dist/` (not committed):
+Built on the development PC into `dist/` (not committed). The binaries built for the Phase 2 test have no tunnel and need no admin rights; Phase 3 builds create a tunnel and need admin rights unless you add `--no-tunnel` (section 6):
 
 | File | For |
 |---|---|
@@ -261,10 +261,59 @@ In Phase 3, problems with the WireGuard tunnel itself (interface, driver,
 handshake) use exit code **11**, so they stay distinguishable from a failed
 post-quantum exchange (6).
 
-## 6. Phase 3 (later): the real tunnel
+## 6. Phase 3: the real tunnel
 
-Same steps as section 3, run as administrator (`sudo` on Linux/macOS, "Run as
-administrator" on Windows). After connecting: from A, `ping 10.77.0.2`; from
-B, `ping 10.77.0.1`. `postqpn status` shows the post-quantum epoch increasing
-about every 2 minutes. The tunnel only starts after the first post-quantum
-key exists, so the waiting state of section 3 step 7 comes before it.
+From Phase 3 on, `postqpn invite` and `postqpn join` create a network
+interface, which needs **administrator rights**. Without them they stop at
+once with exit code 9. Add `--no-tunnel` to get the Phase 2 behaviour
+(connect and exchange encrypted pings, no interface, no admin rights). The
+Namecheap test of section 3 works either way.
+
+### On two computers
+
+Same steps as section 3, but run as administrator:
+
+- Linux/macOS: `sudo ./postqpn invite --url https://YOURDOMAIN/pq/` and
+  `sudo ./postqpn join "…"`.
+- Windows: open the terminal with **Run as administrator**, and put
+  `wintun.dll` next to `postqpn.exe`. Get it from https://www.wintun.net/
+  (`wintun-0.14.1.zip`, SHA-256
+  `07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51`),
+  folder `bin/amd64` (or `bin/arm64`).
+
+After `✔ Post-quantum key established` both windows print
+`✔ Tunnel up on …: this device is 10.77.0.1, your peer is 10.77.0.2` (or the
+other way round). Then:
+
+- from A: `ping 10.77.0.2`; from B: `ping 10.77.0.1`;
+- any program works across the tunnel, for example a file share or
+  `python3 -m http.server --bind 10.77.0.2` on B and a browser on A;
+- `postqpn status` shows the tunnel line, the last WireGuard handshake, and
+  the post-quantum epoch going up about every 2 minutes. Each new epoch's key
+  becomes WireGuard's pre-shared key at that moment (PROTOCOL.md 9.7).
+
+Failures specific to the tunnel have their own exit codes: 9 (no
+administrator rights) and 11 (driver missing, address range already in use,
+or WireGuard could not start). They never share a code with the
+post-quantum failures (6).
+
+### Automated and lab tests
+
+| Test | How | What it shows |
+|---|---|---|
+| WireGuard on the socket mux | `go test ./internal/tunnel` (no admin) | Two real wireguard-go devices on in-memory interfaces: traffic flows; control datagrams still arrive while WireGuard's bind is closed; one side alone on a new PSK blocks the tunnel, both on it restores it |
+| PSK follows every epoch | `go test ./internal/session -run TestWireGuardPSKFollowsEveryEpoch` | After every install, both WireGuard devices hold exactly that epoch's `wgpsk`, never the previous one |
+| Selftest | `postqpn selftest` (no admin) | The whole stack, now including 3 packets each way through WireGuard |
+| Real interface | `POSTQPN_TUN_TEST=1` + admin: `go test -c ./internal/tunnel`, then run the binary with `-test.run TestRealInterface` | The OS's own `ping` crosses this system's real tunnel interface (`pqn0` / Wintun / `utun`) and our address configuration. CI runs it on Linux, Windows and macOS |
+| Linux namespaces | `sudo scripts/natlab.sh tunnel` (`TUNNEL_SECONDS=2100` for the 35-minute run) | Two real kernel interfaces, ping both ways, a 100 MB transfer with SHA-256 check, optional continuous ping across ~15 key refreshes |
+
+### Results
+
+| What | Where | Result |
+|---|---|---|
+| Ping through real `pqn0` interfaces, both ways | WSL2 namespaces, 2026-11-23 | 5/5 each way, 0 % loss, ~0.4 ms |
+| 100 MB transfer through the tunnel | WSL2 namespaces | HTTP 200, 104 857 600 bytes in 0.63 s (~1.3 Gbit/s), SHA-256 matches |
+| OS `ping` through the real interface (`TestRealInterface`) | Linux (WSL2) | 4/4 |
+| Same, in CI | Linux, Windows, macOS runners | RESULTS_CI |
+| 35 minutes with continuous ping, ~15 epochs | WSL2 namespaces | RESULTS_LONG |
+| Two physical computers, Windows and macOS | Owner | pending |

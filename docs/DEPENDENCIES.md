@@ -255,6 +255,12 @@ external contribution.
 This does not affect Phases 1 and 2, the Linux and macOS builds, or the Store
 Lite build (which uses gVisor, Apache-2.0, and no driver).
 
+**CI use.** The `tunnel-os` CI job downloads `wintun-0.14.1.zip` from
+wintun.net, refuses it unless its SHA-256 equals the value above, and copies
+`bin/amd64/wintun.dll` into the Windows runner's System32 to test the real
+interface. That is use, not redistribution: nothing from the zip is
+committed or published.
+
 ## 6. Development tools (not module dependencies)
 
 Installed with `GOTOOLCHAIN=go1.27.4 go install …` so they understand the
