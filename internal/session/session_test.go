@@ -98,7 +98,7 @@ func TestSelftestAndNoSecretInOutput(t *testing.T) {
 
 // pairInProcess builds two sessions over loopback, as selftest does, with
 // per-test timing and hooks.
-func pairInProcess(t *testing.T, t1 Timing, cfgA, cfgB Config) (*Session, *Session) {
+func pairInProcess(t *testing.T, t1 Timing, cfgA, cfgB Config, mutate ...func(a, b *Peer)) (*Session, *Session) {
 	t.Helper()
 	opts := bundle.Options{AllowLoopback: true}
 	ma, err := mux.Listen(mux.Options{Loopback: true})
@@ -125,6 +125,9 @@ func pairInProcess(t *testing.T, t1 Timing, cfgA, cfgB Config) (*Session, *Sessi
 	pa, err := inv.AcceptReply(j.ReplyFrame, time.Now())
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, m := range mutate {
+		m(&pa, &pb)
 	}
 	cfgA.Mux, cfgA.Timing = ma, t1
 	cfgB.Mux, cfgB.Timing = mb, t1
@@ -174,7 +177,7 @@ func TestRound0FailureIsVisibleAndDistinct(t *testing.T) {
 	errA, errB := runBoth(sa, sb)
 	for _, err := range []error{errA, errB} {
 		var p *ui.Problem
-		if !errors.As(err, &p) || (p != ui.PQRound0Failed && p != ui.PeerClosed) {
+		if !errors.As(err, &p) || (p != ui.PQRound0Failed && p != ui.PeerClosedPQ) {
 			t.Fatalf("got %v, want the round-0 post-quantum failure", err)
 		}
 	}
@@ -268,5 +271,64 @@ func TestProbeReplyEncoding(t *testing.T) {
 	b := probeReply([]byte("12345678"), netip.MustParseAddrPort("203.0.113.7:51243"))
 	if len(b) != ctrl.ProbeReplySize || b[8] != 4 || b[9] != 0x2b || b[10] != 0xc8 || !bytes.Equal(b[11:15], []byte{203, 0, 113, 7}) {
 		t.Fatalf("%x", b)
+	}
+}
+
+// TestTriggeredCheckFixesOneWayReachability: one side's advertised addresses
+// are useless (as with a symmetric NAT that picks a new port for the peer),
+// but the other side's probes reach it. The ICE-style triggered check must
+// still give BOTH sides a path, whichever of them is the pump initiator, so
+// the failure is never misreported as a post-quantum problem.
+func TestTriggeredCheckFixesOneWayReachability(t *testing.T) {
+	dead := []bundle.Candidate{{Kind: bundle.CandLAN, Addr: netip.MustParseAddrPort("127.0.0.1:9")}}
+	for _, side := range []string{"inviter has dead candidates", "joiner has dead candidates"} {
+		t.Run(side, func(t *testing.T) {
+			tm := SelftestTiming()
+			done := func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= 2 }
+			sa, sb := pairInProcess(t, tm, Config{Until: done}, Config{},
+				func(a, b *Peer) {
+					if side == "inviter has dead candidates" {
+						a.PeerCandidates = dead
+					} else {
+						b.PeerCandidates = dead
+					}
+				})
+			errA, errB := runBoth(sa, sb)
+			if errA != nil || !errors.Is(errB, ui.PeerClosed) {
+				t.Fatalf("A: %v, B: %v", errA, errB)
+			}
+		})
+	}
+}
+
+// TestRound0NeverStartedIsAPathProblem: the initiator's key-exchange packets
+// never arrive (not even the small second fragment), so the responder must
+// call it a one-way path problem (exit 5), never a large-packet problem.
+func TestRound0NeverStartedIsAPathProblem(t *testing.T) {
+	tm := SelftestTiming()
+	tm.Round0Timeout = 1500 * time.Millisecond
+	dropPump := func(d []byte) bool { return d[0] >= ctrl.TypePumpPK && d[0] <= ctrl.TypePumpDone }
+	sa, sb := pairInProcess(t, tm, Config{}, Config{})
+	// Drop pump packets sent by whichever side is the initiator.
+	ini, res := sa, sb
+	if sa.pump.Role() != pqkex.Initiator {
+		ini, res = sb, sa
+	}
+	ini.cfg.dropOut = dropPump
+	errI, errR := runBoth(ini, res)
+	if !errors.Is(errR, ui.OneWayPath) && !errors.Is(errR, ui.PeerClosedPQ) {
+		t.Fatalf("responder: %v", errR)
+	}
+	if errors.Is(errR, ui.PQRound0Failed) {
+		t.Fatal("responder blamed packet size although nothing arrived")
+	}
+	if !errors.Is(errI, ui.PQRound0Failed) && !errors.Is(errI, ui.PeerClosedPQ) {
+		t.Fatalf("initiator: %v", errI)
+	}
+	if errors.Is(errI, ui.PeerClosedPQ) && errors.Is(errR, ui.PeerClosedPQ) {
+		t.Fatal("both sides claim the other one failed")
+	}
+	if ui.OneWayPath.Code != ui.CodeNoPath {
+		t.Fatal("a one-way path is a path problem (exit 5)")
 	}
 }

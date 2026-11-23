@@ -232,6 +232,15 @@ different from "no path" (5) and from tunnel errors (11):
 > What you can do: try again; if it keeps failing, try a different network
 > (some mobile and hotel networks drop large UDP packets) and tell us which one.
 
+One refinement keeps that message honest: if the deadline passes on the
+responder and not a single key-exchange packet ever arrived (not even the
+small second fragment of PUMP_PK), the initiator never started. The responder
+then reports a **one-way path** ("…the other side never started the
+post-quantum key exchange: it probably found no path back to you", exit 5).
+The peer that gives up first sends CLOSE with a reason, so the other screen
+says "…because the post-quantum key exchange failed on its side" instead of a
+bare "Your peer ended the session".
+
 ### 7.2 `postqpn status` before the background service
 
 Until the Phase 4 daemon exists, each running session serves a **read-only**
@@ -304,7 +313,7 @@ clean.
 |---|---|
 | 0 | These documents, skeleton, licence |
 | 1 (done) | `stun`, `bundle`, `pqkex`, `ctrl`, `ui`, `session`, `selftest`, `postqpn stun`, test vectors, CI. `mux` and `punch` were pulled forward from Phase 2 because selftest runs over real loopback UDP sockets |
-| 2 | `rendezvous`, `localstatus`; `invite`/`join` in file and text modes; `status`; encrypted ping over the Internet; natlab; TESTING.md |
+| 2 (done) | `rendezvous`, `localstatus`; `invite`/`join` in file and text modes; `status`; encrypted ping over the Internet; triggered checks; natlab; TESTING.md |
 | 3 | `tunnel` (wireguard-go, TUN on Linux → Windows → macOS); `mux` as `conn.Bind`; PSK installation |
 | 4 | Mailbox, IPv6-first, UPnP/NAT-PMP/PCP, relay, daemon + local control socket, exit node (if approved) |
 | 5 | `.deb`/`.rpm`, Microsoft Store Lite (MSIX), website |

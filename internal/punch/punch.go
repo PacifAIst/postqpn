@@ -180,6 +180,7 @@ type Prober struct {
 	order      [][8]byte       // for bounding ids
 	best       *Path
 	firstOK    time.Time
+	triggered  int
 }
 
 const maxOutstanding = 512
@@ -260,6 +261,33 @@ func (p *Prober) Decide(now time.Time) (Path, bool) {
 		return Path{}, false
 	}
 	return *p.best, true
+}
+
+// maxTriggered bounds how many addresses AddTriggered may add.
+const maxTriggered = 8
+
+// AddTriggered adds the source of an authenticated PROBE as a probe target:
+// an ICE "triggered check" (RFC 8445 section 7.3.1.4). The peer reached us
+// from that address, so a probe sent back to it can pass the peer's NAT even
+// when the peer's advertised addresses do not work (for example a symmetric
+// NAT that uses a new port for us). Probing restarts at once.
+func (p *Prober) AddTriggered(from netip.AddrPort, now time.Time) bool {
+	for _, c := range p.cands {
+		if c.Addr == from {
+			return false
+		}
+	}
+	if p.triggered >= maxTriggered {
+		return false
+	}
+	kind := bundle.CandPublic
+	if a := from.Addr(); a.IsPrivate() || cgnat.Contains(a) || a.IsLoopback() {
+		kind = bundle.CandLAN
+	}
+	p.cands = append(p.cands, bundle.Candidate{Kind: kind, Addr: from})
+	p.triggered++
+	p.nextSend = now
+	return true
 }
 
 // PathFrom describes the path to an address the peer is already talking to

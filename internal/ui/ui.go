@@ -185,6 +185,16 @@ var (
 		What: "Your peer ended the session.",
 		Code: CodePeerClosed,
 	}
+	OneWayPath = &Problem{
+		What: "Your device can reach the other one, but the other side never started the post-quantum key exchange: it probably found no path back to you.",
+		Do:   "Run `postqpn stun` on both devices. One side is probably behind a strict NAT or firewall that lets packets out but not in; try another network, or IPv6.",
+		Code: CodeNoPath,
+	}
+	PeerClosedPQ = &Problem{
+		What: "Your peer stopped the session because the post-quantum key exchange failed on its side.",
+		Do:   "Read the message on the other device: it says what failed.",
+		Code: CodePeerClosed,
+	}
 	PeerClosedStale = &Problem{
 		What: "Your peer ended the session because the post-quantum key couldn't be refreshed for 30 minutes — this is a safety feature.",
 		Do:   "Run postqpn invite again to reconnect.",

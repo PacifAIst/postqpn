@@ -5,6 +5,27 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 2: invite and join over real networks (2026-11-23)
+
+- `postqpn invite` (file mode with `--url`, or `--text`), `postqpn join`
+  (link or text code), `postqpn status`.
+- `internal/rendezvous`: invite file writing; HTTP(S) download with limits
+  (10 s, 3 redirects, exactly 558 bytes; the `#k=` fragment never leaves the
+  device).
+- `internal/localstatus`: read-only per-user status socket for
+  `postqpn status`, including the waiting-for-post-quantum state.
+- Inviter keeps its NAT mapping alive with STUN every 20 s and notices
+  when its public address changes; pasted reply codes may be wrapped over
+  several lines.
+- Path discovery: ICE-style triggered checks (PROTOCOL.md 8.4), so a
+  public peer and a symmetric-NAT peer still find each other.
+- Round-0 diagnosis: "one-way path" (exit 5) versus "large packets dropped"
+  (exit 6); CLOSE reasons are shown to the peer.
+- `scripts/natlab.sh` + `tools/natlab-stun`: network-namespace NAT lab.
+- `docs/TESTING.md`: the Namecheap walkthrough with the real commands, local
+  tests, NAT lab, fuzzing, and a failure-reading guide.
+- Binary sizes (stripped): 5.6 to 6.3 MB depending on the platform.
+
 ### Phase 1: core modules (2026-11-23)
 
 - `internal/pqkex`: key schedule, 4-message post-quantum PSK pump (X-Wing via

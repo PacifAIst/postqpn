@@ -193,6 +193,7 @@ type Session struct {
 	pongs          uint64
 	rtt            time.Duration
 	sn             string
+	pumpSeen       bool
 	start          time.Time
 	ended          string
 
@@ -361,6 +362,12 @@ func (s *Session) tick(now time.Time) error {
 	}
 	if s.state == StateWaitingPQ && now.After(s.round0Deadline) {
 		s.sendClose(2)
+		if s.pump.Role() == pqkex.Responder && !s.pumpSeen {
+			// Not one key-exchange packet arrived, not even the small second
+			// fragment of PUMP_PK: the initiator never started, so the
+			// problem is the path back, not packet size.
+			return ui.OneWayPath
+		}
 		return ui.PQRound0Failed
 	}
 	if s.state == StateConnected {
@@ -391,8 +398,14 @@ func (s *Session) armRetransmit(now time.Time) {
 
 func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 	m, complete, err := s.ch.Open(pkt.Data, now)
-	if err != nil || !complete {
-		return nil // unauthenticated, replayed or partial: silently dropped
+	if err != nil {
+		return nil // unauthenticated or replayed: silently dropped
+	}
+	if t := pkt.Data[0]; t >= ctrl.TypePumpPK && t <= ctrl.TypePumpDone {
+		s.pumpSeen = true // an authenticated pump packet or fragment arrived
+	}
+	if !complete {
+		return nil // fragment of a message that is not complete yet
 	}
 	s.lastHeard = now
 	if s.locked && m.Newest && pkt.From != s.remote && m.Type != ctrl.TypeProbe && m.Type != ctrl.TypeProbeReply {
@@ -402,6 +415,9 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 
 	switch m.Type {
 	case ctrl.TypeProbe:
+		if s.state == StateFindingPath {
+			s.prober.AddTriggered(pkt.From, now) // probe back where the peer reached us from
+		}
 		s.prober.OnProbeReceived(now)
 		s.sendTo(ctrl.TypeProbeReply, probeReply(m.Body[:8], pkt.From), pkt.From)
 	case ctrl.TypeProbeReply:
@@ -431,8 +447,11 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 	case ctrl.TypePong:
 		s.onPong(m.Body, now)
 	case ctrl.TypeClose:
-		if m.Body[0] == 1 {
+		switch m.Body[0] {
+		case 1:
 			return ui.PeerClosedStale
+		case 2:
+			return ui.PeerClosedPQ
 		}
 		return ui.PeerClosed
 	}

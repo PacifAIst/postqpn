@@ -30,11 +30,26 @@ const usage = `postqpn: private, post-quantum tunnels between your own devices.
 Experimental, unaudited. Do not rely on it for life-critical security.
 
 Commands:
+  postqpn invite --url https://YOURDOMAIN/pq/
+                                   Write an invite file, print the link, wait for the reply code
+  postqpn invite --text            Print a PQN1-… invite code instead (no web space needed)
+  postqpn join [flags] "<link or PQN1-… code>"
+                                   Join an invite; prints a reply code, then connects
+  postqpn status                   Show the sessions running on this device
+  postqpn stun                     Show your public address and network type
   postqpn selftest                 Run two peers inside this process (no network, no admin rights)
-  postqpn stun [--stun host:port]  Show your public address and network type
   postqpn version                  Print the version
-  postqpn help                     This text
 
+Flags for invite and join:
+  --stun host:port   STUN server (repeatable; default Google and Cloudflare)
+  --no-stun          Do not ask any STUN server (only local and IPv6 addresses work)
+  --no-lan           Do not reveal local network addresses to the other side
+  --port N           Local UDP port (default: random)
+Flags for invite only:
+  --expires 10m      Invite lifetime (at most 60m)
+  --dir PATH         Where to write the invite file (default: current folder)
+
+Phase 2: devices connect and exchange encrypted pings; there is no tunnel yet.
 Docs: https://github.com/PacifAIst/postqpn
 `
 
@@ -61,6 +76,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 		err = cmdSelftest(ctx, args[1:], out)
 	case "stun":
 		err = cmdSTUN(ctx, args[1:], out)
+	case "invite":
+		err = cmdInvite(ctx, args[1:], stdin, out)
+	case "join":
+		err = cmdJoin(ctx, args[1:], out)
+	case "status":
+		err = cmdStatus(args[1:], stdout)
 	default:
 		err = ui.Usage(fmt.Sprintf("Unknown command %q.", args[0]))
 	}

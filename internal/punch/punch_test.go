@@ -117,3 +117,28 @@ func TestPeerReflexive(t *testing.T) {
 		t.Fatalf("got %+v", path)
 	}
 }
+
+func TestTriggeredCheck(t *testing.T) {
+	now := time.Unix(1000, 0)
+	advertised := netip.MustParseAddrPort("203.0.113.9:40000")
+	actual := netip.MustParseAddrPort("203.0.113.9:51234") // the peer's NAT picked a new port
+	p := NewProber([]bundle.Candidate{{Kind: bundle.CandSrflx, Addr: advertised}}, now, now.Add(time.Minute), DefaultTiming())
+	p.Due(now)
+	if !p.AddTriggered(actual, now.Add(10*time.Millisecond)) || p.AddTriggered(actual, now) {
+		t.Fatal("triggered address must be added exactly once")
+	}
+	probes := p.Due(now.Add(10 * time.Millisecond)) // immediately, not after the interval
+	if len(probes) != 2 || probes[1].Dst != actual {
+		t.Fatalf("probes: %+v", probes)
+	}
+	p.OnReply(probes[1].ID, actual, now.Add(20*time.Millisecond))
+	if path, ok := p.Decide(now.Add(time.Second)); !ok || path.Addr != actual {
+		t.Fatal("no path through the triggered address")
+	}
+	for i := 0; i < 20; i++ {
+		p.AddTriggered(netip.AddrPortFrom(netip.MustParseAddr("198.51.100.1"), uint16(1000+i)), now)
+	}
+	if len(p.cands) > 2+maxTriggered {
+		t.Fatalf("triggered addresses not bounded: %d", len(p.cands))
+	}
+}

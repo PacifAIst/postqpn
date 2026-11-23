@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package session
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/PacifAIst/postqpn/internal/bundle"
+	"github.com/PacifAIst/postqpn/internal/localstatus"
+	"github.com/PacifAIst/postqpn/internal/mux"
+	"github.com/PacifAIst/postqpn/internal/punch"
+	"github.com/PacifAIst/postqpn/internal/rendezvous"
+	"github.com/PacifAIst/postqpn/internal/stun"
+	"github.com/PacifAIst/postqpn/internal/ui"
+)
+
+// MappingRefresh is how often the inviter re-asks STUN while waiting for the
+// reply, to keep its NAT mapping alive (docs/PROTOCOL.md section 5.4).
+const MappingRefresh = 20 * time.Second
+
+// FlowOptions configure `postqpn invite` and `postqpn join`.
+type FlowOptions struct {
+	Out        *ui.Printer
+	In         io.Reader // where the inviter reads the pasted reply code
+	STUN       []string  // empty: --no-stun
+	NoLAN      bool
+	Port       uint16
+	Loopback   bool // test only: loopback sockets and candidates
+	TTL        time.Duration
+	Folder     string // --url: the web folder the invite file will be uploaded to
+	Text       bool   // --text: print a PQN1 code instead of writing a file
+	Dir        string // where the invite file is written
+	Timing     Timing
+	UserAgent  string
+	NoStatus   bool
+	ExitAfter  uint64 // test only: end successfully after this many answered pings
+	PrintPings bool
+}
+
+func (o FlowOptions) bundleOpts() bundle.Options { return bundle.Options{AllowLoopback: o.Loopback} }
+
+// statusText serves `postqpn status` for whatever phase the flow is in.
+type statusText struct {
+	pre  atomic.Value // string shown before the session exists
+	sess atomic.Pointer[Session]
+}
+
+func (s *statusText) text() string {
+	if sess := s.sess.Load(); sess != nil {
+		return sess.Snapshot().Format()
+	}
+	if v, ok := s.pre.Load().(string); ok {
+		return v
+	}
+	return "State:          starting\n"
+}
+
+func startStatus(o FlowOptions, st *statusText) func() {
+	if o.NoStatus {
+		return func() {}
+	}
+	srv, err := localstatus.Serve(st.text)
+	if err != nil {
+		o.Out.Warn("`postqpn status` will not work for this session (could not open its local status socket).")
+		return func() {}
+	}
+	return srv.Close
+}
+
+// prepare opens the socket, asks STUN, and gathers candidates.
+func prepare(ctx context.Context, o FlowOptions) (*mux.Mux, *stun.Client, NetInfo, []bundle.Candidate, error) {
+	m, client, err := OpenMux(o.Port, o.Loopback)
+	if err != nil {
+		return nil, nil, NetInfo{}, nil, ui.Usage("Could not open the UDP port (is it already in use?).")
+	}
+	var n NetInfo
+	if len(o.STUN) > 0 && !o.Loopback {
+		o.Out.Wait("Checking your network…")
+		n = Discover(ctx, m, client, o.STUN)
+		if ctx.Err() != nil {
+			m.Close()
+			return nil, nil, n, nil, ui.Interrupted
+		}
+		if n.NAT == stun.NATNoUDP {
+			o.Out.Warn("No STUN server answered: only your local and IPv6 addresses can be offered.")
+		} else {
+			o.Out.OK("%s", n.NAT.Describe())
+		}
+	}
+	cands := punch.Gather(punch.GatherOptions{
+		Port: m.Port(), HasIPv4: m.HasIPv4(), HasIPv6: m.HasIPv6(),
+		NoLAN: o.NoLAN, Loopback: o.Loopback, Srflx: n.Srflx,
+	})
+	if len(cands) == 0 {
+		m.Close()
+		return nil, nil, n, nil, &ui.Problem{
+			What: "This device has no network address the other side could reach.",
+			Do:   "Check that you are connected to a network. If you used --no-lan and --no-stun together, drop one of them.",
+			Code: ui.CodeNoPath,
+		}
+	}
+	return m, client, n, cands, nil
+}
+
+func flags(o FlowOptions) uint8 {
+	if o.NoLAN {
+		return bundle.FlagNoLAN
+	}
+	return 0
+}
+
+func (o FlowOptions) sessionConfig(m *mux.Mux) Config {
+	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings}
+	if o.ExitAfter > 0 {
+		n := o.ExitAfter
+		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }
+	}
+	return c
+}
+
+// RunInvite is `postqpn invite`.
+func RunInvite(ctx context.Context, o FlowOptions) error {
+	st := &statusText{}
+	st.pre.Store("State:          " + StatePairing.Describe() + " (" + StatePairing.String() + ")\n")
+	stop := startStatus(o, st)
+	defer stop()
+
+	m, client, n, cands, err := prepare(ctx, o)
+	if err != nil {
+		return err
+	}
+	defer m.Close()
+	inv, err := NewInviter(time.Now(), o.TTL, cands, n.Hint(), flags(o), o.bundleOpts())
+	if err != nil {
+		return ui.Internal("creating the invite")
+	}
+	defer inv.Erase()
+	lifetime := fmt.Sprintf("%d minutes", int(o.TTL.Round(time.Minute)/time.Minute))
+	if o.TTL.Round(time.Minute) == time.Minute {
+		lifetime = "1 minute"
+	}
+
+	if o.Text {
+		o.Out.OK("Invite created. Send this whole text to your friend through an end-to-end encrypted messenger (Signal, WhatsApp):")
+		o.Out.Info("")
+		o.Out.Info("%s", bundle.InviteText(inv.Frame, inv.Secret()))
+		o.Out.Info("")
+		o.Out.Info("It works once and expires in %s. Anyone who sees it can use it, so do not post it publicly.", lifetime)
+	} else {
+		name, err := bundle.NewFileName(rand.Reader)
+		if err != nil {
+			return ui.Internal("naming the invite file")
+		}
+		path, err := rendezvous.WriteInvite(o.Dir, name, inv.Frame)
+		if err != nil {
+			return &ui.Problem{What: "Could not write the invite file in " + o.Dir + ".", Do: "Run postqpn from a folder you can write to, or use --dir.", Code: ui.CodeUsage}
+		}
+		o.Out.OK("Invite file written: %s (%d bytes, encrypted; safe to upload).", path, len(inv.Frame))
+		secret := bundle.EncodeSecret(inv.Secret())
+		if o.Folder != "" {
+			link, err := bundle.Link(o.Folder, name, inv.Secret())
+			if err != nil {
+				return ui.Usage("--url must be the http(s) address of the web folder, for example https://example.com/pq/")
+			}
+			o.Out.Info("1. Upload %s to your web folder %s", name, o.Folder)
+			o.Out.Info("2. Send this link to your friend through an end-to-end encrypted messenger:")
+			o.Out.Info("")
+			o.Out.Info("   %s", link)
+			o.Out.Info("")
+		} else {
+			o.Out.Info("1. Upload %s to a folder on your web space.", name)
+			o.Out.Info("2. Send your friend the address of that file followed by this part (through an end-to-end encrypted messenger):")
+			o.Out.Info("")
+			o.Out.Info("   #k=%s", secret)
+			o.Out.Info("")
+			o.Out.Info("   Example: https://YOURDOMAIN/pq/%s#k=%s", name, secret)
+			o.Out.Info("   Tip: use --url https://YOURDOMAIN/pq/ and PostQPN prints the complete link.")
+		}
+		o.Out.Info("It works once and expires in %s. Delete the file from your web space afterwards.", lifetime)
+	}
+	o.Out.Wait("%s Paste it here and press Enter:", StatePairing.Describe())
+
+	peer, err := waitForReply(ctx, o, inv, client, n)
+	if err != nil {
+		return err
+	}
+	o.Out.OK("Reply code accepted. The invite can no longer be used.")
+	s, err := New(o.sessionConfig(m), peer)
+	if err != nil {
+		return ui.Internal("starting the session")
+	}
+	st.sess.Store(s)
+	return s.Run(ctx)
+}
+
+// waitForReply reads pasted lines until they add up to a valid reply code,
+// keeping the NAT mapping alive with STUN and watching the invite's expiry.
+func waitForReply(ctx context.Context, o FlowOptions, inv *Inviter, client *stun.Client, n NetInfo) (Peer, error) {
+	lines := make(chan string)
+	readErr := make(chan error, 1)
+	go func() {
+		sc := bufio.NewScanner(o.In)
+		sc.Buffer(make([]byte, 4096), 64<<10)
+		for sc.Scan() {
+			select {
+			case lines <- sc.Text():
+			case <-ctx.Done():
+				return
+			}
+		}
+		readErr <- io.EOF
+	}()
+
+	var stunServer, firstMapped netip.AddrPort
+	for _, ob := range n.V4 {
+		if ob.Mapped.IsValid() {
+			stunServer, firstMapped = ob.Server, ob.Mapped
+			break
+		}
+	}
+	refresh := time.NewTicker(MappingRefresh)
+	defer refresh.Stop()
+	expiry := time.NewTimer(time.Until(inv.Invite.Expires.Add(bundle.Skew)))
+	defer expiry.Stop()
+
+	var buf strings.Builder
+	for {
+		select {
+		case <-ctx.Done():
+			return Peer{}, ui.Interrupted
+		case <-expiry.C:
+			return Peer{}, ui.InviteExpired
+		case <-readErr:
+			return Peer{}, &ui.Problem{
+				What: "The input closed before a reply code was pasted.",
+				Do:   "Run `postqpn invite` in an interactive terminal, and paste the PQR1-… code when it arrives.",
+				Code: ui.CodeUsage,
+			}
+		case <-refresh.C:
+			if !stunServer.IsValid() {
+				continue
+			}
+			qctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			now, err := client.Query(qctx, stunServer)
+			cancel()
+			if err == nil && now != firstMapped {
+				return Peer{}, ui.MappingChanged
+			}
+		case line := <-lines:
+			line = strings.TrimSpace(line)
+			if i := strings.Index(line, bundle.ReplyTextPrefix); i >= 0 {
+				buf.Reset()
+				line = line[i:]
+			} else if buf.Len() == 0 {
+				if line != "" {
+					o.Out.Warn("That does not look like a reply code. It starts with %s. Paste the whole code:", bundle.ReplyTextPrefix)
+				}
+				continue
+			}
+			buf.WriteString(line)
+			frame, err := bundle.ParseReplyText(buf.String())
+			if err != nil {
+				if len(buf.String()) > 2*len(bundle.ReplyText(make([]byte, bundle.ReplyFrameSize))) {
+					buf.Reset()
+					o.Out.Warn("That reply code could not be read. Paste it again, complete:")
+				}
+				continue // a wrapped code may continue on the next line
+			}
+			buf.Reset()
+			peer, err := inv.AcceptReply(frame, time.Now())
+			if err == nil {
+				return peer, nil
+			}
+			var p *ui.Problem
+			if errors.As(err, &p) && (p == ui.InviteExpired || p == ui.AlreadyUsed) {
+				return Peer{}, p
+			}
+			if errors.As(err, &p) {
+				o.Out.Problem(p)
+			}
+			o.Out.Wait("Still waiting for a valid reply code. Paste it here and press Enter:")
+		}
+	}
+}
+
+// RunJoin is `postqpn join <link or PQN1 code>`.
+func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
+	st := &statusText{}
+	st.pre.Store("State:          joining\n")
+	stop := startStatus(o, st)
+	defer stop()
+
+	frame, secret, err := loadInvite(ctx, o, invite)
+	if err != nil {
+		return err
+	}
+	defer clear(secret[:])
+	m, _, n, cands, err := prepare(ctx, o)
+	if err != nil {
+		return err
+	}
+	defer m.Close()
+	j, peer, err := Join(&secret, frame, time.Now(), cands, n.Hint(), flags(o), o.bundleOpts())
+	clear(secret[:])
+	if err != nil {
+		return err
+	}
+	o.Out.OK("Invite decrypted. It expires at %s.", j.Invite.Expires.Format("15:04"))
+	o.Out.Info("Send this reply code back to your friend (same messenger). They paste it into their PostQPN window:")
+	o.Out.Info("")
+	o.Out.Info("%s", bundle.ReplyText(j.ReplyFrame))
+	o.Out.Info("")
+	s, err := New(o.sessionConfig(m), peer)
+	if err != nil {
+		var p *ui.Problem
+		if errors.As(err, &p) {
+			return p
+		}
+		return ui.Internal("starting the session")
+	}
+	st.sess.Store(s)
+	return s.Run(ctx)
+}
+
+// loadInvite accepts a link (downloaded) or a PQN1 text invite.
+func loadInvite(ctx context.Context, o FlowOptions, s string) ([]byte, [32]byte, error) {
+	var zero [32]byte
+	switch {
+	case bundle.IsLink(s):
+		fetchURL, secret, err := bundle.ParseLink(s)
+		if err != nil {
+			return nil, zero, &ui.Problem{
+				What: "This link is not a complete PostQPN invite link: it needs the part after #k= as well.",
+				Do:   "Copy the whole link, including everything after #k=.",
+				Code: ui.CodeBadCode,
+			}
+		}
+		o.Out.Wait("Downloading the invite…")
+		frame, err := rendezvous.Fetch(ctx, fetchURL, o.UserAgent)
+		var fe *rendezvous.FetchError
+		switch {
+		case errors.As(err, &fe):
+			return nil, zero, ui.DownloadFailed(fe.Host, fe.Detail)
+		case err != nil && ctx.Err() != nil:
+			return nil, zero, ui.Interrupted
+		case err != nil:
+			return nil, zero, ui.Internal("downloading the invite")
+		}
+		o.Out.OK("Invite downloaded (%d bytes).", len(frame))
+		return frame, secret, nil
+	case strings.HasPrefix(strings.TrimSpace(s), bundle.InviteTextPrefix):
+		frame, secret, err := bundle.ParseInviteText(s)
+		if err != nil {
+			return nil, zero, ui.BadCode
+		}
+		return frame, secret, nil
+	case strings.HasPrefix(strings.TrimSpace(s), bundle.ReplyTextPrefix):
+		return nil, zero, ui.WrongKind
+	}
+	return nil, zero, &ui.Problem{
+		What: "That is neither an invite link nor a PQN1-… invite code.",
+		Do:   fmt.Sprintf("Paste the link your friend sent (it starts with https://) or the code that starts with %s, in quotes.", bundle.InviteTextPrefix),
+		Code: ui.CodeBadCode,
+	}
+}

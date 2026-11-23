@@ -10,7 +10,7 @@ and open questions between work sessions. The brief itself
 |---|---|---|
 | 0: design documents + skeleton | **Approved** by the owner on 2026-11-23 | — |
 | 1: core modules, selftest | **Done** (2026-11-23), awaiting review together with Phase 2 | — |
-| 2: invite/join over the Internet | In progress | **STOP** after Phase 2; owner's Namecheap test |
+| 2: invite/join over the Internet | **Done** (2026-11-23). **STOPPED for owner review.** Acceptance still needs: the owner's Namecheap test between two networks, and the NAT-lab matrix (needs iptables in WSL) | **STOP** |
 | 3–6 | Not started. **Phase 3 needs a fresh approval** and the external protocol review | — |
 
 ## Owner decisions (locked 2026-11-23)
@@ -34,9 +34,18 @@ research spike), #6 Store publisher identity.
 
 ## Open items
 
+0. **Owner acceptance for Phase 2** (docs/TESTING.md):
+   - Namecheap test between two different networks (section 3). Binaries
+     for both computers are in `dist/` (not committed; `dist/SHA256SUMS`).
+   - NAT lab matrix (section 4): only `none:none` could run (connected).
+     The NAT scenarios need `iptables` in WSL (`sudo apt install iptables`);
+     Go in WSL is optional (the script accepts prebuilt Linux binaries).
+   - Approve or change PROTOCOL.md section 15 rows **#12 (triggered checks)**
+     and **#13 (round-0 diagnosis and CLOSE reasons)**, added during Phase 2.
+
 1. **The GitHub repository is PUBLIC, not private** (checked 2026-11-23: empty,
    visibility "PUBLIC"). The owner asked for private until after Phase 2.
-   Nothing has been pushed. The owner should switch it to private (Settings →
+   Nothing has been pushed (all three phases are local commits only). The owner should switch it to private (Settings →
    General → Danger Zone → Change visibility); pushing waits for the owner's
    go-ahead.
 2. **Wintun linking exception: legal review.** Drafted at the end of
@@ -100,3 +109,15 @@ Implementation-level choices made in Phase 1:
   selftest with a secret-leak scan of all output and status, round-0 failure
   visibility, 30-minute fail-closed (shortened timers), no-path; 10 repeated
   runs pass. staticcheck clean; govulncheck: 0 affecting vulnerabilities.
+- **2026-11-23, Phase 2**: `invite` (file and text), `join` (link and
+  text), `status`; `rendezvous`, `localstatus`; STUN mapping refresh and
+  change detection; wrapped-paste tolerance. End-to-end tests run the real
+  command code for text mode and for file mode through a local web server
+  (which proves the `#k=` fragment never reaches it); an opt-in live test
+  with real STUN servers and interfaces passed (easy NAT, LAN path). Found and
+  fixed a path-discovery gap (public peer + symmetric-NAT peer) with ICE-style
+  triggered checks; the regression test fails without the fix. Refined the
+  round-0 diagnosis (one-way path vs large packets) and CLOSE reasons. NAT
+  lab written; `none:none` connected in WSL2 (NAT scenarios wait for
+  iptables). Mux classifier fuzzed 5 min (56.8 M executions, clean). Binary
+  sizes 5.6 to 6.3 MB. **Stopped for owner review.**

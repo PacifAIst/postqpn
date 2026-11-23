@@ -465,6 +465,13 @@ candidates, which carry the mapped port.
   the **source address of the probe** (not to a candidate), carrying that
   observed address. That is how holes get punched, and it gives peer-reflexive
   addresses for free.
+- **Triggered check** (RFC 8445 section 7.3.1.4): while still looking for a
+  path, a peer that receives an authenticated PROBE from an address that is
+  not yet a probe target adds it as one (at most 8 such addresses) and probes
+  it at once. Without this, a peer whose own probes go to useless advertised
+  addresses (for example the STUN-reported port of a symmetric NAT, which uses
+  a different port for us) would never get a PROBE_REPLY, never lock a path,
+  and, as pump initiator, never start round 0.
 - A path **works** when a peer receives a PROBE_REPLY for a probe it sent. The
   remote endpoint is the source address of that reply. Its priority is that of
   the candidate kind (section 5.4); an address that is not in the candidate list
@@ -571,6 +578,11 @@ rather than hidden.
   symptom of a network dropping large UDP packets. Exit code 6. This keeps
   the failure distinguishable from any later WireGuard problem (Phase 3,
   exit code 11).
+  **Exception:** if the deadline passes on the *responder* and it never
+  received a single authenticated pump packet (not even PUMP_PK's small
+  116-byte second fragment, which passes networks that drop large packets),
+  the initiator never started. That is a one-way path, not a size problem:
+  the responder says so and exits with code 5.
 - `cur` older than `PSK_WARN_AGE` (10 min) → `status` and the console warn
   "post-quantum key refresh is stalled".
 - `cur` older than `PSK_MAX_AGE` (30 min) → send CLOSE (reason 1), erase, exit
@@ -632,8 +644,11 @@ attempt, and each new attempt needs a new, human-visible invite.
 - `postqpn down`, Ctrl+C, or a fail-closed rule: send CLOSE three times, 100 ms
   apart (no acknowledgement), then erase. Reasons: 0 user request, 1 PSK too
   old, 2 protocol failure, 3 shutting down.
-- A receiver of an authenticated CLOSE tears down and tells the user "Your peer
-  ended the session." Only someone with the keys can send CLOSE.
+- A receiver of an authenticated CLOSE tears down and tells the user why:
+  reason 1 "…because the post-quantum key couldn't be refreshed for 30
+  minutes", reason 2 "…because the post-quantum key exchange failed on its
+  side", otherwise "Your peer ended the session." Only someone with the keys
+  can send CLOSE.
 - Erasure is best effort, as Go allows. Byte slices holding `S`, chain keys,
   `ss_n` and nonces are overwritten with `clear()` as soon as they are no
   longer needed. The X-Wing private key inside `crypto/hpke` is opaque and can
@@ -810,6 +825,13 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
 | 9 | — | Fail closed after 30 min without a completed pump round | Mirrors Rosenpass's key timeout. **The number is the owner's call** |
 | 10 | — | Integers little-endian throughout | Same as WireGuard; one rule |
 | 11 | Brief's layout | New package `internal/session` (event loop for one session) | Keeps `main` thin; hosts the Phase 4 daemon |
+
+**Added during Phase 2 (new, need the owner's approval):**
+
+| # | Brief | This draft | Why |
+|---|---|---|---|
+| 12 | "First candidate pair with an authenticated probe/response in both directions wins" | Plus an ICE-style **triggered check** (section 8.4) | Found while predicting the NAT lab results: with one public and one symmetric-NAT peer, the public side never got a PROBE_REPLY, and if it was the pump initiator round 0 never started. The other side then wrongly reported a post-quantum failure. Reproduced in a test (fails without the change, passes with it) |
+| 13 | — | Round-0 diagnosis: a responder that never saw any pump packet reports a **one-way path** (exit 5), not a large-packet problem (exit 6); CLOSE reasons are shown to the peer | Keeps the "waiting for post-quantum" failure path accurate, which the owner made a condition of approving #3 |
 
 ## 16. Questions for the reviewer
 

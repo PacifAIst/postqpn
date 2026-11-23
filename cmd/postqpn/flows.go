@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/PacifAIst/postqpn/internal/bundle"
+	"github.com/PacifAIst/postqpn/internal/localstatus"
+	"github.com/PacifAIst/postqpn/internal/session"
+	"github.com/PacifAIst/postqpn/internal/stun"
+	"github.com/PacifAIst/postqpn/internal/ui"
+)
+
+// netFlags are shared by invite and join.
+type netFlags struct {
+	stun      listFlag
+	noSTUN    bool
+	noLAN     bool
+	port      uint
+	loopback  bool   // test only (docs/TESTING.md)
+	exitAfter uint64 // test only
+	noStatus  bool
+}
+
+func (n *netFlags) register(fs *flag.FlagSet) {
+	fs.Var(&n.stun, "stun", "STUN server host:port (repeatable)")
+	fs.BoolVar(&n.noSTUN, "no-stun", false, "do not use STUN")
+	fs.BoolVar(&n.noLAN, "no-lan", false, "do not reveal LAN addresses")
+	fs.UintVar(&n.port, "port", 0, "local UDP port")
+	fs.BoolVar(&n.loopback, "loopback", false, "test only: loopback addresses")
+	fs.Uint64Var(&n.exitAfter, "exit-after-pings", 0, "test only: end after N answered pings")
+	fs.BoolVar(&n.noStatus, "no-status", false, "do not serve postqpn status")
+}
+
+func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
+	if n.port > 65535 {
+		return session.FlowOptions{}, ui.Usage("--port must be between 0 and 65535.")
+	}
+	servers := []string(n.stun)
+	switch {
+	case n.noSTUN && len(servers) > 0:
+		return session.FlowOptions{}, ui.Usage("Use either --stun or --no-stun, not both.")
+	case n.noSTUN:
+		servers = nil
+	case len(servers) == 0:
+		servers = stun.DefaultServers
+	}
+	return session.FlowOptions{
+		Out:        out,
+		STUN:       servers,
+		NoLAN:      n.noLAN,
+		Port:       uint16(n.port),
+		Loopback:   n.loopback,
+		Timing:     session.DefaultTiming(),
+		UserAgent:  "postqpn/" + version,
+		NoStatus:   n.noStatus,
+		ExitAfter:  n.exitAfter,
+		PrintPings: true,
+	}, nil
+}
+
+func cmdInvite(ctx context.Context, args []string, stdin io.Reader, out *ui.Printer) error {
+	fs := newFlags("invite")
+	var nf netFlags
+	nf.register(fs)
+	folder := fs.String("url", "", "web folder the invite file will be uploaded to")
+	text := fs.Bool("text", false, "print a PQN1 code instead of writing a file")
+	dir := fs.String("dir", ".", "where to write the invite file")
+	ttl := fs.Duration("expires", bundle.DefaultTTL, "invite lifetime")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if *ttl < time.Minute || *ttl > bundle.MaxTTL {
+		return ui.Usage("--expires must be between 1m and 60m.")
+	}
+	if *text && *folder != "" {
+		return ui.Usage("Use either --text or --url, not both.")
+	}
+	o, err := nf.options(out)
+	if err != nil {
+		return err
+	}
+	o.In, o.TTL, o.Folder, o.Text, o.Dir = stdin, *ttl, *folder, *text, *dir
+	return session.RunInvite(ctx, o)
+}
+
+func cmdJoin(ctx context.Context, args []string, out *ui.Printer) error {
+	fs := newFlags("join")
+	var nf netFlags
+	nf.register(fs)
+	if err := fs.Parse(args); err != nil {
+		return ui.Usage(fmt.Sprintf("postqpn join: %v.", err))
+	}
+	if fs.NArg() != 1 {
+		return ui.Usage(`postqpn join needs exactly one link or invite code, in quotes: postqpn join "https://…#k=…"`)
+	}
+	o, err := nf.options(out)
+	if err != nil {
+		return err
+	}
+	return session.RunJoin(ctx, o, fs.Arg(0))
+}
+
+func cmdStatus(args []string, stdout io.Writer) error {
+	if err := parse(newFlags("status"), args); err != nil {
+		return err
+	}
+	texts, err := localstatus.Query()
+	if err != nil {
+		return ui.Internal("reading local status")
+	}
+	if len(texts) == 0 {
+		fmt.Fprintln(stdout, "No PostQPN session is running on this device.")
+		return nil
+	}
+	for i, t := range texts {
+		if i > 0 {
+			fmt.Fprintln(stdout)
+		}
+		fmt.Fprint(stdout, t)
+	}
+	return nil
+}

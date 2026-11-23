@@ -2,11 +2,11 @@
 
 > **⚠ Experimental, unaudited. Do not rely on it for life-critical security.**
 >
-> **Status: Phase 1 of 6.** The core works inside one process:
-> `postqpn selftest` runs two peers over loopback through pairing, path
-> discovery, three post-quantum key exchanges and an encrypted echo.
-> `postqpn stun` shows your network type. There is **no tunnel yet**
-> (Phase 3).
+> **Status: Phase 2 of 6.** Two devices can pair through an invite file on
+> any web space (or a text code), find a direct path through their routers,
+> agree on a post-quantum key and exchange encrypted pings. There is **no
+> tunnel yet**: that is Phase 3. See [docs/TESTING.md](docs/TESTING.md) to
+> try it.
 
 **PostQPN connects your own devices through a private, post-quantum-encrypted
 tunnel: free, with no accounts, no subscriptions and no router settings.**
@@ -93,7 +93,19 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/postqpn
 ./postqpn version
 ```
 
-Then try `./postqpn selftest` and `./postqpn stun`.
+Then try it:
+
+```
+./postqpn selftest                               # two peers inside one process
+./postqpn stun                                   # your network type
+./postqpn invite --url https://YOURDOMAIN/pq/    # computer A: writes the invite file, prints the link
+./postqpn join "https://YOURDOMAIN/pq/invite-….pqn#k=…"   # computer B
+./postqpn status                                 # in another terminal, on either computer
+```
+
+Without web space: `postqpn invite --text` on A and `postqpn join "PQN1-…"`
+on B. The full walkthrough, including what each message means, is in
+[docs/TESTING.md](docs/TESTING.md).
 
 ## Roadmap
 
@@ -101,7 +113,7 @@ Then try `./postqpn selftest` and `./postqpn stun`.
 |---|---|
 | 0 | Design documents ✔ |
 | 1 | Core modules and an in-process self-test ✔ |
-| 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) |
+| 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) ✔ |
 | 3 | The real tunnel on Linux, Windows and macOS |
 | 4 | Automatic invite exchange, relays, IPv6-first, background service |
 | 5 | Linux packages, Microsoft Store, website |
