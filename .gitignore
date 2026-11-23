@@ -1,0 +1,17 @@
+# Build output
+/postqpn
+/postqpn.exe
+/dist/
+*.test
+*.out
+
+# Invite files are short-lived secrets-adjacent material: never commit them.
+*.pqn
+!testdata/**/*.pqn
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

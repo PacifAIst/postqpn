@@ -1,0 +1,265 @@
+# PostQPN architecture
+
+**Status: DRAFT (Phase 0).** Describes the design to be built in Phases 1–4.
+Byte-level details live in [PROTOCOL.md](PROTOCOL.md); threats in
+[THREAT_MODEL.md](THREAT_MODEL.md); versions in [DEPENDENCIES.md](DEPENDENCIES.md).
+
+## 1. Two founding decisions
+
+**D1: build on WireGuard, add a post-quantum key pump.** PostQPN embeds
+`wireguard-go` as its data plane: ChaCha20-Poly1305 packets, the
+`Noise_IKpsk2` handshake, 120-second rekeying and the replay window are all
+WireGuard's, unchanged. PostQPN adds only what WireGuard lacks:
+
+1. pairing without any server (an encrypted invite dropped on any web space,
+   or a text code);
+2. NAT traversal on the same UDP port WireGuard uses;
+3. a **PSK pump**: an X-Wing (ML-KEM-768 + X25519) exchange every ~2 minutes
+   whose result becomes WireGuard's pre-shared key, as in Rosenpass.
+
+A fully custom tunnel was rejected for the MVP: thousands of lines of
+unaudited security-critical code for no user-visible benefit (brief
+Appendix A).
+
+**D2: Go.** The standard library already has X-Wing (`crypto/hpke`), ML-KEM,
+X25519 and HKDF, `wireguard-go` is the reference userspace implementation, and
+cross-compiled static binaries are trivial. The cost is a larger binary
+(target ≤ 8 MB, measured in Phase 3).
+
+## 2. Planes and nodes
+
+```
+ Rendezvous plane   minutes, ≤ 1 KB, encrypted     invite file / text code / (Phase 4) mailbox.php
+ Control plane      PostQPN control packets        probes, PSK pump, ping, close   ┐ one UDP port,
+ Data plane         WireGuard packets (Phase 3)    your actual traffic             ┘ demultiplexed
+```
+
+| Node | Role | Carries tunnel traffic? |
+|---|---|---|
+| Shared hosting, GitHub Pages/Gist, S3, USB stick, clipboard | **Meeting point only**: holds a 558-byte encrypted invite for a few minutes | **Never** |
+| Home PC, laptop, Raspberry Pi | **Peer**: runs `postqpn`, ends the tunnel | Its own traffic |
+| VPS (optional, Phase 4) | Always-on peer, **relay** (sees only ciphertext) or **exit node** (owner decision) | Yes |
+
+## 3. Packages
+
+| Package | Responsibility | Depends on | Phase |
+|---|---|---|---|
+| `cmd/postqpn` | Parse the command line (stdlib `flag`), call `session`, map problems to exit codes | everything below | 1 |
+| `internal/ui` | Every user-visible string; `Problem{What, Do, Code}`; status formatting | — | 1 |
+| `internal/stun` | Build/parse STUN messages; NAT classification | — | 1 |
+| `internal/bundle` | Invite/reply frames, padding, text and link forms, validation | x/crypto | 1 |
+| `internal/pqkex` | Key schedule, pump state machines, safety number. Pure: no I/O, no clock | stdlib crypto | 1 |
+| `internal/ctrl` | Control packet seal/open, key sets, replay window, fragmentation | x/crypto | 1 |
+| `internal/session` | One session's event loop: wires everything together | all internal | 1 (in-process), 2 (network) |
+| `internal/mux` | UDP sockets and demultiplexing; later `conn.Bind` | `stun` (for the classifier constants) | 2 |
+| `internal/punch` | Candidate gathering, probe scheduling, path choice | `stun` | 2 |
+| `internal/rendezvous` | Move bundles: file, HTTP GET, text; mailbox in Phase 4 | — | 2 |
+| `internal/tunnel` | wireguard-go device, TUN, PSK installation | wireguard-go | 3 |
+
+```mermaid
+graph TD
+    cmd[cmd/postqpn] --> session
+    cmd --> ui
+    session --> mux
+    session --> punch
+    session --> pqkex
+    session --> ctrl
+    session --> bundle
+    session --> rendezvous
+    session --> tunnel
+    session --> ui
+    mux --> stun
+    punch --> stun
+```
+
+Rules: `pqkex`, `ctrl`, `bundle` and `stun` do no I/O and read no clock (time
+is passed in), so they are fully unit-testable and fuzzable. Only `mux`,
+`rendezvous` and `tunnel` touch the network or the OS. Nothing below `session`
+prints anything.
+
+The brief's layout had no `session` package. It is added so that `main` stays
+thin and the Phase 4 daemon has one object to host.
+
+## 4. Socket and concurrency model
+
+### 4.1 One port, demultiplexed
+
+STUN must run on the same port as WireGuard, otherwise the public port STUN
+discovers is useless. The mux opens **one UDP socket per address family** (IPv4
+and IPv6, same port number) and classifies every datagram (PROTOCOL.md
+section 6): STUN → STUN client, WireGuard → wireguard-go, control → session,
+anything else → dropped without a reply. Unauthenticated packets never get an
+answer, so the port looks closed to scanners.
+
+- **Phases 1–2:** the mux runs one reader goroutine per socket. Control
+  datagrams go to the session through a bounded channel. If it is full they are
+  dropped, because UDP is lossy anyway and memory must not grow under flooding.
+- **Phase 3:** the mux implements `conn.Bind`. Its `ReceiveFunc`s (one per
+  family) *are* the socket readers. wireguard-go calls them; they read a
+  batch, hand STUN and control datagrams to their channels (copied), and return
+  only WireGuard datagrams. The data path gets no extra goroutine or copy.
+  `Send` writes straight to the socket. `ParseEndpoint` and the `Endpoint`
+  type follow `StdNetBind`.
+
+### 4.2 Session event loop
+
+All protocol state of one session (key sets, replay windows, pump round,
+probe schedule, locked path) is owned by **a single goroutine** that selects
+over:
+
+- inbound control datagrams (from the mux);
+- STUN results;
+- timers (probe ticks, pump rounds, retransmissions, keepalives, age checks);
+- user input (the pasted reply code, Ctrl+C);
+- tunnel events (Phase 3).
+
+No locks guard protocol state. Crypto work (an X-Wing encapsulation is well
+under a millisecond) runs inline. Sockets are safe for concurrent writes, so
+the loop sends directly. Reading stdin happens in its own goroutine that only
+forwards lines.
+
+## 5. Session flow (static file mode)
+
+```mermaid
+sequenceDiagram
+    actor UA as User A
+    participant A as postqpn invite (A)
+    participant W as Web space
+    participant B as postqpn join (B)
+    actor UB as User B
+    A->>A: open port, STUN ×2, gather candidates
+    A->>A: S, session_id, WG key → invite (558 B)
+    A-->>UA: invite-xxxxxxxxxx.pqn + link …#k=S
+    UA->>W: upload file
+    UA-->>UB: link via an end-to-end encrypted messenger
+    UB->>B: postqpn join "<link>"
+    B->>W: GET file (no #fragment)
+    B->>B: decrypt, STUN, candidates, reply → psk_0
+    B-->>UB: reply code PQR1-…
+    B->>A: probes start (keep NAT mapping open)
+    UB-->>UA: reply code via messenger
+    UA->>A: paste reply code
+    A->>A: verify reply → psk_0
+    A->>B: probes ⇄ replies → path locked
+    A->>B: pump round 0 (X-Wing) → psk_1
+    A-->>UA: ✔ path, ✔ post-quantum key, safety number
+    B-->>UB: ✔ path, ✔ post-quantum key, safety number
+    Note over A,B: Phase 2: encrypted ping. Phase 3: WireGuard starts with psk_1
+```
+
+Text mode (`--text`) is the same with the invite printed as `PQN1-…` instead
+of a file. Mailbox mode (Phase 4) replaces both human copy steps with
+`mailbox.php`.
+
+## 6. Command line
+
+| Command | Phase | Notes |
+|---|---|---|
+| `postqpn selftest` | 1 | Two in-process peers over loopback: pairing → 3 pump epochs → encrypted echo. No admin rights |
+| `postqpn stun` | 1 | Public endpoints and NAT verdict in plain English |
+| `postqpn invite --url https://example.com/pq/` | 2 | Writes `invite-xxxxxxxxxx.pqn`, prints the full link, waits for the reply code. `--url` is the folder the file will be uploaded to; without it PostQPN prints the file name and the `#k=` part and explains how to build the link |
+| `postqpn invite --text` | 2 | Prints a `PQN1-…` code instead of writing a file |
+| `postqpn join "<link or PQN1 code>"` | 2 | Prints the reply code, then connects |
+| `postqpn status` | 2/3 | Path, handshake age, PQ epoch, bytes, safety number. Never secrets |
+| `postqpn down` | 3 | Tear down, erase keys (needs the Phase 4 daemon to reach a running session; in Phase 3 Ctrl+C in the session terminal) |
+| `postqpn invite --mailbox URL`, `postqpn relay`, `postqpn daemon` | 4 | |
+| `postqpn version` | 0 | Works today |
+
+Common flags: `--stun host:port` (repeatable), `--no-stun`, `--no-lan`,
+`--port N` (default: random), `--expires 10m` (≤ 60m), `-v` (diagnostics on
+stderr; never key material). No config file is needed for the basic flow.
+
+## 7. Errors and exit codes
+
+Every problem a user can hit is a `ui.Problem` with three parts: **what
+happened** in plain English, **what you can do**, and an exit code. Examples:
+
+> ✖ Both networks block direct connections (hard NAT on both sides).
+> What you can do: try from a different network, turn on IPv6 on your router,
+> or use a VPS relay (docs/RELAY.md).
+
+> ✖ This invite has expired (it was valid for 10 minutes).
+> What you can do: ask your friend to run `postqpn invite` again.
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Internal error (a bug; the message asks the user to report it) |
+| 2 | Usage error, or the command is not available in this version |
+| 3 | Invite or reply code unreadable: mistyped, tampered with, wrong secret, or made by a different PostQPN version |
+| 4 | Invite expired or already used |
+| 5 | No network path to the peer (NAT or firewall) |
+| 6 | Post-quantum key exchange failed or stalled (fail closed) |
+| 7 | The peer ended the session |
+| 8 | Connection to the peer lost |
+| 9 | Administrator rights needed (Phase 3) |
+| 10 | A network service could not be reached: no STUN server answered (`postqpn stun`), or the invite link could not be downloaded |
+| 130 | Interrupted (Ctrl+C) |
+
+Progress lines are one line per step, for example `✔ Your network allows
+direct connections (easy NAT).` On consoles without UTF-8, `✔`/`✖` fall back to
+`[ok]`/`[!!]`.
+
+## 8. Secrets
+
+- Keys exist **only in memory**. Nothing secret is written to disk unless a
+  later, explicit, passphrase-protected export command is used (Phase 6).
+- The invite file holds only ciphertext. The pairing secret appears only in
+  the printed link or text code, which the user passes on.
+- Secrets never appear in logs, error strings, `status` output or panics.
+  `ui` has no function that accepts key material. The safety number is the
+  only value derived from secrets that is ever printed.
+- Erasure is best effort (PROTOCOL.md section 11).
+- **No telemetry**, no crash reporting, no update checks, no accounts, no
+  PostQPN-owned servers. postqpn.com is a static information site and plays no
+  part in the protocol.
+
+## 9. Platforms and privileges
+
+| OS | TUN (Phase 3) | Privileges | MVP | Later |
+|---|---|---|---|---|
+| Linux | `/dev/net/tun` | root or `CAP_NET_ADMIN` | `sudo postqpn …` | `.deb`/`.rpm` with a systemd service holding `CAP_NET_ADMIN`; users in the `postqpn` group need no sudo (Phase 5) |
+| Windows | Wintun | Administrator | "Run as administrator" | Store "Lite" build: no driver, no service, SOCKS/HTTP proxy on `127.0.0.1` via gVisor netstack (Phase 5) |
+| macOS (13 Ventura or later, required by Go 1.27) | `utun` | root | `sudo postqpn …` | Homebrew tap (owner decision on signing) |
+
+Phases 1 and 2 need **no admin rights** on any OS. Overlay addressing (Phase 3,
+two peers): inviter `10.77.0.1/24`, joiner `10.77.0.2/24`, moved to another
+`/24` if it collides with an existing route, plus a random IPv6 ULA `/64` per
+pairing.
+
+## 10. Build
+
+```
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=<v>" ./cmd/postqpn
+```
+
+`go.mod` pins `toolchain go1.27.4`, so every machine builds with the same
+compiler. Reproducible builds are checked on a second machine in Phase 6. UPX is
+never used (antivirus false positives).
+
+## 11. Testing strategy
+
+| Layer | How | From |
+|---|---|---|
+| Parsers (bundle, STUN, control, mux) | Table tests + `go test -fuzz`, at least 5 minutes each per phase | 1 |
+| Key schedule, pump, safety number | Deterministic test vectors (`testing/cryptotest.SetGlobalRandom`) checked into `testdata/` | 1 |
+| Pump state machines | Simulated lossy channel: drop, duplicate and reorder every message type (PROTOCOL.md 9.4) | 1 |
+| Whole session | `postqpn selftest` (in-process, loopback) | 1 |
+| NAT behaviour | `scripts/natlab.sh`: Linux network namespaces with easy and symmetric NAT | 2 |
+| Real Internet | Owner's Namecheap walkthrough, docs/TESTING.md | 2 |
+| Data plane | ping + 100 MB transfer on Linux, Windows, macOS; PSK epoch running for 30+ minutes | 3 |
+
+Every phase ends with `gofmt`, `go vet`, `staticcheck` and `govulncheck`
+clean.
+
+## 12. Phase map
+
+| Phase | Delivers |
+|---|---|
+| 0 | These documents, skeleton, licence |
+| 1 | `stun`, `bundle`, `pqkex`, `ctrl`, `ui`, `session` (in-process), `selftest`, `postqpn stun` |
+| 2 | `mux`, `punch`, `rendezvous`; `invite`/`join` in file and text modes; encrypted ping over the Internet; natlab; TESTING.md |
+| 3 | `tunnel` (wireguard-go, TUN on Linux → Windows → macOS); `mux` as `conn.Bind`; PSK installation |
+| 4 | Mailbox, IPv6-first, UPnP/NAT-PMP/PCP, relay, daemon + local control socket, exit node (if approved) |
+| 5 | `.deb`/`.rpm`, Microsoft Store Lite (MSIX), website |
+| 6 | External review, reproducible builds, GUI, translations |

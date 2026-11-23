@@ -1,0 +1,8 @@
+# Store and check out text with LF on every OS (shell scripts and packaging
+# files break with CRLF).
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.dll binary
+*.pqn binary
