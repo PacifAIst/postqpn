@@ -71,8 +71,15 @@ func TestLiveRealAddresses(t *testing.T) {
 	t.Logf("network verdict: %s", regexp.MustCompile(`(?m)^. (Your (?:network|device).*)$`).FindStringSubmatch(a)[1])
 }
 
+// isolateStatusDir points the status sockets at a fresh directory with a
+// short path (Unix socket paths are limited to about 104 bytes, and
+// t.TempDir() is too long on macOS).
 func isolateStatusDir(t *testing.T) {
-	d := t.TempDir()
+	d, err := os.MkdirTemp("", "pqc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
 	t.Setenv("XDG_RUNTIME_DIR", d)
 	t.Setenv("LOCALAPPDATA", d)
 }

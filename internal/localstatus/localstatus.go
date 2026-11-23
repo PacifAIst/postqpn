@@ -27,7 +27,15 @@ const (
 	prefix   = "status-"
 	suffix   = ".sock"
 	maxReply = 64 << 10
+	// maxSocketPath is the smallest Unix socket path limit among the
+	// supported systems (sun_path is 104 bytes on macOS, 108 on Linux and
+	// Windows), keeping one byte for the terminating NUL.
+	maxSocketPath = 104
 )
+
+// ErrPathTooLong means the per-user directory's path is too long for a Unix
+// socket on this system.
+var ErrPathTooLong = errors.New("localstatus: status socket path is too long for this system")
 
 // Dir returns (and creates, mode 0700) the per-user directory.
 func Dir() (string, error) {
@@ -65,6 +73,9 @@ func Serve(text func() string) (*Server, error) {
 		return nil, err
 	}
 	p := filepath.Join(d, prefix+strconv.Itoa(os.Getpid())+suffix)
+	if len(p) >= maxSocketPath {
+		return nil, ErrPathTooLong
+	}
 	os.Remove(p) // a stale socket left by a crashed process with our PID
 	ln, err := net.Listen("unix", p)
 	if err != nil {
