@@ -192,7 +192,8 @@ func TestRound0FailureIsVisibleAndDistinct(t *testing.T) {
 	if !containsState(states, StateWaitingPQ) || containsState(states, StateConnected) {
 		t.Fatalf("states %v: must pass through waiting-pq and never claim connected", states)
 	}
-	if !strings.Contains(waitingStatus, "waiting-pq") || !strings.Contains(waitingStatus, "waiting for the first key exchange") {
+	if !strings.Contains(waitingStatus, "waiting-pq") || !strings.Contains(waitingStatus, "waiting for the first key exchange") ||
+		!strings.Contains(waitingStatus, "exit code 6") || !strings.Contains(waitingStatus, "exit code 5") {
 		t.Fatalf("status while waiting:\n%s", waitingStatus)
 	}
 	if !strings.Contains(out.String(), "Waiting for post-quantum key exchange") {

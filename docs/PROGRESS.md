@@ -8,71 +8,69 @@ and open questions between work sessions. The brief itself
 
 | Phase | Status | Gate |
 |---|---|---|
-| 0: design documents + skeleton | **Approved** by the owner on 2026-11-23 | — |
-| 1: core modules, selftest | **Done** (2026-11-23), awaiting review together with Phase 2 | — |
-| 2: invite/join over the Internet | **Done** (2026-11-23). **STOPPED for owner review.** Acceptance still needs: the owner's Namecheap test between two networks, and the NAT-lab matrix (needs iptables in WSL) | **STOP** |
-| 3–6 | Not started. **Phase 3 needs a fresh approval** and the external protocol review | — |
+| 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
+| 1: core modules, selftest | **Accepted** 2026-11-23 | — |
+| 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
+| 3: data plane (wireguard-go, TUN) | **In progress**, approved 2026-11-23 *on condition* of the gate items below. If a gate item fails: **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 4–6 | Not started | — |
+
+### Phase 3 gate items (all must pass before Phase 3's STOP)
+
+| Item | Who | Status |
+|---|---|---|
+| Namecheap test, docs/TESTING.md section 3 | Owner | Waiting for the owner's result |
+| NAT-lab matrix (easy/hard combinations), results in docs/TESTING.md section 4 | Owner installs `iptables` in WSL, then the agent re-runs `scripts/natlab.sh` | Waiting for iptables. A failing cell is a Phase 3 *finding*, not a blocker |
+| Race detector green in CI on Linux (`go test -race ./...`) | Agent, after the first push | See the session log |
+| x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Agent | Documented; switch on or after 2026-11-25 |
+| Binary size per OS/arch in the Phase 3 report (brief section 9) | Agent | Phase 1+2 baseline: 5.6–6.3 MB |
 
 ## Owner decisions (locked 2026-11-23)
 
 | Brief # | Decision |
 |---|---|
 | 2 | Linux package repository: **openSUSE Build Service** (Phase 5); GitHub Releases always carries the files too |
-| 3 | Repository visibility: **private now**; public after the Phase 2 STOP if the owner agrees |
-| 4 | Contributions: **CLA** (not DCO). CLA text still to be written; CONTRIBUTING.md says so |
+| 3 | Repository visibility: **public** (owner, 2026-11-23: "It's public — leave it") |
+| 4 | Contributions: **CLA** (not DCO). Until the CLA text has passed legal review, CONTRIBUTING.md asks for no pull requests or patches |
 | 5 | SPDX: **AGPL-3.0-only** |
 | 7 | Exit-node mode: **included in Phase 4** |
 | 8 | macOS: **Homebrew tap only**; Apple Developer account deferred |
-| 9 | External review of PROTOCOL.md: **yes, before Phase 3**. Look for a reviewer during Phases 1–2 |
+| 9 | External review of PROTOCOL.md: **yes, before Phase 3's STOP** |
 | 10 | Website: **English only** |
 | 11 | Trademark/name check: **deferred to Phase 6** (reminder kept here) |
 | — | Extra wireguard-go deps x/net, x/time, google/btree, Wintun loader: **approved**. gVisor: **never in the default build** (verified, DEPENDENCIES.md section 4) |
-| — | Protocol changes in PROTOCOL.md section 15: **all approved** (4-message pump; commit-and-reveal safety number; tunnel only after the first PQ key, with a visible waiting state and its own error; 30-minute fail-closed with the owner's wording; 365-character reply code; 10-character file names; go1.27.4 and macOS 13+) |
+| — | Protocol changes in PROTOCOL.md section 15, rows 1–13: **all approved** (row 12, triggered checks, and row 13, round-0 diagnosis with exit 5 vs 6, approved 2026-11-23; keep the regression test that fails without triggered checks) |
 
 Still open from brief section 14: #1 Windows full tunnel (after the Phase 5
 research spike), #6 Store publisher identity.
 
-## Open items
+## Outside actions (tracked here; they do not block the work)
 
-0. **Owner acceptance for Phase 2** (docs/TESTING.md):
-   - Namecheap test between two different networks (section 3). Binaries
-     for both computers are in `dist/` (not committed; `dist/SHA256SUMS`).
-   - NAT lab matrix (section 4): only `none:none` could run (connected).
-     The NAT scenarios need `iptables` in WSL (`sudo apt install iptables`);
-     Go in WSL is optional (the script accepts prebuilt Linux binaries).
-   - Approve or change PROTOCOL.md section 15 rows **#12 (triggered checks)**
-     and **#13 (round-0 diagnosis and CLOSE reasons)**, added during Phase 2.
+1. **Lawyer review** of the Wintun linking exception (end of `LICENSE`,
+   summarised in the README, marked DRAFT) **and of the CLA text**. Chase
+   during Phase 3. The draft names only `wintun.dll`. The owner's wish to
+   also cover "any future non-AGPL system library" conflicts with "only the
+   named library", so the draft requires each future library to be added by
+   name (possible later thanks to the CLA).
+2. **External protocol reviewer**: the owner asked to book one now, so the
+   review lands before Phase 3's STOP. **The agent cannot contact people.** A
+   ready-to-send request is in [REVIEW_REQUEST.md](REVIEW_REQUEST.md);
+   candidates and how to reach them are listed there. The owner sends it.
+3. **CLA text**: choose and publish (for example via CLA Assistant), after the
+   legal review. Then replace the notice at the top of CONTRIBUTING.md.
+4. **Trademark check for "PostQPN"**: Phase 6 (decision #11).
 
-1. **The GitHub repository is PUBLIC, not private** (checked 2026-11-23: empty,
-   visibility "PUBLIC"). The owner asked for private until after Phase 2.
-   Nothing has been pushed (all three phases are local commits only). The owner should switch it to private (Settings →
-   General → Danger Zone → Change visibility); pushing waits for the owner's
-   go-ahead.
-2. **Wintun linking exception: legal review.** Drafted at the end of
-   `LICENSE` and summarised in the README, marked DRAFT. Must be reviewed by a
-   lawyer before the repository goes public and before the first external
-   contribution. The draft names only `wintun.dll`. The owner also asked to
-   cover "any future non-AGPL system library", which would conflict with
-   "only the named library". The draft resolves it by requiring each future
-   library to be added **by name** (possible later thanks to the CLA).
-3. **CLA text**: to be chosen and published (for example via CLA Assistant).
-   Until then no external pull requests.
-4. **External protocol reviewer**: to be found during Phases 1–2 (decision #9).
-   Candidates to ask: the Rosenpass team, the authors of the PQ-WireGuard
-   formal analysis, or a paid audit firm. Material ready: PROTOCOL.md (with
-   section 16 questions), THREAT_MODEL.md, `testdata/vectors`,
-   `tools/vectorcheck.py`.
-5. **GO-2026-5932** (module-level govulncheck note on x/crypto's unused
-   `openpgp` package): re-pin x/crypto to ≥ v0.59.0 at Phase 3.
-6. **Race detector**: not available on the Windows dev machine (needs cgo and
-   gcc); it runs in CI on Linux (`go test -race`). Docker Desktop was not
-   running, so it was not run locally.
-7. **Trademark check for "PostQPN"**: Phase 6 (decision #11).
+## Technical notes for the next session
+
+- **GO-2026-5932** (module-level govulncheck note on x/crypto's unused
+  `openpgp` package): decided, do not re-discuss. See DEPENDENCIES.md
+  section 3.
+- **Race detector**: not available on the Windows dev machine (needs cgo and
+  gcc); it runs in CI on Linux.
 
 ## Deviations from the brief (all approved)
 
 See [PROTOCOL.md section 15](PROTOCOL.md#15-changes-from-the-brief-all-approved-by-the-owner-2026-11-23).
-Implementation-level choices made in Phase 1:
+Implementation-level choices:
 
 - `internal/mux` and `internal/punch` were built in Phase 1 (brief: Phase 2)
   because the selftest runs over real loopback sockets.
@@ -88,8 +86,9 @@ Implementation-level choices made in Phase 1:
 - System Go is 1.26.5; `go.mod`'s toolchain line downloads go1.27.4
   automatically (module cache, nothing installed system-wide).
 - staticcheck v0.8.2 and govulncheck v1.9.0 in `%USERPROFILE%\go\bin`.
-- WSL2 Ubuntu: no Go and no iptables yet. The owner will install both before
-  the natlab work.
+- WSL2 Ubuntu: no Go and no iptables yet (the owner installs iptables).
+  Root, network namespaces and kernel NAT work; Linux binaries are
+  cross-compiled on Windows for the NAT lab.
 - Git: repo-local identity `PacifAIst` /
   `226124819+PacifAIst@users.noreply.github.com`; `core.autocrlf=false` with
   `.gitattributes` forcing LF.
@@ -120,4 +119,9 @@ Implementation-level choices made in Phase 1:
   round-0 diagnosis (one-way path vs large packets) and CLOSE reasons. NAT
   lab written; `none:none` connected in WSL2 (NAT scenarios wait for
   iptables). Mux classifier fuzzed 5 min (56.8 M executions, clean). Binary
-  sizes 5.6 to 6.3 MB. **Stopped for owner review.**
+  sizes 5.6 to 6.3 MB.
+- **2026-11-23, owner review**: Phases 1 and 2 accepted; #12 and #13
+  approved; repository stays public; Phase 3 approved conditionally (gate
+  above). CONTRIBUTING.md now carries the owner's "CLA not yet in effect"
+  notice. Exit codes added to every printed failure and to `postqpn status`
+  (waiting-pq lists exit 6 and exit 5; ended sessions show their exit code).

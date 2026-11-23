@@ -85,8 +85,17 @@ glue code from the plan.
 GO-2026-5932: "the `golang.org/x/crypto/openpgp` package is unmaintained,
 unsafe by design". PostQPN never imports `openpgp` (`go list -deps` confirms),
 so the advisory cannot affect it. The module version without the advisory is
-v0.59.0. Re-pin to it (or newer) at the start of Phase 3, when it is more
-than two weeks old.
+v0.59.0.
+
+**Decision (owner, 2026-11-23). Settled: do not re-discuss.** Move
+x/crypto to **v0.59.0 during Phase 3, on or after 2026-11-25**. Why that
+date: the project's pinning rule (Policy, above) prefers releases at least two
+weeks old, so that a bad or compromised release has time to be noticed before
+we depend on it. v0.59.0 was published on 2026-11-11, so it reaches two weeks
+on 2026-11-25. The rule's exception (a newer release that fixes a
+vulnerability *affecting us*) does not apply: GO-2026-5932 concerns a package
+PostQPN never imports. Until then, v0.58.0 stays, and govulncheck's one
+module-level note is expected.
 
 ## 4. wireguard-go (planned, Phase 3)
 

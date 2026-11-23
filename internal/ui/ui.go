@@ -106,6 +106,7 @@ func (p *Printer) Problem(pr *Problem) {
 	if pr.Do != "" {
 		p.line("  ", "What you can do: "+pr.Do)
 	}
+	p.line("  ", fmt.Sprintf("(exit code %d)", pr.Code))
 }
 
 // Problems a user can hit. Each has one fixed wording.

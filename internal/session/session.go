@@ -133,6 +133,8 @@ type Snapshot struct {
 	TxBytes      uint64
 	Warning      string
 	Ended        string
+	EndedCode    ui.Code
+	Round0Left   time.Duration // time left for the first post-quantum round (waiting-pq only)
 }
 
 // Format renders the snapshot for `postqpn status`.
@@ -146,6 +148,9 @@ func (s Snapshot) Format() string {
 	switch {
 	case s.State == StateWaitingPQ:
 		b.WriteString("Post-quantum:   waiting for the first key exchange (the session is not protected yet)\n")
+		fmt.Fprintf(&b, "If it fails:    the session ends in %s with exit code %d if the key-exchange packets are lost,\n"+
+			"                or exit code %d if the other side never starts the exchange (one-way path)\n",
+			s.Round0Left.Round(time.Second), ui.CodePQFailed, ui.CodeNoPath)
 	case s.Epoch > 0:
 		fmt.Fprintf(&b, "Post-quantum:   epoch %d, key age %s\n", s.Epoch, s.KeyAge.Round(time.Second))
 	}
@@ -160,7 +165,7 @@ func (s Snapshot) Format() string {
 		fmt.Fprintf(&b, "Warning:        %s\n", s.Warning)
 	}
 	if s.Ended != "" {
-		fmt.Fprintf(&b, "Ended:          %s\n", s.Ended)
+		fmt.Fprintf(&b, "Ended:          %s (exit code %d)\n", s.Ended, s.EndedCode)
 	}
 	return b.String()
 }
@@ -196,6 +201,7 @@ type Session struct {
 	pumpSeen       bool
 	start          time.Time
 	ended          string
+	endedCode      ui.Code
 
 	mu   sync.Mutex
 	snap Snapshot
@@ -256,6 +262,7 @@ func (s *Session) publish() {
 		RxBytes:      rx,
 		TxBytes:      tx,
 		Ended:        s.ended,
+		EndedCode:    s.endedCode,
 	}
 	if s.locked {
 		snap.Path, snap.Remote = s.path.Describe(), s.remote.String()
@@ -265,6 +272,9 @@ func (s *Session) publish() {
 	}
 	if s.warned {
 		snap.Warning = "post-quantum key refresh is stalled"
+	}
+	if s.state == StateWaitingPQ {
+		snap.Round0Left = max(0, time.Until(s.round0Deadline))
 	}
 	s.mu.Lock()
 	changed := s.snap.State != snap.State
@@ -297,7 +307,11 @@ func (s *Session) Run(ctx context.Context) error {
 			err = s.tick(now)
 		}
 		if err != nil {
-			s.ended = err.Error()
+			s.ended, s.endedCode = err.Error(), ui.CodeInternal
+			var p *ui.Problem
+			if errors.As(err, &p) {
+				s.endedCode = p.Code
+			}
 			return err
 		}
 		s.publish()

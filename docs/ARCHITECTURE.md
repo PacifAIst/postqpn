@@ -251,6 +251,13 @@ prints what it gets: state, path, post-quantum epoch and key age, safety
 number, round-trip time and traffic counters. Never keys. The socket accepts
 no commands. Package: `internal/localstatus`.
 
+While waiting for the first post-quantum round, status shows the time left
+and both failure outcomes (exit 6: key-exchange packets lost; exit 5: the
+peer never started). A session that has ended shows `Ended: … (exit code N)`
+for as long as its process still runs; once the process has exited, its
+terminal keeps the failure message (which also prints the exit code). The
+Phase 4 background service will keep the last failure for `status`.
+
 Progress lines are one line per step, for example `✔ Your network allows
 direct connections (easy NAT).` On consoles without UTF-8, `✔`/`✖` fall back to
 `[ok]`/`[!!]`.

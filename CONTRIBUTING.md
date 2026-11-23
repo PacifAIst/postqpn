@@ -1,19 +1,25 @@
 # Contributing
 
-Thank you for your interest in PostQPN.
+> **PostQPN uses a CLA. The CLA text is pending legal review and is not yet
+> in effect. Please do not submit pull requests or patches until this notice
+> is replaced. Issues and security reports are welcome.**
 
-## Contributor License Agreement (required)
+## Why a CLA
 
-PostQPN accepts contributions only under a **Contributor License Agreement
-(CLA)**. The CLA lets the project keep its licence notices consistent, for
+PostQPN accepts contributions only under a Contributor License Agreement
+(CLA). The CLA lets the project keep its licence notices consistent, for
 example the narrow Wintun linking exception at the end of [LICENSE](LICENSE),
 and distribute PostQPN through app stores under their terms.
 
-**The CLA text is still being prepared.** Until it is published here, external
-pull requests cannot be merged. Issues, protocol reviews and security reports
-are welcome now.
+## What you can do now
 
-## Before you open a pull request (once the CLA is live)
+- **Report bugs and ideas** as GitHub issues.
+- **Review the protocol**: [docs/PROTOCOL.md](docs/PROTOCOL.md), section 16
+  lists the open questions.
+- **Report security problems privately**: see [SECURITY.md](SECURITY.md). Do
+  not open a public issue for them.
+
+## Rules for code (once the CLA is in effect)
 
 - Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and, for anything that
   touches the wire format or keys, [docs/PROTOCOL.md](docs/PROTOCOL.md).
@@ -25,7 +31,3 @@ are welcome now.
 - `gofmt`, `go vet ./...`, `staticcheck ./...`, `govulncheck ./...` and
   `go test ./...` must pass.
 - Secrets never appear in logs, errors or status output.
-
-## Security issues
-
-Do not open a public issue; see [SECURITY.md](SECURITY.md).

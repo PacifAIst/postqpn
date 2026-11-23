@@ -246,6 +246,17 @@ share a message:
 | `The connection to your peer was lost …` | 8 | Nothing heard for 60 s | Check both connections |
 | `Your peer ended the session.` | 7 | The other side pressed Ctrl+C | — |
 
+Every failure also prints its exit code, for example `(exit code 6)`.
+While a session waits for its first post-quantum exchange, `postqpn status`
+shows the time left and both possible outcomes:
+
+```
+State:          Path found. Waiting for post-quantum key exchange… (waiting-pq)
+Post-quantum:   waiting for the first key exchange (the session is not protected yet)
+If it fails:    the session ends in 24s with exit code 6 if the key-exchange packets are lost,
+                or exit code 5 if the other side never starts the exchange (one-way path)
+```
+
 In Phase 3, problems with the WireGuard tunnel itself (interface, driver,
 handshake) use exit code **11**, so they stay distinguishable from a failed
 post-quantum exchange (6).

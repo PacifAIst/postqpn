@@ -465,7 +465,9 @@ candidates, which carry the mapped port.
   the **source address of the probe** (not to a candidate), carrying that
   observed address. That is how holes get punched, and it gives peer-reflexive
   addresses for free.
-- **Triggered check** (RFC 8445 section 7.3.1.4): while still looking for a
+- **Triggered check** (RFC 8445 section 7.3.1.4, "Triggered Checks"; the
+  observed address in PROBE_REPLY plays the role of section 7.2.5.3.1,
+  "Discovering Peer-Reflexive Candidates"): while still looking for a
   path, a peer that receives an authenticated PROBE from an address that is
   not yet a probe target adds it as one (at most 8 such addresses) and probes
   it at once. Without this, a peer whose own probes go to useless advertised
@@ -826,7 +828,7 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
 | 10 | — | Integers little-endian throughout | Same as WireGuard; one rule |
 | 11 | Brief's layout | New package `internal/session` (event loop for one session) | Keeps `main` thin; hosts the Phase 4 daemon |
 
-**Added during Phase 2 (new, need the owner's approval):**
+**Added during Phase 2 (approved by the owner, 2026-11-23):**
 
 | # | Brief | This draft | Why |
 |---|---|---|---|
