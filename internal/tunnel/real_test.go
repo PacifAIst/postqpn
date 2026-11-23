@@ -39,6 +39,7 @@ func TestRealInterface(t *testing.T) {
 	var psk [32]byte
 	rand.Read(psk[:])
 	ta, err := Start(iface.Dev, a.m.Bind(), &Config{
+		Initiate:   true, // like R: up first, starts the handshake
 		PrivateKey: [32]byte(a.key.Bytes()), PeerPublic: [32]byte(b.key.PublicKey().Bytes()), PSK: psk,
 		Endpoint: netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), b.m.Port()),
 		PeerIPs:  []netip.Prefix{netip.MustParsePrefix("10.77.0.2/32")}, Keepalive: 25,
@@ -48,13 +49,18 @@ func TestRealInterface(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ta.Close()
-	b.start(t, a, psk)
+	b.startRole(t, a, psk, false) // like I: up second, passive
 
 	var answered atomic.Int32
+	var firstAnswer atomic.Int64 // nanoseconds after the OS ping started
+	time.Sleep(time.Second)      // let the OS finish bringing the interface up
+	pingStart := time.Now()
 	go func() {
 		for pkt := range b.tun.Inbound {
 			if reply := echoReply(pkt); reply != nil {
-				answered.Add(1)
+				if answered.Add(1) == 1 {
+					firstAnswer.Store(int64(time.Since(pingStart)))
+				}
 				select {
 				case b.tun.Outbound <- reply:
 				case <-time.After(time.Second):
@@ -67,11 +73,15 @@ func TestRealInterface(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		args = []string{"-n", "4", "10.77.0.2"}
 	}
-	time.Sleep(time.Second) // let the OS finish bringing the interface up
 	out, err := exec.Command("ping", args...).CombinedOutput()
 	t.Logf("ping output:\n%s", out)
 	if err != nil || answered.Load() == 0 {
 		t.Fatalf("the operating system's ping did not get through the tunnel (err %v, %d echo requests answered)", err, answered.Load())
+	}
+	first := time.Duration(firstAnswer.Load())
+	t.Logf("first echo request reached the peer %v after the OS ping started", first.Round(time.Millisecond))
+	if first > 2*time.Second {
+		t.Errorf("first packet needed %v: the startup handshake failed and only WireGuard's 5 s retry worked", first.Round(time.Millisecond))
 	}
 	if st, err := ta.Stats(); err != nil || st.LastHandshakeSec == 0 {
 		t.Fatalf("no WireGuard handshake on the real interface: %+v %v", st, err)

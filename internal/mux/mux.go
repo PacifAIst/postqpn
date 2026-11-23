@@ -69,6 +69,9 @@ type Mux struct {
 	bind     *Bind
 	bindOnce sync.Once
 
+	earlyMu sync.Mutex
+	early   []earlyPacket // WireGuard datagrams that arrived before the device
+
 	rxBytes, txBytes, dropped atomic.Uint64
 }
 
@@ -205,7 +208,10 @@ func (m *Mux) read(c *net.UDPConn) {
 			}
 		case ClassWireGuard:
 			if !m.wgOpen.Load() {
-				m.dropped.Add(1) // no WireGuard device yet
+				// No WireGuard device yet: keep a few recent datagrams for
+				// it (the peer's first handshake arrives about half a
+				// round-trip before our tunnel starts; PROTOCOL.md 9.7).
+				m.holdEarly(Packet{Data: append([]byte(nil), d...), From: from})
 				break
 			}
 			select {
@@ -232,4 +238,47 @@ func (m *Mux) Close() error {
 		m.rwg.Wait()
 	})
 	return nil
+}
+
+// Early WireGuard datagrams (docs/PROTOCOL.md section 9.7): at most
+// earlyMax, each kept at most earlyMaxAge. They are not authenticated here;
+// WireGuard authenticates them once its device exists, exactly as it does
+// for any other datagram. The bound keeps strangers from using it for memory.
+const (
+	earlyMax    = 16
+	earlyMaxAge = 3 * time.Second
+)
+
+type earlyPacket struct {
+	p  Packet
+	at time.Time
+}
+
+func (m *Mux) holdEarly(p Packet) {
+	m.earlyMu.Lock()
+	defer m.earlyMu.Unlock()
+	if len(m.early) == earlyMax {
+		m.early = m.early[1:] // keep the most recent
+		m.dropped.Add(1)
+	}
+	m.early = append(m.early, earlyPacket{p: p, at: time.Now()})
+}
+
+// releaseEarly moves still-fresh early datagrams into the WireGuard queue.
+func (m *Mux) releaseEarly() {
+	m.earlyMu.Lock()
+	early := m.early
+	m.early = nil
+	m.earlyMu.Unlock()
+	for _, e := range early {
+		if time.Since(e.at) > earlyMaxAge {
+			m.dropped.Add(1)
+			continue
+		}
+		select {
+		case m.wg <- e.p:
+		default:
+			m.dropped.Add(1)
+		}
+	}
 }

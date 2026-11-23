@@ -25,15 +25,34 @@ type Config struct {
 	Endpoint   netip.AddrPort
 	PeerIPs    []netip.Prefix // the peer's overlay addresses (/32, /128)
 	Keepalive  int            // seconds; 25 per docs/PROTOCOL.md section 8.4
+
+	// Initiate: this side starts the first WireGuard handshake as soon as it
+	// is up. Exactly one side must, and it must be the side whose tunnel
+	// starts first (R), docs/PROTOCOL.md section 9.7. When both send an
+	// initiation at the same moment, each answers the other's, which discards
+	// its own handshake state; both replies are rejected and nothing flows
+	// until WireGuard's 5-second retry. The passive side's socket holds R's
+	// early initiation until its device exists; it starts with keepalives off
+	// and turns them on with EnableKeepalive.
+	Initiate bool
 }
 
 // Tunnel is one running wireguard-go device with exactly one peer.
 type Tunnel struct {
-	mu      sync.Mutex
-	dev     *device.Device
-	peerHex string
-	closed  bool
+	mu        sync.Mutex
+	dev       *device.Device
+	peerHex   string
+	closed    bool
+	keepalive int  // interval to enable later (passive side)
+	kaOn      bool // keepalives are on
 }
+
+// wireguard-go's log level. Silent in the product, so nothing it logs can
+// carry key material; only debugging tests raise it.
+var (
+	logLevel  = device.LogLevelSilent
+	logPrefix = ""
+)
 
 // ErrClosed means the tunnel was already closed.
 var ErrClosed = errors.New("tunnel: closed")
@@ -42,14 +61,16 @@ var ErrClosed = errors.New("tunnel: closed")
 // the peer and wgpsk_1, and brings it up. wireguard-go's own logging stays
 // off, so nothing it logs can carry key material.
 func Start(t tun.Device, bind conn.Bind, c *Config) (*Tunnel, error) {
-	dev := device.NewDevice(t, bind, device.NewLogger(device.LogLevelSilent, ""))
+	dev := device.NewDevice(quiet(t), bind, device.NewLogger(logLevel, logPrefix))
 	var b strings.Builder
 	fmt.Fprintf(&b, "private_key=%s\n", hex.EncodeToString(c.PrivateKey[:]))
 	fmt.Fprintf(&b, "replace_peers=true\n")
 	fmt.Fprintf(&b, "public_key=%s\n", hex.EncodeToString(c.PeerPublic[:]))
 	fmt.Fprintf(&b, "preshared_key=%s\n", hex.EncodeToString(c.PSK[:]))
 	fmt.Fprintf(&b, "endpoint=%s\n", c.Endpoint)
-	if c.Keepalive > 0 {
+	// Keepalives make wireguard-go send a handshake initiation at Up; only
+	// the initiating side may do that.
+	if c.Keepalive > 0 && c.Initiate {
 		fmt.Fprintf(&b, "persistent_keepalive_interval=%d\n", c.Keepalive)
 	}
 	fmt.Fprintf(&b, "replace_allowed_ips=true\n")
@@ -67,8 +88,62 @@ func Start(t tun.Device, bind conn.Bind, c *Config) (*Tunnel, error) {
 		dev.Close()
 		return nil, errors.New("tunnel: could not bring the WireGuard device up")
 	}
-	return &Tunnel{dev: dev, peerHex: hex.EncodeToString(c.PeerPublic[:])}, nil
+	return &Tunnel{dev: dev, peerHex: hex.EncodeToString(c.PeerPublic[:]),
+		keepalive: c.Keepalive, kaOn: c.Initiate && c.Keepalive > 0}, nil
 }
+
+// EnableKeepalive turns on persistent keepalives on the passive side, once
+// the first handshake has completed (or after a fallback delay). Keepalives
+// hold the NAT mapping open (docs/PROTOCOL.md section 8.4).
+func (t *Tunnel) EnableKeepalive() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return ErrClosed
+	}
+	if t.kaOn || t.keepalive <= 0 {
+		return nil
+	}
+	conf := fmt.Sprintf("public_key=%s\nupdate_only=true\npersistent_keepalive_interval=%d\n", t.peerHex, t.keepalive)
+	if err := t.dev.IpcSet(conf); err != nil {
+		return errors.New("tunnel: wireguard-go rejected the keepalive setting")
+	}
+	t.kaOn = true
+	return nil
+}
+
+// KeepaliveOn reports whether persistent keepalives are on.
+func (t *Tunnel) KeepaliveOn() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.kaOn
+}
+
+// quietTUN hides the interface's own up/down events from wireguard-go.
+// wireguard-go follows them by taking the device down and up; on a freshly
+// created interface (macOS utun, Linux) that "flap" makes it send a second
+// handshake initiation that collides with the peer's. PostQPN decides itself
+// when the device is up (Start, Close). MTU updates still pass through.
+type quietTUN struct {
+	tun.Device
+	events chan tun.Event
+}
+
+func quiet(t tun.Device) tun.Device {
+	q := &quietTUN{Device: t, events: make(chan tun.Event, 4)}
+	go func() {
+		defer close(q.events)
+		for e := range t.Events() {
+			if e&tun.EventMTUUpdate != 0 {
+				q.events <- tun.EventMTUUpdate
+			}
+		}
+	}()
+	return q
+}
+
+// Events returns only MTU updates.
+func (q *quietTUN) Events() <-chan tun.Event { return q.events }
 
 // SetPSK installs a new pre-shared key (docs/PROTOCOL.md section 9.7: epoch
 // k ≥ 2). wireguard-go uses it from the next handshake on; the current session

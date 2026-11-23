@@ -39,9 +39,12 @@ func newSide(t *testing.T, ip string) *side {
 	return &side{m: m, tun: tuntest.NewChannelTUN(), key: k, ip: netip.MustParseAddr(ip)}
 }
 
-func (s *side) start(t *testing.T, peer *side, psk [32]byte) {
+// startRole starts the device; initiate selects whether this side starts the
+// first handshake (docs/PROTOCOL.md section 9.7: exactly one side does).
+func (s *side) startRole(t *testing.T, peer *side, psk [32]byte, initiate bool) {
 	t.Helper()
 	c := &Config{
+		Initiate:   initiate,
 		PrivateKey: [32]byte(s.key.Bytes()),
 		PeerPublic: [32]byte(peer.key.PublicKey().Bytes()),
 		PSK:        psk,
@@ -119,8 +122,8 @@ func TestWireGuardOverMuxAndPSKInstall(t *testing.T) {
 	rand.Read(psk1[:])
 	rand.Read(psk2[:])
 	start := time.Now()
-	a.start(t, b, psk1)
-	b.start(t, a, psk1)
+	a.startRole(t, b, psk1, true)  // R: up first, starts the handshake
+	b.startRole(t, a, psk1, false) // I: up second, passive
 
 	// A comes up first, so its first handshake hits B before B's bind is
 	// open and is dropped; B's own handshake at Up must still connect them.
@@ -211,3 +214,9 @@ func TestBindSemantics(t *testing.T) {
 	}
 	b.Close()
 }
+
+func udpLocal(s *side) netip.AddrPort {
+	return netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), s.m.Port())
+}
+
+func peerPrefix(s *side) []netip.Prefix { return []netip.Prefix{netip.PrefixFrom(s.ip, 32)} }

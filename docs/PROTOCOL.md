@@ -643,11 +643,32 @@ only) and `PSK_MAX_AGE` (30 min).
 | I receives PUMP_DONE: **installs** | **n + 1 / `wgpsk_{n+1}`** | n + 1 / `wgpsk_{n+1}` (window closed) |
 
 For round 0, "`wgpsk_0`" means "no tunnel yet". Each side's tunnel starts at
-its own install of epoch 1 (R first, I about half a round-trip later). A
-WireGuard handshake that R starts before I's tunnel exists is dropped by I's
-socket mux (no WireGuard device yet) and retried by R's WireGuard after 5 s.
-The state-transition vectors in `testdata/vectors/pump-install.json`
+its own install of epoch 1 (R first, I about half a round-trip later). The
+state-transition vectors in `testdata/vectors/pump-install.json`
 (section 14.7) pin these rules, including every lost-message case.
+
+**Who starts the first WireGuard handshake.** Exactly one side: **R**, whose
+tunnel starts first. R's WireGuard starts with persistent keepalive on, so it
+sends a handshake initiation at once. I's WireGuard starts *without*
+keepalive and only answers. It turns keepalive on (25 s) once its first
+handshake has completed, or after 3 s at the latest. R's initiation reaches
+I about half a round-trip before I's tunnel exists. I's socket mux therefore
+**holds early WireGuard datagrams** (at most 16, each at most 3 s old,
+unauthenticated until WireGuard checks them as usual) and hands them to
+WireGuard when its tunnel starts. I answers immediately.
+
+Why this matters (found in Phase 3 testing): if both sides send an
+initiation at the same moment, each answers the other's. In wireguard-go
+that discards its own handshake state, so both replies are rejected, and
+nothing flows until WireGuard's 5-second retry. Real interfaces made this
+happen at startup on macOS and Windows (first packets 4–5 s late in CI). Two
+more measures prevent it:
+
+- PostQPN alone decides when its WireGuard device is up; the interface's own
+  up/down events are not passed to wireguard-go, which would otherwise take
+  the device down and up and send a second initiation;
+- the regression tests `internal/tunnel` `TestStartupGap` and
+  `TestStartupInterfaceFlap` require the first packet within 2 s.
 
 **WireGuard inside the window (verified in the pinned wireguard-go).** The
 UAPI `preshared_key` line replaces only the handshake's PSK, under the

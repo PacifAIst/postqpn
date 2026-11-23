@@ -243,6 +243,7 @@ type Session struct {
 	nextStats      time.Time
 	fatal          error // set by apply (which cannot return an error)
 	announceTunnel bool
+	tunStart       time.Time
 
 	mu   sync.Mutex
 	snap Snapshot
@@ -468,7 +469,12 @@ func (s *Session) tick(now time.Time) error {
 		if st, err := s.tun.Stats(); err == nil {
 			s.tstats = st
 		}
-		s.nextStats = now.Add(time.Second)
+		s.nextStats = now.Add(250 * time.Millisecond)
+		// The passive side turns keepalives on once the first handshake is
+		// done (or after 3 s), so they can never start a crossing handshake.
+		if !s.tun.KeepaliveOn() && (s.tstats.LastHandshakeSec > 0 || now.Sub(s.tunStart) > 3*time.Second) {
+			_ = s.tun.EnableKeepalive()
+		}
 	}
 	if now.Sub(s.lastHeard) > s.t.PeerSilence {
 		return ui.ConnectionLost
@@ -638,12 +644,17 @@ func (s *Session) installWireGuard() error {
 		Endpoint:   s.remote,
 		PeerIPs:    []netip.Prefix{netip.PrefixFrom(s.peerIP, 32)},
 		Keepalive:  25,
+		// R's tunnel starts first, so R starts the first WireGuard
+		// handshake; I's socket holds it until I's tunnel exists
+		// (docs/PROTOCOL.md section 9.7).
+		Initiate: s.pump.Role() == pqkex.Responder,
 	})
 	clear(s.peer.OwnWGPriv[:])
 	if err != nil {
 		return ui.TunnelFailed
 	}
 	s.tun = t
+	s.tunStart = time.Now()
 	s.announceTunnel = true // printed after the post-quantum lines
 	return nil
 }

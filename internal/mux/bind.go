@@ -77,6 +77,7 @@ func (b *Bind) Open(uint16) ([]conn.ReceiveFunc, uint16, error) {
 	closed := make(chan struct{})
 	b.closed = closed
 	b.m.wgOpen.Store(true)
+	b.m.releaseEarly()
 	recv := func(packets [][]byte, sizes []int, eps []conn.Endpoint) (int, error) {
 		return b.receive(closed, packets, sizes, eps)
 	}

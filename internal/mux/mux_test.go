@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.zx2c4.com/wireguard/conn"
+
 	"github.com/PacifAIst/postqpn/internal/stun"
 )
 
@@ -109,5 +111,43 @@ func TestLoopbackDemux(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatal("IPv6 control packet not delivered")
 		}
+	}
+}
+
+// TestEarlyWireGuardDatagrams: WireGuard datagrams that arrive before the
+// device exists are held (at most earlyMax, at most earlyMaxAge old) and
+// handed to WireGuard when its bind opens (docs/PROTOCOL.md section 9.7).
+func TestEarlyWireGuardDatagrams(t *testing.T) {
+	m, err := Listen(Options{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	from := netip.MustParseAddrPort("127.0.0.1:9")
+	for i := 0; i < earlyMax+5; i++ {
+		m.holdEarly(Packet{Data: []byte{1, 0, 0, 0, byte(i)}, From: from})
+	}
+	m.earlyMu.Lock()
+	m.early[0].at = time.Now().Add(-earlyMaxAge - time.Second) // one stale datagram
+	n := len(m.early)
+	m.earlyMu.Unlock()
+	if n != earlyMax {
+		t.Fatalf("%d held, want %d", n, earlyMax)
+	}
+	fns, _, err := m.Bind().Open(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Bind().Close()
+	bufs := make([][]byte, 64)
+	for i := range bufs {
+		bufs[i] = make([]byte, 64)
+	}
+	got, err := fns[0](bufs, make([]int, 64), make([]conn.Endpoint, 64))
+	if err != nil || got != earlyMax-1 {
+		t.Fatalf("delivered %d (err %v), want %d fresh ones", got, err, earlyMax-1)
+	}
+	if bufs[0][4] != 6 { // the oldest kept was #5 (stale, dropped), so #6 comes first
+		t.Fatalf("wrong order: first delivered #%d", bufs[0][4])
 	}
 }
