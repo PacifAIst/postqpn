@@ -61,7 +61,15 @@ var ErrClosed = errors.New("tunnel: closed")
 // the peer and wgpsk_1, and brings it up. wireguard-go's own logging stays
 // off, so nothing it logs can carry key material.
 func Start(t tun.Device, bind conn.Bind, c *Config) (*Tunnel, error) {
-	dev := device.NewDevice(quiet(t), bind, device.NewLogger(logLevel, logPrefix))
+	td, wb := quiet(t), bind
+	if !c.Initiate {
+		// Passive side: no outgoing tunnel packets before the first
+		// handshake response, so this side never starts a crossing
+		// handshake (gate.go).
+		g := newGate(passiveGateTimeout)
+		td, wb = &gatedTUN{Device: td, g: g}, &responseWatch{Bind: bind, g: g}
+	}
+	dev := device.NewDevice(td, wb, device.NewLogger(logLevel, logPrefix))
 	var b strings.Builder
 	fmt.Fprintf(&b, "private_key=%s\n", hex.EncodeToString(c.PrivateKey[:]))
 	fmt.Fprintf(&b, "replace_peers=true\n")

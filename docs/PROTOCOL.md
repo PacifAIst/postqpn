@@ -1,8 +1,13 @@
 # PostQPN protocol, version 1 (draft)
 
-**Status: v1 draft, design approved by the owner on 2026-11-23. Not audited.**
-An external review is required before Phase 3 (brief decision #9). Concrete
-test vectors are in section 14 and `testdata/vectors/`.
+**Status: v1 draft, FROZEN for external review on 2026-11-23** (owner's
+decision, after row 14 of section 15). Design approved by the owner. **Not
+audited.** Concrete test vectors are in section 14 and `testdata/vectors/`.
+
+**Change rule while frozen:** no protocol change without the owner's approval
+*and* a note to the reviewer saying what changed and why. A change is only
+proposed when a test forces it. Section 15 lists every change from the brief;
+there are no unlisted ones.
 
 Where the brief's sections went: brief §4.3 key schedule → section 4 here;
 §4.4 control channel → 7; §4.5 pump and key switch → **9**; §4.6 safety
@@ -297,7 +302,7 @@ datagram `d` of length `L` is classified in this order:
 | # | Class | Test | Destination |
 |---|---|---|---|
 | 1 | STUN | `L ≥ 20`, `d[0..1]` ∈ {`01 01`, `01 11`} (Binding success or error response), `d[4..7]` = `21 12 A4 42` | STUN client |
-| 2 | WireGuard | `L ≥ 4`, `d[0]` ∈ {1, 2, 3, 4}, `d[1..3]` = `00 00 00` | wireguard-go (dropped before Phase 3) |
+| 2 | WireGuard | `L ≥ 4`, `d[0]` ∈ {1, 2, 3, 4}, `d[1..3]` = `00 00 00` | wireguard-go (held briefly while the tunnel does not exist yet, section 9.7) |
 | 3 | Control | `L ≥ 28`, `0x50 ≤ d[0] ≤ 0x5F` | control channel |
 | 4 | Other | anything else | dropped silently |
 
@@ -401,7 +406,8 @@ rebinding without a new pairing.
 | `0x56` | PING | both | cur, only after round 0 | seq u64le ‖ echo u64le ‖ len u16le ‖ data (len ≤ 1024) | 18–1042 | 46–1070 |
 | `0x57` | PONG | both | cur | identical copy of the PING body | 18–1042 | 46–1070 |
 | `0x58` | CLOSE | both | cur | reason u8 (11) | 1 | 29 |
-| `0x59–0x5F` | reserved | | | | | reject |
+| `0x59` | OVERLAY | both | cur, only after round 0 | collision bitmap u8 ‖ flags u8 ‖ forced IPv4 network 4 ‖ forced prefix length u8 ‖ zero u8 (9.8) | 8 | 36 |
+| `0x5A–0x5F` | reserved | | | | | reject |
 
 PING's `echo` field is opaque to the receiver (the sender puts its monotonic
 clock there to measure round-trip time). PING and PONG exist for the Phase 2
@@ -647,19 +653,40 @@ its own install of epoch 1 (R first, I about half a round-trip later). The
 state-transition vectors in `testdata/vectors/pump-install.json`
 (section 14.7) pin these rules, including every lost-message case.
 
-**Who starts the first WireGuard handshake.** Exactly one side: **R**, whose
-tunnel starts first. R's WireGuard starts with persistent keepalive on, so it
-sends a handshake initiation at once. I's WireGuard starts *without*
-keepalive and only answers. It turns keepalive on (25 s) once its first
-handshake has completed, or after 3 s at the latest. R's initiation reaches
-I about half a round-trip before I's tunnel exists. I's socket mux therefore
-**holds early WireGuard datagrams** (at most 16, each at most 3 s old,
-unauthenticated until WireGuard checks them as usual) and hands them to
-WireGuard once its tunnel is **fully** up. I answers immediately. "Fully" is
+**Who starts the first WireGuard handshake.** Exactly one side: **R**. R's
+WireGuard starts with persistent keepalive on, so it sends a handshake
+initiation at once. I's WireGuard starts *without* keepalive and only
+answers. It turns keepalive on (25 s) once its first handshake has
+completed. Each tunnel starts at the later of "epoch 1 installed" and
+"overlay agreed" (9.8), so either one may start first; both orders are
+handled:
+
+- **R's tunnel first.** R's initiation can reach I before I's tunnel exists.
+  I's socket mux therefore **holds early WireGuard datagrams** (below).
+- **I's tunnel first.** I must not initiate on its own. wireguard-go starts
+  a handshake as soon as it has a packet to send and no session key, so an
+  application on I that sends to the peer early (for example a `ping`
+  started before the tunnel came up) would make I's initiation cross R's.
+  I's tunnel therefore **holds its outgoing packets** (the operating system
+  queues them) until I's WireGuard has sent its first handshake response;
+  from then on wireguard-go does not initiate for 5 s, and R's confirmation
+  arrives within a round trip. If no response is ever sent, the hold ends
+  after 10 s. Test: `internal/tunnel` `TestPassiveSideDataBeforeHandshake`
+  (first packet 1–3 ms after R starts; 5.2 s without the hold). Found by CI
+  under the race detector. An implementation rule, not a wire change.
+
+The early-datagram hold: the mux keeps at most 16 WireGuard datagrams, each
+at most 3 s old (unauthenticated until WireGuard checks them as usual), and
+hands them to WireGuard once the tunnel is **fully** up. I answers
+immediately. "Fully" is
 the point: wireguard-go opens its socket before it starts its peers, and it
 drops a handshake initiation for a peer that is not running yet
 (`device/noise-protocol.go`, `ConsumeMessageInitiation`), so released too
-early the held initiation is lost again.
+early the held initiation is lost again. The hand-over is atomic: deciding
+"hold or deliver" for an arriving datagram and switching to "deliver" (with
+the release of the held ones) happen under one lock, so no datagram can be
+held after the release and stay stranded (a race found by CI on macOS; an
+implementation rule, not a wire change).
 
 Why this matters (found in Phase 3 testing): if both sides send an
 initiation at the same moment, each answers the other's. In wireguard-go
@@ -693,28 +720,78 @@ The pump interval matches WireGuard's 120 s rekey, but the two are not
 synchronised: each WireGuard handshake uses whatever PSK is installed at that
 moment.
 
-### 9.8 Overlay addresses (PROPOSED for Phase 3, needs the owner's approval)
+### 9.8 Overlay addresses (approved by the owner, 2026-11-23: row 14)
 
 The brief asks for inviter `10.77.0.1/24`, joiner `10.77.0.2/24`, and "pick
 another /24 automatically" on a collision. Both sides must pick the *same*
-/24, but each can only see its own collisions. Proposal: one small exchange
-after round 0, before the tunnel starts.
+range, but each can only see its own collisions. So the two devices exchange
+one small message after round 0, before the tunnel starts, and apply the
+same deterministic rule. Given the same local addresses and routes, the
+result is always the same.
 
-- **Candidates.** `h = Expand(Extract(salt = "postqpn v1 overlay", ikm = th_1), "postqpn v1 overlay", 32)`.
-  Candidate 0 is `10.77.0.0/24`. Candidates 1–7 are
-  `10.(64 + h[2i] mod 64).h[2i+1].0/24`. The inviter takes `.1` and the joiner
-  `.2`. IPv6: the ULA prefix `fd ‖ h[16..20] ‖ 0000::/64` (RFC 4193, 40-bit
-  global ID from `h`), with `::1` and `::2`. ULA collisions are negligible
-  and are not checked.
-- **Local collision.** A candidate collides when an address on one of this
-  device's interfaces lies inside it. (Reading routing tables is
-  OS-specific; an interface-address check is the Phase 3 minimum.)
-- **Message `0x59 OVERLAY`** (cur epoch, after round 0), body 1 byte: bit
-  `i` set means candidate `i` collides on the sender. Each side sends it
-  once round 0 completes and every 1 s until it has received the peer's. It
-  answers every OVERLAY it receives with its own.
-- **Choice.** The lowest candidate free on both sides. None free → the
-  session ends: "No free private address range for the tunnel" (exit 11).
+- **Candidates.** `h = Expand(Extract(salt = "postqpn v1 overlay", ikm = th_1), "postqpn v1 overlay", 32)`
+  (with Go's `hkdf.Extract(hash, secret, salt)` argument order: `th_1` is the
+  input keying material). Candidate 0 is `10.77.0.0/24`. For `i` = 1…4:
+  `10.(64 + h[2i] mod 64).h[2i+1].0/24` (inside 10.64.0.0/10). For `i` = 5…7:
+  `172.(16 + h[2i] mod 16).h[2i+1].0/24` (inside 172.16.0.0/12, so a device
+  whose whole 10/8 is taken by a corporate VPN still has free candidates).
+  The inviter takes host `.1`, the joiner `.2`.
+- **IPv6.** The ULA prefix `fd ‖ h[16..20] ‖ 0000::/64` (RFC 4193, 40-bit
+  global ID from `h`) is derived and covered by the test vectors, but
+  **Phase 3 configures IPv4 only**; the ULA is reserved for a later phase and
+  is not checked for collisions.
+- **Local collision** (computed once, when the exchange starts). A candidate
+  collides on this device when (a) an address on one of its interfaces lies
+  inside the candidate, or (b) an IPv4 route **with a prefix length of /8 or
+  longer** overlaps it. Shorter routes are catch-alls (default routes;
+  full-tunnel VPNs install 0.0.0.0/1 and 128.0.0.0/1), and a more specific
+  /24 still routes correctly beside them. Route sources: Linux
+  `/proc/net/route`; macOS the routing socket (`NET_RT_DUMP`); Windows
+  `route print -4`. If the route table cannot be read, only (a) is used.
+- **`--overlay <cidr>`** forces a range: an IPv4 network address with a
+  prefix from /8 to /30 (for example `10.123.0.0/24`). Inviter `.1`, joiner
+  `.2`. A forced range is used even if it collides on the device that forced
+  it (the user asked for it explicitly).
+- **Message `0x59 OVERLAY`** (cur epoch, only after round 0), body 8 bytes:
+
+  | Offset | Size | Field |
+  |---|---|---|
+  | 0 | 1 | collision bitmap: bit `i` set means candidate `i` collides on the sender |
+  | 1 | 1 | flags: `0x01` forced (`--overlay` given), `0x02` have-yours (the sender has received the receiver's OVERLAY), `0x04` no-tunnel (the sender runs with `--no-tunnel`); other bits must be 0 |
+  | 2 | 4 | forced IPv4 network address (zero unless flag `0x01`) |
+  | 6 | 1 | forced prefix length, 8–30 (zero unless flag `0x01`) |
+  | 7 | 1 | zero |
+
+  The parser rejects unknown flags, a non-zero last byte, forced fields
+  without the flag, and a forced range that fails the `--overlay` rules. A
+  rejected OVERLAY is dropped like any invalid packet.
+- **Exchange.** Each side sends OVERLAY as soon as round 0 completes, and
+  then every 1 s until the peer's OVERLAY with the have-yours flag arrives.
+  A side answers a received OVERLAY when the peer does not have its OVERLAY
+  yet (no have-yours flag) or when it has not yet told the peer that it has
+  the peer's. Without loss the exchange ends after three messages.
+- **Choice** (both sides compute it from the two bodies; the rule is
+  symmetric):
+  1. If either side has the no-tunnel flag, there is no tunnel. A side that
+     wanted a tunnel ends the session with "the other device runs without a
+     tunnel" (exit 11) and sends CLOSE reason 4 (the other side then ends
+     with exit 7). Two no-tunnel sides continue
+     without a tunnel (Phase 2 behaviour).
+  2. Both forced and different → "the two devices were given different
+     --overlay ranges" (exit 11).
+  3. One or both forced (equal) → that range. The device that did *not* force
+     it checks it against its own collisions and ends with exit 11 if it is in
+     use there.
+  4. Otherwise the lowest candidate whose bit is clear in **both** bitmaps.
+     None → "No free private address range for the tunnel" (exit 11), with a
+     suggestion to use `--overlay` on both devices.
+- **Timeout.** A side that wants a tunnel and has no agreement 10 s after
+  starting the exchange ends with exit 11.
+- **Feedback.** Each side prints the agreed range and, if it is not
+  candidate 0, why: `✔ Using overlay 10.83.6.1/24 (10.77.0.0/24 was in use
+  on this machine).` (or `…on the other device`, `chosen with --overlay on
+  this machine`, `…on the other device`). `postqpn status` shows the same
+  in its `Overlay:` line.
 - **Order.** The WireGuard device is created at the later of "epoch 1
   installed" and "overlay agreed". The PSK timing above is unchanged.
 
@@ -751,12 +828,20 @@ attempt, and each new attempt needs a new, human-visible invite.
 
 - `postqpn down`, Ctrl+C, or a fail-closed rule: send CLOSE three times, 100 ms
   apart (no acknowledgement), then erase. Reasons: 0 user request, 1 PSK too
-  old, 2 protocol failure, 3 shutting down.
+  old, 2 protocol failure, 3 shutting down, 4 tunnel failed (the device
+  could not start its tunnel or agree on an overlay range, section 9.8; part
+  of row 14).
 - A receiver of an authenticated CLOSE tears down and tells the user why:
   reason 1 "…because the post-quantum key couldn't be refreshed for 30
   minutes", reason 2 "…because the post-quantum key exchange failed on its
-  side", otherwise "Your peer ended the session." Only someone with the keys
-  can send CLOSE.
+  side", reason 4 "Your peer stopped the session because its tunnel could
+  not start." (exit 7), otherwise "Your peer ended the session." Only
+  someone with the keys can send CLOSE.
+- `postqpn down` reaches the running session through the local status socket
+  (a Unix-domain socket in a per-user directory with mode 0700; on Windows
+  that directory is under `%LocalAppData%`). It is local only and never on
+  the wire. The session sends CLOSE reason 0, erases its keys and closes the
+  tunnel.
 - Erasure is best effort, as Go allows. Byte slices holding `S`, chain keys,
   `ss_n` and nonces are overwritten with `clear()` as soon as they are no
   longer needed. The X-Wing private key inside `crypto/hpke` is opaque and can
@@ -798,6 +883,9 @@ attempt, and each new attempt needs a new, human-visible invite.
 | `ROUND0_TIMEOUT` (after the path locks) | 30 s |
 | `PSK_WARN_AGE` / `PSK_MAX_AGE` | 600 s / 1800 s |
 | CLOSE repetitions | 3, 100 ms apart |
+| OVERLAY resend / agreement timeout | every 1 s / 10 s after round 0 |
+| Overlay candidates | 8 IPv4 /24s (section 9.8) |
+| Early WireGuard datagrams held before the device exists | at most 16, each at most 3 s |
 | Send counter limit | 2⁶⁰ |
 
 ## 14. Test vectors
@@ -811,6 +899,7 @@ Committed in `testdata/vectors/` and checked by every `go test ./...`:
 | `ctrl.json` | 7 control packets, including a two-fragment PUMP_PK and an epoch-1 packet; 2 replay-window sequences whose expectations were computed by hand from section 7.3 | `internal/ctrl`: `TestVectors`, `TestReplayVectors`; `tools/vectorcheck.py` (headers, lengths) |
 | `stun-rfc5769.json` | The RFC 5769 sample responses (third-party vectors, extracted byte for byte from the RFC text) | `internal/stun`: `TestRFC5769` |
 | `pump-install.json` | PSK install timing (section 9.7): 9 scenarios of state transitions, including every lost-message case, written **by hand from the specification** | `internal/pqkex`: `TestInstallTimingVectors` (drives a real initiator and responder through each script) |
+| `overlay.json` | Overlay candidates and ULA from `th_1`, and 9 selection cases with OVERLAY bodies (section 9.8) | `internal/overlay`: `TestVectors`; `tools/vectorcheck.py` (recomputes everything) |
 
 **How they were made.** Fixed, obviously fake inputs (the pairing secret is
 the bytes `00 01 … 1f`); X-Wing key pairs from `KEM.DeriveKeyPair`; the one
@@ -933,6 +1022,34 @@ The other eight scenarios cover a lost PK, CT, ACK or DONE, DONE replaced by
 any later packet from R, total loss (no install ever happens on a timer),
 late duplicates, and two consecutive rounds.
 
+### 14.8 Overlay selection (`overlay.json`)
+
+Input `th_1` is `pqkex.json` rounds[0].th_next:
+`426ee188bf230a59d31ab6a4adb12ed26d35c42f1788b577fc17dd328522c43a`.
+
+| Output | Value |
+|---|---|
+| Candidates 0–7 | `10.77.0.0/24`, `10.83.6.0/24`, `10.111.47.0/24`, `10.68.89.0/24`, `10.122.68.0/24`, `172.18.41.0/24`, `172.31.84.0/24`, `172.21.35.0/24` |
+| ULA (derived, not configured in Phase 3) | `fd54:5d1b:65d6::/64` |
+
+Nine cases give two OVERLAY bodies (hex) and the range both peers must
+choose, or the error:
+
+| Case | A's body | B's body | Result |
+|---|---|---|---|
+| nothing in use | `0000000000000000` | `0002000000000000` | `10.77.0.0/24` |
+| 10.77.0.0/24 in A's route table | `0100000000000000` | `0000000000000000` | `10.83.6.0/24` |
+| candidates 0–2 used on A, 3 on B | `0700000000000000` | `0800000000000000` | `10.122.68.0/24` |
+| all 10.x candidates used (VPN on 10/8) | `1f00000000000000` | `0000000000000000` | `172.18.41.0/24` |
+| `--overlay 10.99.0.0/24` on A | `01010a6300001800` | `0200000000000000` | `10.99.0.0/24` |
+| the same `--overlay` on both | `00010a6300001800` | `00010a6300001800` | `10.99.0.0/24` |
+| different `--overlay` ranges | `00010a6300001800` | `00010a6200001800` | error: different ranges |
+| every candidate in use | `f000000000000000` | `0f00000000000000` | error: no free range |
+| B runs without a tunnel | `0000000000000000` | `0004000000000000` | error: no tunnel on the other device |
+
+`tools/vectorcheck.py` recomputes the candidates, the ULA and every case
+with the Python standard library only.
+
 ## 15. Changes from the brief (all approved by the owner, 2026-11-23)
 
 Conditions attached to the approval of #3: the waiting state must be visible
@@ -957,14 +1074,18 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
 
 | # | Brief | This draft | Why |
 |---|---|---|---|
-| 12 | "First candidate pair with an authenticated probe/response in both directions wins" | Plus an ICE-style **triggered check** (section 8.4) | Found while predicting the NAT lab results: with one public and one symmetric-NAT peer, the public side never got a PROBE_REPLY, and if it was the pump initiator round 0 never started. The other side then wrongly reported a post-quantum failure. Reproduced in a test (fails without the change, passes with it) |
+| 12 | "First candidate pair with an authenticated probe/response in both directions wins" | Plus an ICE-style **triggered check** (section 8.4; RFC 8445 section 7.3.1.4, "Triggered Checks". RFC 7675 is ICE *consent freshness* and is not used) | Found while predicting the NAT lab results: with one public and one symmetric-NAT peer, the public side never got a PROBE_REPLY, and if it was the pump initiator round 0 never started. The other side then wrongly reported a post-quantum failure. Reproduced in a test (fails without the change, passes with it) |
 | 13 | — | Round-0 diagnosis: a responder that never saw any pump packet reports a **one-way path** (exit 5), not a large-packet problem (exit 6); CLOSE reasons are shown to the peer | Keeps the "waiting for post-quantum" failure path accurate, which the owner made a condition of approving #3 |
 
-**Proposed for Phase 3 (needs the owner's approval before it is coded):**
+**Added during Phase 3 (approved by the owner, 2026-11-23, with conditions):**
 
 | # | Brief | This draft | Why |
 |---|---|---|---|
-| 14 | "inviter 10.77.0.1/24, joiner 10.77.0.2/24 … pick another /24 automatically" | Section 9.8: 8 candidate /24s derived from `th_1`, a 1-byte `0x59 OVERLAY` collision bitmap exchanged after round 0, lowest common free candidate wins; ULA /64 derived from `th_1` | Each side sees only its own collisions, so picking "another /24" needs a tiny exchange; deriving the candidates from the transcript needs no other wire change |
+| 14 | "inviter 10.77.0.1/24, joiner 10.77.0.2/24 … pick another /24 automatically" | Section 9.8: 8 candidate /24s derived from `th_1` (10.77.0.0/24, four in 10.64/10, three in 172.16/12); an 8-byte `0x59 OVERLAY` message after round 0 (collision bitmap, flags, optional forced range); a deterministic, symmetric choice; `--overlay <cidr>` to force a range; CLOSE reason 4 so the peer stops at once when a tunnel cannot start | Each side sees only its own collisions, so picking "another /24" needs a tiny exchange. Owner's conditions, all met: deterministic for the same local routes; checks interface addresses *and* the route table; logged (`✔ Using overlay …`); shown in `status`; `--overlay` documented in docs/TESTING.md; a clear error when no range is free; a test with a fake route table containing 10.77.0.0/24 in which both peers pick the same next range (`TestOverlayFakeRouteTableTwoPeersAgree`) |
+
+**The protocol is frozen after row 14** (owner, 2026-11-23). A further row
+needs a test that forces it, the owner's approval, and a note to the
+reviewer.
 
 ## 16. Questions for the reviewer
 
@@ -983,9 +1104,14 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
    PUMP_DONE or any later packet from R. Is "install only with proof that
    the peer will reach the same key" the right invariant, and does anything
    in wireguard-go's handshake timing break it?
-8. Overlay addresses (section 9.8, proposed): is deriving the candidate
-   subnets and the ULA prefix from `th_1` sound, given that `th_1` is not
-   secret?
+8. Overlay addresses (section 9.8): is deriving the candidate subnets from
+   `th_1` sound, given that `th_1` is not secret? Is there any way for one
+   peer to steer the other into a colliding range (it can only set its own
+   bitmap bits and a forced range, which the other side checks)?
+9. Triggered checks (section 8.4, row 12): with probes authenticated under
+   `psk_0`-derived keys, is adding the source of any authenticated PROBE as
+   a probe target (at most 8) safe against an on-path attacker who rewrites
+   source addresses?
 
 ## 17. References
 
@@ -1002,4 +1128,9 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
   (XChaCha20).
 - RFC 8489 (STUN), RFC 5769 (STUN test vectors), RFC 4787 (NAT behaviour),
   RFC 6887 (PCP), RFC 6479 (anti-replay window), RFC 4648 (base32/base64url).
+- RFC 8445 (ICE): section 7.3.1.4 "Triggered Checks" and section 7.2.5.3.1
+  "Discovering Peer-Reflexive Candidates" (section 8.4 here). RFC 7675 (ICE
+  consent freshness) is related but not used.
+- RFC 1918 (private IPv4 ranges) and RFC 4193 (IPv6 unique local addresses)
+  for the overlay candidates (section 9.8).
 - Tailscale, "How NAT traversal works".
