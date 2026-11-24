@@ -103,10 +103,29 @@ func TestChooseRules(t *testing.T) {
 	if _, err := Choose(cands, Info{}, Info{NoTunnel: true}); !errors.Is(err, ErrNoTunnel) {
 		t.Fatal("no-tunnel peer")
 	}
-	for _, bad := range []string{"10.0.0.0/7", "10.0.0.0/31", "10.0.0.1/24", "fd00::/64"} {
+	for _, bad := range []string{"10.0.0.0/7", "10.0.0.0/31", "10.0.0.1/24", "fd00::/64",
+		// Public or only partly private: a peer must not be able to route
+		// public addresses into the tunnel (1.1.1.0/30 would make the
+		// inviter 1.1.1.1, a public DNS resolver).
+		"1.1.1.0/30", "8.0.0.0/8", "172.0.0.0/8", "172.16.0.0/11", "192.168.0.0/15", "192.169.0.0/16", "100.64.0.0/10"} {
 		if CheckForced(pfx(bad)) == nil {
 			t.Errorf("%s accepted", bad)
 		}
+	}
+	for _, good := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "10.123.0.0/24", "172.31.255.252/30", "192.168.77.0/24"} {
+		if err := CheckForced(pfx(good)); err != nil {
+			t.Errorf("%s rejected: %v", good, err)
+		}
+	}
+}
+
+// TestPeerCannotForcePublicRange: an OVERLAY message from the peer that
+// forces a public range is rejected like any malformed message, so it can
+// never be chosen.
+func TestPeerCannotForcePublicRange(t *testing.T) {
+	evil := []byte{0, FlagForced, 1, 1, 1, 0, 30, 0} // --overlay 1.1.1.0/30
+	if _, err := Parse(evil); !errors.Is(err, ErrMalformed) {
+		t.Fatalf("public forced range accepted: %v", err)
 	}
 }
 

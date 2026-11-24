@@ -23,6 +23,11 @@ func FuzzOverlay(f *testing.F) {
 		if errA != nil || errB != nil {
 			return
 		}
+		for _, i := range []Info{a, b} {
+			if i.Forced.IsValid() && CheckForced(i.Forced) != nil {
+				t.Fatalf("parsed a forced range that is not allowed: %v", i.Forced)
+			}
+		}
 		c1, e1 := Choose(cands, a, b)
 		c2, e2 := Choose(cands, b, a)
 		if (e1 == nil) != (e2 == nil) || c1.Prefix != c2.Prefix {

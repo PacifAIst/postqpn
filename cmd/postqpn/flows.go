@@ -67,7 +67,7 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 	if n.overlay != "" {
 		p, err := netip.ParsePrefix(n.overlay)
 		if err != nil || overlay.CheckForced(p) != nil {
-			return session.FlowOptions{}, ui.Usage("--overlay must be an IPv4 range from /8 to /30 written as its network address, for example 10.123.0.0/24.")
+			return session.FlowOptions{}, ui.Usage("--overlay must be a private IPv4 range (inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16) from /8 to /30, written as its network address, for example 10.123.0.0/24.")
 		}
 		if n.noTunnel {
 			return session.FlowOptions{}, ui.Usage("--overlay has no effect with --no-tunnel; use one or the other.")

@@ -33,8 +33,20 @@ var (
 	ErrNoFreeRange    = errors.New("overlay: every candidate range is in use on one of the devices")
 	ErrForcedMismatch = errors.New("overlay: the two devices were given different --overlay ranges")
 	ErrNoTunnel       = errors.New("overlay: the other device runs without a tunnel")
-	ErrBadForced      = errors.New("overlay: --overlay must be an IPv4 range from /8 to /30, for example 10.88.0.0/24")
+	ErrBadForced      = errors.New("overlay: --overlay must be a private IPv4 range (inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16) from /8 to /30, for example 10.88.0.0/24")
 )
+
+// privateBlocks are the RFC 1918 ranges. A forced range must lie inside one
+// of them. Otherwise a paired peer could force a public range: forcing
+// 1.1.1.0/30 would make the inviter 1.1.1.1 and send this device's DNS
+// queries to that resolver into the tunnel, to the peer; forcing 8.0.0.0/8
+// would black-hole a sixteenth of the Internet for this device. Public
+// ranges sit behind the default route, which the collision check ignores.
+var privateBlocks = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+}
 
 const label = "postqpn v1 overlay"
 
@@ -98,12 +110,18 @@ type Info struct {
 	NoTunnel bool
 }
 
-// CheckForced validates an --overlay range.
+// CheckForced validates an --overlay range, ours or the peer's: IPv4, /8 to
+// /30, written as its network address, and inside RFC 1918 private space.
 func CheckForced(p netip.Prefix) error {
 	if !p.IsValid() || !p.Addr().Is4() || p.Bits() < 8 || p.Bits() > 30 || p.Masked() != p {
 		return ErrBadForced
 	}
-	return nil
+	for _, b := range privateBlocks {
+		if b.Bits() <= p.Bits() && b.Contains(p.Addr()) {
+			return nil
+		}
+	}
+	return ErrBadForced
 }
 
 // Marshal encodes the 8-byte OVERLAY body:

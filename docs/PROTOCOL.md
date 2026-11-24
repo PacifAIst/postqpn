@@ -749,9 +749,15 @@ result is always the same.
   `/proc/net/route`; macOS the routing socket (`NET_RT_DUMP`); Windows
   `route print -4`. If the route table cannot be read, only (a) is used.
 - **`--overlay <cidr>`** forces a range: an IPv4 network address with a
-  prefix from /8 to /30 (for example `10.123.0.0/24`). Inviter `.1`, joiner
-  `.2`. A forced range is used even if it collides on the device that forced
-  it (the user asked for it explicitly).
+  prefix from /8 to /30 that lies **inside RFC 1918 private space**
+  (10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16), for example
+  `10.123.0.0/24`. Inviter `.1`, joiner `.2`. A forced range is used even if
+  it collides on the device that forced it (the user asked for it
+  explicitly). The private-space rule applies to the peer's forced range
+  too, and is the reason it exists: a public range sits behind the default
+  route, which the collision check ignores, so without the rule a peer could
+  force `1.1.1.0/30` (making itself `1.1.1.1`, a public DNS resolver, for
+  this device) or black-hole a public /8.
 - **Message `0x59 OVERLAY`** (cur epoch, only after round 0), body 8 bytes:
 
   | Offset | Size | Field |
@@ -1081,7 +1087,16 @@ plain-English error (section 9.6; docs/ARCHITECTURE.md section 7).
 
 | # | Brief | This draft | Why |
 |---|---|---|---|
-| 14 | "inviter 10.77.0.1/24, joiner 10.77.0.2/24 … pick another /24 automatically" | Section 9.8: 8 candidate /24s derived from `th_1` (10.77.0.0/24, four in 10.64/10, three in 172.16/12); an 8-byte `0x59 OVERLAY` message after round 0 (collision bitmap, flags, optional forced range); a deterministic, symmetric choice; `--overlay <cidr>` to force a range; CLOSE reason 4 so the peer stops at once when a tunnel cannot start | Each side sees only its own collisions, so picking "another /24" needs a tiny exchange. Owner's conditions, all met: deterministic for the same local routes; checks interface addresses *and* the route table; logged (`✔ Using overlay …`); shown in `status`; `--overlay` documented in docs/TESTING.md; a clear error when no range is free; a test with a fake route table containing 10.77.0.0/24 in which both peers pick the same next range (`TestOverlayFakeRouteTableTwoPeersAgree`) |
+| 14 | "inviter 10.77.0.1/24, joiner 10.77.0.2/24 … pick another /24 automatically" | Section 9.8: 8 candidate /24s derived from `th_1` (10.77.0.0/24, four in 10.64/10, three in 172.16/12); an 8-byte `0x59 OVERLAY` message after round 0 (collision bitmap, flags, optional forced range); a deterministic, symmetric choice; `--overlay <cidr>` to force a range (RFC 1918 private space only, on both sides; added before the review version, see the note below); CLOSE reason 4 so the peer stops at once when a tunnel cannot start | Each side sees only its own collisions, so picking "another /24" needs a tiny exchange. Owner's conditions, all met: deterministic for the same local routes; checks interface addresses *and* the route table; logged (`✔ Using overlay …`); shown in `status`; `--overlay` documented in docs/TESTING.md; a clear error when no range is free; a test with a fake route table containing 10.77.0.0/24 in which both peers pick the same next range (`TestOverlayFakeRouteTableTwoPeersAgree`) |
+
+**Note on row 14 (2026-11-24, before the review version was sent):** while
+row 14 was being finished, Claude found that a forced range could be
+*public*, letting a paired peer route public addresses into the tunnel
+(section 9.8). Forced ranges, the user's own and the peer's, are now
+limited to RFC 1918 private space; the peer's OVERLAY with a public forced
+range is rejected as malformed (`TestPeerCannotForcePublicRange`). This
+narrows row 14 and adds no row. It is reported to the owner, who can revert
+it.
 
 **The protocol is frozen after row 14** (owner, 2026-11-23). A further row
 needs a test that forces it, the owner's approval, and a note to the

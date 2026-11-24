@@ -1,7 +1,8 @@
 # PostQPN threat model
 
-**Status: DRAFT (Phase 0).** PostQPN is **experimental and unaudited. Do not
-rely on it for life-critical security.**
+**Status: draft, updated for Phase 3 and sent for external review together
+with the frozen PROTOCOL.md (2026-11-24).** PostQPN is **experimental and
+unaudited. Do not rely on it for life-critical security.**
 
 ## 1. What PostQPN protects
 
@@ -44,7 +45,10 @@ rely on it for life-critical security.**
 | Malicious STUN server | Lies about the address, logs the IP | Two servers compared; every probe authenticated; `--stun`/`--no-stun` | Connection failure, never a hijack; sees your IP |
 | The paired peer itself | Sends traffic into your overlay network; sees your public and LAN IPs | Only one peer per pairing; `--no-lan` hides LAN addresses; Phase 3 docs recommend a host firewall on the overlay interface | Trust the person you pair with |
 | Supply chain | Malicious dependency or toolchain | Minimal dependencies, exact pins and `go.sum`, `govulncheck`, toolchain pinned by version and checksum, reproducible builds (Phase 6) | A compromised upstream release before discovery |
+| Local users on the same machine (Phase 3) | Talk to the local status socket that `postqpn status` and `postqpn down` use | A Unix-domain socket in a per-user directory with mode 0700 (on Windows under `%LocalAppData%`); it answers only `status` (no secrets: the snapshot is the same text the user sees) and `down` | Anyone running as the same user (or root) can read the status or stop the session. Under `sudo` the session belongs to root |
 | Local users on the same machine (from Phase 4) | Talk to the daemon's control socket | Socket owned by the `postqpn` group (Linux) / ACL'd named pipe (Windows) | Members of that group control the tunnel |
+| The paired peer, choosing the tunnel's address range | Sets its own collision bits and may force a range with `--overlay` (PROTOCOL 9.8) | The candidates are derived from the transcript; a range forced by the peer must lie inside RFC 1918 private space (else its message is rejected) and is checked against this device's addresses and routes; the session ends (exit 11) if it collides | The peer can choose *which* free private range is used, never a public one and never one in use here. Residual: a private address that this device reaches only through a catch-all route (a full-tunnel VPN's 0.0.0.0/1 and 128.0.0.0/1) does not count as in use, so a forced range can shadow it while the session runs |
+| Someone who reads a `--report` file | Reads a transcript the user chose to share | Invite and reply codes, the `#k=` secret, the web host's name and public IP addresses are removed before writing | The file still shows NAT types, private and overlay addresses, safety numbers and timing |
 | Malware on a peer device | Full access | **Out of scope** | — |
 | Traffic analysis | Sees IPs, timing, volume | **Out of scope**: PostQPN is not an anonymity network | See section 4 |
 
