@@ -133,7 +133,9 @@ func cmdJoin(ctx context.Context, args []string, out *ui.Printer) error {
 }
 
 func cmdStatus(args []string, stdout io.Writer) error {
-	if err := parse(newFlags("status"), args); err != nil {
+	fs := newFlags("status")
+	fs.String("report", "", "also write a redacted copy of the output to this file")
+	if err := parse(fs, args); err != nil {
 		return err
 	}
 	texts, err := localstatus.Query()

@@ -68,7 +68,8 @@ Flags for invite and join:
   --overlay CIDR     Force the tunnel's address range (default: 10.77.0.0/24, or a free
                      alternative both devices agree on), for example 10.123.0.0/24
   --report FILE      Also write a redacted copy of the output to FILE (no codes,
-                     secrets, domain or public IPs), safe to share
+                     secrets, domain or public IPs), safe to share; also works
+                     with status and stun
 Flags for invite only:
   --expires 10m      Invite lifetime (at most 60m)
   --dir PATH         Where to write the invite file (default: current folder)
@@ -138,7 +139,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 // support it.
 func reportPath(args []string) string {
 	switch args[0] {
-	case "invite", "join", "stun":
+	case "invite", "join", "stun", "status":
 	default:
 		return ""
 	}

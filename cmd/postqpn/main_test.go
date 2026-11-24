@@ -241,6 +241,16 @@ func TestDownCommand(t *testing.T) {
 	io.WriteString(inW, waitFor(t, &outB, reReply)+"\n")
 	waitFor(t, &outA, regexp.MustCompile(`Post-quantum key established`))
 	waitFor(t, &outB, regexp.MustCompile(`Post-quantum key established`))
+	// status --report (docs/OWNER_TASKS.md T3/T4): the redacted file has the
+	// status fields.
+	rep := filepath.Join(t.TempDir(), "status.txt")
+	var st bytes.Buffer
+	if c := run([]string{"status", "--report", rep}, nil, &st, io.Discard); c != 0 {
+		t.Fatalf("status --report: code %d, %q", c, st.String())
+	}
+	if b, err := os.ReadFile(rep); err != nil || !strings.Contains(string(b), "Post-quantum:   epoch") || !strings.Contains(string(b), "Command: postqpn status") {
+		t.Fatalf("status report: %v\n%s", err, b)
+	}
 	var d bytes.Buffer
 	if c := run([]string{"down"}, nil, &d, io.Discard); c != 0 || !strings.Contains(d.String(), "Stopped the session in process") {
 		t.Fatalf("down: code %d, %q", c, d.String())

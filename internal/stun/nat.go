@@ -62,7 +62,9 @@ func (n NATType) Describe() string {
 	case NATEasy:
 		return "Your network allows direct connections (easy NAT)."
 	case NATHard:
-		return "Your network changes your public port for every destination (hard or symmetric NAT). Direct connections work only if the other side has an easy NAT; otherwise you will need IPv6 or a relay."
+		// NAT lab (docs/TESTING.md section 4): hard:none connects, hard:easy
+		// does not (the easy side's router filters by address and port).
+		return "Your network changes your public port for every destination (hard or symmetric NAT). A direct connection usually works only if the other device has a public address (no NAT); otherwise use IPv6, or wait for the relay (planned)."
 	case NATNoUDP:
 		return "No STUN server answered. This network may block UDP, or you are offline."
 	case NATUnknownKind:
