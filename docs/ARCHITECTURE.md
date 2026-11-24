@@ -54,8 +54,9 @@ cross-compiled static binaries are trivial. The cost is a larger binary
 | `internal/mux` | UDP sockets and demultiplexing; later `conn.Bind` | `stun` (for the classifier constants) | 2 |
 | `internal/punch` | Candidate gathering, probe scheduling, path choice | `stun` | 2 |
 | `internal/rendezvous` | Move bundles: file, HTTP GET, text; mailbox in Phase 4 | — | 2 |
-| `internal/tunnel` | wireguard-go device, TUN, PSK installation | wireguard-go | 3 |
-| `internal/localstatus` | Read-only status socket for `postqpn status` (section 7.2) | — | 2 |
+| `internal/tunnel` | wireguard-go device, TUN, PSK installation, interface addresses, local addresses and route tables (for overlay collisions), the passive side's start-up gate | wireguard-go, x/net/route (macOS) | 3 |
+| `internal/overlay` | Overlay range candidates, collision check, OVERLAY message, the deterministic choice (PROTOCOL.md 9.8). Pure: no I/O | stdlib | 3 |
+| `internal/localstatus` | Local status socket for `postqpn status` and `postqpn down` (section 7.2) | — | 2 (down: 3) |
 
 **File count.** The brief's layout implies 10 Go files at Phase 0
 (`cmd/postqpn/main.go` plus nine `internal/*` packages). The 11th was
@@ -73,12 +74,13 @@ graph TD
     session --> bundle
     session --> rendezvous
     session --> tunnel
+    session --> overlay
     session --> ui
     mux --> stun
     punch --> stun
 ```
 
-Rules: `pqkex`, `ctrl`, `bundle` and the STUN codec do no I/O and read no
+Rules: `pqkex`, `ctrl`, `bundle`, `overlay` and the STUN codec do no I/O and read no
 clock (time is passed in), so they are fully unit-testable and fuzzable. The
 STUN *client* (`stun.Client`) runs retransmission timers but owns no socket:
 it sends through a function it is given and receives through `Handle`. Only `mux`,
@@ -168,17 +170,26 @@ Phases 1–2.
 - **Device.** `device.NewDevice(tun, bind, logger)` with wireguard-go's
   logging **off**, so nothing it logs can carry key material. Configured
   through `IpcSet` exactly as in PROTOCOL.md section 9.7.
-- **Addresses** (PROTOCOL.md section 9.8, proposed) are set with the operating
+- **Addresses** (PROTOCOL.md section 9.8) are set with the operating
   system's own tools, which avoids another Go dependency: `ip address add` /
   `ip link set up` on Linux; `ifconfig utunN inet … …` and `route add` on
-  macOS; `netsh interface ipv4/ipv6 …` on Windows. The commands and their
-  plain-English failures live in `internal/tunnel`, one file per OS.
+  macOS; `netsh interface ipv4 …` on Windows (with duplicate-address
+  detection off). The commands and their plain-English failures live in
+  `internal/tunnel`, one file per OS. IPv4 only in Phase 3.
+- **Collision data** for the overlay choice: interface addresses
+  (`net.Interfaces`) and IPv4 routes, read from `/proc/net/route`
+  (Linux), the routing socket via `x/net/route` (macOS), and `route print -4`
+  (Windows). The session passes them into the pure `internal/overlay`.
+- **Start-up order** (PROTOCOL.md 9.7): R initiates the first handshake; the
+  passive side's TUN reads are gated until it has sent its first handshake
+  response; the mux holds early WireGuard datagrams until the device is up,
+  with an atomic hand-over.
 - **Privileges.** Creating the interface needs root / `CAP_NET_ADMIN` /
   Administrator. Without them the session ends with exit code 9 before
   anything is sent. The post-quantum session itself (Phases 1–2) never needs
   them.
-- **Teardown.** `postqpn down` (with the Phase 4 daemon) or Ctrl+C: CLOSE to
-  the peer, `device.Close()` (removes the interface), erase keys.
+- **Teardown.** `postqpn down` (through the local status socket) or Ctrl+C:
+  CLOSE to the peer, `device.Close()` (removes the interface), erase keys.
 
 ### 4.2 Session event loop
 
@@ -243,13 +254,19 @@ of a file. Mailbox mode (Phase 4) replaces both human copy steps with
 | `postqpn invite --text` | 2 | Prints a `PQN1-…` code instead of writing a file |
 | `postqpn join "<link or PQN1 code>"` | 2 | Prints the reply code, then connects |
 | `postqpn status` | 2 | State (section 7.1), path, PQ epoch and key age, RTT, bytes, safety number; handshake age from Phase 3. Never secrets |
-| `postqpn down` | 3 | Tear down, erase keys (needs the Phase 4 daemon to reach a running session; in Phase 3 Ctrl+C in the session terminal) |
+| `postqpn down` | 3 | Tear down every session on this device: CLOSE to the peer, interface removed, keys erased. Reaches the sessions through the local status socket (the Phase 4 daemon will take this over) |
 | `postqpn invite --mailbox URL`, `postqpn relay`, `postqpn daemon` | 4 | |
 | `postqpn version` | 0 | Works today |
 
 Common flags: `--stun host:port` (repeatable), `--no-stun`, `--no-lan`,
-`--port N` (default: random), `--expires 10m` (≤ 60m), `-v` (diagnostics on
-stderr; never key material). No config file is needed for the basic flow.
+`--port N` (default: random), `--expires 10m` (≤ 60m), `--no-tunnel`,
+`--overlay CIDR` (a private range, the same on both devices),
+`--report FILE` (a redacted copy of the output; also for `stun` and
+`status`). No config file is needed for the basic flow.
+
+Test builds: `-ldflags "-X main.testBuild=no-tunnel"` makes `--no-tunnel`
+permanent and says so in `postqpn version` (the owner's `dist/phase2`
+binaries, built by `scripts/dist.sh`).
 
 ## 7. Errors and exit codes
 
@@ -356,9 +373,10 @@ direct connections (easy NAT).` On consoles without UTF-8, `✔`/`✖` fall back
 | macOS (13 Ventura or later, required by Go 1.27) | `utun` | root | `sudo postqpn …` | Homebrew tap (owner decision on signing) |
 
 Phases 1 and 2 need **no admin rights** on any OS. Overlay addressing (Phase 3,
-two peers): inviter `10.77.0.1/24`, joiner `10.77.0.2/24`, moved to another
-`/24` if it collides with an existing route, plus a random IPv6 ULA `/64` per
-pairing.
+two peers): inviter `10.77.0.1/24`, joiner `10.77.0.2/24`, moved to the same
+other `/24` on both devices if it collides with an interface address or a
+route on either (PROTOCOL.md 9.8). An IPv6 ULA `/64` per pairing is derived
+but not configured yet.
 
 ## 10. Build
 
@@ -392,7 +410,7 @@ clean.
 | 0 | These documents, skeleton, licence |
 | 1 (done) | `stun`, `bundle`, `pqkex`, `ctrl`, `ui`, `session`, `selftest`, `postqpn stun`, test vectors, CI. `mux` and `punch` were pulled forward from Phase 2 because selftest runs over real loopback UDP sockets |
 | 2 (done) | `rendezvous`, `localstatus`; `invite`/`join` in file and text modes; `status`; encrypted ping over the Internet; triggered checks; natlab; TESTING.md |
-| 3 (in progress) | `tunnel` (wireguard-go, TUN on Linux → Windows → macOS); `mux` as `conn.Bind`; PSK installation. Done: Bind, PSK install timing, session integration, Linux tested with real interfaces, CI real-interface test on all three OSes. Open: overlay agreement (PROTOCOL row 14), tests on physical Windows and macOS machines |
+| 3 (owner gate) | `tunnel` (wireguard-go, TUN on Linux, Windows, macOS); `mux` as `conn.Bind`; PSK installation; overlay agreement (row 14); `postqpn down`. Done, with CI on six targets, NAT lab and packet capture in CI. Waiting on the owner: physical Windows and macOS tests, the Namecheap test, the protocol review request (docs/OWNER_TASKS.md) |
 | 4 | Mailbox, IPv6-first, UPnP/NAT-PMP/PCP, relay, daemon + local control socket, exit node (if approved) |
 | 5 | `.deb`/`.rpm`, Microsoft Store Lite (MSIX), website |
 | 6 | External review, reproducible builds, GUI, translations |

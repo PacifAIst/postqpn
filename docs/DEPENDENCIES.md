@@ -183,6 +183,13 @@ google/btree and the Wintun Go loader are approved. gVisor must never be in the
 default build**; it is allowed only in the Store "Lite" build behind a build
 tag (brief section 9).
 
+**Direct use of x/net (Phase 3, 2026-11-23):** `internal/tunnel` imports
+`golang.org/x/net/route` on macOS only (`routes_darwin.go`) to read the IPv4
+route table for overlay collisions (PROTOCOL.md 9.8). It is the same,
+already approved module at the same pin; no new module entered `go.mod`.
+Linux reads `/proc/net/route` and Windows runs `route print -4`, with the
+standard library only.
+
 ### gVisor stays out of the default build (VERIFIED 2026-11-23)
 
 Checked with a throwaway module that imports exactly what the Phase 3 default

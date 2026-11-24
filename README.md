@@ -2,12 +2,14 @@
 
 > **⚠ Experimental, unaudited. Do not rely on it for life-critical security.**
 >
-> **Status: Phase 3 of 6, in progress.** Two devices pair through an invite
-> file on any web space (or a text code), find a direct path through their
-> routers, agree on a post-quantum key, and then run a **WireGuard tunnel**
-> whose pre-shared key is replaced by a fresh post-quantum one about every
-> two minutes. Tested on Linux with real interfaces; Windows and macOS are
-> covered by CI and await testing on real machines. See
+> **Status: Phase 3 of 6, awaiting the owner's acceptance tests.** Two
+> devices pair through an invite file on any web space (or a text code), find
+> a direct path through their routers, agree on a post-quantum key, and then
+> run a **WireGuard tunnel** whose pre-shared key is replaced by a fresh
+> post-quantum one about every two minutes. Tested on Linux with real
+> interfaces, in CI on six platforms (including a simulated-NAT lab and a
+> packet capture), and awaiting tests on physical Windows and Mac machines.
+> The protocol is frozen for an external review. See
 > [docs/TESTING.md](docs/TESTING.md).
 
 **PostQPN connects your own devices through a private, post-quantum-encrypted
@@ -103,12 +105,16 @@ Then try it:
 sudo ./postqpn invite --url https://YOURDOMAIN/pq/    # computer A: writes the invite file, prints the link
 sudo ./postqpn join "https://YOURDOMAIN/pq/invite-….pqn#k=…"   # computer B
 ping 10.77.0.2                                   # on A, once both say "Tunnel up"
-./postqpn status                                 # in another terminal, on either computer
+sudo ./postqpn status                            # in another terminal, on either computer
+sudo ./postqpn down                              # stop: tunnel closed, keys erased
 ```
 
 Without web space: `postqpn invite --text` on A and `postqpn join "PQN1-…"`
 on B. Without administrator rights: add `--no-tunnel` (encrypted pings only).
-On Windows, `wintun.dll` must sit next to `postqpn.exe`. The full walkthrough, including what each message means, is in
+On Windows, `wintun.dll` must sit next to `postqpn.exe`. The tunnel uses
+10.77.0.0/24 unless that range is already in use on either device; then both
+pick the same free alternative and say so (`--overlay` chooses one
+yourself). The full walkthrough, including what each message means, is in
 [docs/TESTING.md](docs/TESTING.md).
 
 ## Roadmap
@@ -118,7 +124,7 @@ On Windows, `wintun.dll` must sit next to `postqpn.exe`. The full walkthrough, i
 | 0 | Design documents ✔ |
 | 1 | Core modules and an in-process self-test ✔ |
 | 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) ✔ |
-| 3 | The real tunnel on Linux, Windows and macOS (in progress) |
+| 3 | The real tunnel on Linux, Windows and macOS (done; awaiting the owner's acceptance tests) |
 | 4 | Automatic invite exchange, relays, IPv6-first, background service |
 | 5 | Linux packages, Microsoft Store, website |
 | 6 | External review, simple GUI |

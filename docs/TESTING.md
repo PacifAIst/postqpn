@@ -17,8 +17,11 @@ using basic web hosting · 4 NAT lab · 5 Reading failures · 6 Phase 3: the rea
 | Independent vector check | `python tools/vectorcheck.py` | Python standard library only; recomputes every SHA-256/HMAC/HKDF value from the spec |
 | Regenerate vectors | `go test ./internal/pqkex -run TestGenerateVectors -update` | Must reproduce the files byte for byte; any diff means the wire format changed |
 | Live pairing on this machine | `POSTQPN_LIVE=1 go test ./cmd/postqpn -run Live -v` | Real STUN servers and real interface addresses (needs the Internet) |
-| Race detector | `go test -race ./...` | Needs cgo; runs in CI on Linux |
-| Static checks | `go vet ./...`, `staticcheck ./...`, `govulncheck ./...`, `gofmt -l .` | All in CI |
+| Race detector | `go test -race ./...` | Needs cgo; runs in CI on Linux amd64, Linux arm64 and macOS arm64 |
+| Static checks | `go vet ./...` (CI: for all six targets), `staticcheck ./...`, `govulncheck ./...`, `gofmt -l .` | All in CI |
+| Six targets | CI jobs `test` and `tunnel-os` | ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel |
+| NAT lab and packet capture | CI job `natlab` | Section 4 and section 6 |
+| Owner's test binaries | `bash scripts/dist.sh` | `dist/phase2` (no tunnel) and `dist/phase3`, each with README.txt and SHA256SUMS; never committed |
 | Secret scan | `gitleaks dir . --config .gitleaks.toml` | One narrow allowlist entry: the fake test pairing secret |
 
 ### Fuzzing
@@ -31,7 +34,12 @@ go test ./internal/bundle -run '^$' -fuzz '^FuzzBundleParser$'  -fuzztime 5m
 go test ./internal/stun   -run '^$' -fuzz '^FuzzSTUNParser$'    -fuzztime 5m
 go test ./internal/ctrl   -run '^$' -fuzz '^FuzzControlParser$' -fuzztime 5m
 go test ./internal/mux    -run '^$' -fuzz '^FuzzClassify$'      -fuzztime 5m
+go test ./internal/mux    -run '^$' -fuzz '^FuzzBindHandover$'  -fuzztime 5m
+go test ./internal/punch  -run '^$' -fuzz '^FuzzProber$'        -fuzztime 5m
+go test ./internal/overlay -run '^$' -fuzz '^FuzzOverlay$'      -fuzztime 5m
 ```
+
+CI runs every target for 30 seconds on each push.
 
 `FuzzControlParser` also feeds correctly *authenticated* packets with random
 contents, so it reaches the fragment reassembly that only key holders can
@@ -46,6 +54,10 @@ Results so far (16-core Windows PC, go1.27.4):
 | FuzzSTUNParser | 6 min | 23.1 million | no crash |
 | FuzzControlParser | 6 min | 13.0 million | no crash |
 | FuzzClassify (mux) | 5 min 10 s | 56.8 million | no crash |
+| FuzzControlParser (with OVERLAY 0x59) | 5 min 32 s | 10.3 million | no crash |
+| FuzzBindHandover (early-datagram buffer and bind, after the hand-over fix) | 5 min 31 s | 3.37 million | no crash |
+| FuzzProber (triggered checks, probe replies) | 5 min 30 s | 13.9 million | no crash |
+| FuzzOverlay (OVERLAY parser and choice; symmetric; never a used or non-private range) | 5 min 30 s | 28.1 million (re-run after the private-range rule) | no crash |
 
 ## 2. Local tests (one computer, no hosting)
 
@@ -77,15 +89,22 @@ and a laptop tethered to a phone hotspot); the `postqpn` binary on both (see
 "Getting the binary" below); a Namecheap (or any cPanel) shared hosting
 account with a domain. No admin rights are needed in Phase 2.
 
+**The owner's step-by-step version of this test, with exact commands and
+expected output, is [OWNER_TASKS.md, T1](OWNER_TASKS.md#t1--namecheap-test-pairing-across-two-networks-phase2-build).**
+
 ### Getting the binary
 
-Built on the development PC into `dist/` (not committed). The binaries built for the Phase 2 test have no tunnel and need no admin rights; Phase 3 builds create a tunnel and need admin rights unless you add `--no-tunnel` (section 6):
+`bash scripts/dist.sh` builds them on the development PC into `dist/` (not
+committed). For this test use `dist/phase2/`: a test build that behaves as
+if `--no-tunnel` were always given, so it never needs admin rights
+(`postqpn version` says "test build without the tunnel"). `dist/phase3/`
+holds the full build (section 6).
 
-| File | For |
+| File in `dist/phase2/` | For |
 |---|---|
-| `postqpn-windows-amd64.exe` | Windows 10/11 |
-| `postqpn-linux-amd64`, `postqpn-linux-arm64` | Linux PCs, Raspberry Pi (64-bit OS) |
-| `postqpn-darwin-arm64`, `postqpn-darwin-amd64` | macOS 13 or later (Apple Silicon / Intel) |
+| `postqpn-phase2-windows-amd64.exe`, `postqpn-phase2-windows-arm64.exe` | Windows 10/11 (Intel/AMD, ARM) |
+| `postqpn-phase2-linux-amd64`, `postqpn-phase2-linux-arm64` | Linux PCs, Raspberry Pi (64-bit OS) |
+| `postqpn-phase2-darwin-arm64`, `postqpn-phase2-darwin-amd64` | macOS 13 or later (Apple Silicon / Intel) |
 
 Or build it yourself on each machine: install Go, then
 `go build ./cmd/postqpn` in the source folder. On Linux and macOS, make the
@@ -183,9 +202,16 @@ Simulates NAT routers with Linux network namespaces and pairs two peers
 through every combination. It has no Internet access: it runs its own two
 STUN servers (`tools/natlab-stun`, test tooling only).
 
-**Requirements:** Linux or WSL2, root, `iproute2`, and **`iptables`** for the
-NAT scenarios (`sudo apt install iptables`). Go is optional: without it, build
-the two Linux binaries elsewhere and pass them in.
+**CI runs it on every push** (job `natlab` on a GitHub Ubuntu runner, with
+`sudo`): the full matrix, checked against the theory below by
+`tools/natlabcheck.py`, then the tunnel session of section 6 with a packet
+capture. The tables go to the job summary and to the `natlab-results`
+artifact (90 days). No owner action is needed (OWNER_TASKS.md T2).
+
+**To run it yourself:** Linux or WSL2, root, `iproute2`, and **`iptables`**
+for the NAT scenarios (`sudo apt install iptables`); `tcpdump` only for
+`NATLAB_PCAP`. Go is optional: without it, build the two Linux binaries
+elsewhere and pass them in.
 
 ```
 # In WSL, from the project folder (with Go installed in WSL):
@@ -206,24 +232,43 @@ endpoint-independent mapping), `hard` (`MASQUERADE --random-fully`:
 endpoint-dependent, "symmetric"). Linux filters inbound packets by address and
 port, like most home routers.
 
+**Every NAT router also has a WAN firewall**, like a home router (OpenWrt's
+default rejects unsolicited input on the WAN side): new packets addressed to
+the router itself are dropped. This matters, and CI found it. Without the
+firewall, the joiner's first probe reaches the inviter's router before the
+inviter has sent anything; Linux accepts it into the router's own stack and
+confirms a connection-tracking entry for it. When the inviter then sends to
+the joiner, MASQUERADE cannot reuse that port pair and picks another port, so
+the "easy" NAT behaves like a symmetric one towards exactly that peer, and
+easy:easy fails (CI runs 45195777999 and 45196847549). Dropping unsolicited
+input in the filter table means the entry is never confirmed.
+`NATLAB_NO_WAN_FIREWALL=1` reproduces the old behaviour; CI runs easy:easy
+that way as an informational, non-failing step.
+
 **Expected by theory:** none:none, easy:easy and none:hard connect
-(none:hard thanks to the triggered check of PROTOCOL.md section 8.4: the
+(none:hard thanks to the triggered check of PROTOCOL.md section 8.4, RFC 8445
+section 7.3.1.4: the
 public side probes back to the port the symmetric NAT really used). easy:hard,
 hard:easy and hard:hard do not connect without a relay (Phase 4): the
 easy side's NAT filters by address *and* port, so it drops the hard side's
 packets from a port it has never sent to, and two hard NATs cannot predict
 each other's ports.
 
-**Results:**
+**Results** (CI run 45199874617, commit ff108de, GitHub `ubuntu-latest`;
+every later run reproduces them):
 
-| NAT A (inviter) | NAT B (joiner) | Result | A's STUN verdict | B's STUN verdict | Run |
+| NAT A (inviter) | NAT B (joiner) | Result | A's STUN verdict | B's STUN verdict | Against theory |
 |---|---|---|---|---|---|
-| none | none | connected (UDP, IPv4) PQ ✔, same safety number | no NAT | no NAT | 2026-11-23, WSL2 |
-| easy | easy | *pending: iptables not installed yet* | | | |
-| easy | hard | *pending* | | | |
-| hard | easy | *pending* | | | |
-| hard | hard | *pending* | | | |
-| none | hard | *pending* | | | |
+| none | none | connected (UDP, IPv4), post-quantum key, same safety number | no NAT | no NAT | PASS |
+| easy | easy | connected (UDP, IPv4), post-quantum key, same safety number | easy NAT | easy NAT | PASS |
+| easy | hard | no connection (exit 5): No direct path to the other device was found. | easy NAT | hard or symmetric NAT | PASS |
+| hard | easy | no connection (exit 5): No direct path to the other device was found. | hard or symmetric NAT | easy NAT | PASS |
+| hard | hard | no connection (exit 5): Both networks block direct connections (hard NAT on both sides). | hard or symmetric NAT | hard or symmetric NAT | PASS |
+| none | hard | connected (UDP, IPv4), post-quantum key (triggered check) | no NAT | hard or symmetric NAT | PASS |
+| easy | easy, **routers without a WAN firewall** (informational) | no connection (exit 5) | easy NAT | easy NAT | explained above |
+
+No cell needs WSL: all of them run on the CI runner. The earlier WSL run
+(2026-11-23) covered none:none only, because WSL had no iptables.
 
 ## 5. Reading failures
 
@@ -244,7 +289,17 @@ share a message:
 | `This invite has expired …` / `… already been used.` | 4 | Older than 10 minutes, or someone already joined | New invite |
 | `Your public network address changed while waiting …` | 4 | The inviter's NAT mapping changed during the wait | New invite |
 | `The connection to your peer was lost …` | 8 | Nothing heard for 60 s | Check both connections |
-| `Your peer ended the session.` | 7 | The other side pressed Ctrl+C | — |
+| `Your peer ended the session.` | 7 | The other side pressed Ctrl+C or ran `postqpn down` | — |
+| `Stopped by postqpn down. The tunnel is closed and the keys were erased from memory.` | 0 | You ran `postqpn down` on this device | — |
+| `Creating the tunnel needs administrator rights.` | 9 | Phase 3 build without admin rights | `sudo` / "Run as administrator", or `--no-tunnel` |
+| `The tunnel driver is missing: …` | 11 | Windows: no `wintun.dll` next to the `.exe`; Linux: no `/dev/net/tun` | Put `wintun.dll` next to `postqpn.exe` (dist/phase3 does) |
+| `No free private address range for the tunnel: 10.77.0.0/24 and all 7 alternatives are already used …` | 11 | Another VPN or network uses every candidate (PROTOCOL.md 9.8) | Disconnect it, or `--overlay` with the same free private range on both devices |
+| `The two devices were given different --overlay ranges.` | 11 | Both used `--overlay`, with different values | Same value on both, or none |
+| `The --overlay range chosen on the other device is already used on this device.` | 11 | The peer's forced range collides here | Another range on the other device |
+| `The other device runs without a tunnel (--no-tunnel, or a phase 2 build) …` | 11 | One side has no tunnel | Both with a tunnel, or both `--no-tunnel` |
+| `The two devices could not agree on the tunnel's address range within 10 seconds …` | 11 | The OVERLAY exchange failed although the key exchange worked | Retry; check for heavy packet loss |
+| `The WireGuard tunnel could not be started, although the post-quantum key exchange worked.` | 11 | Interface or WireGuard start failed | Report it with OS and version |
+| `Your peer stopped the session because its tunnel could not start.` | 7 | The other device hit one of the exit-11 errors (CLOSE reason 4) | Read the other screen |
 
 Every failure also prints its exit code, for example `(exit code 6)`.
 While a session waits for its first post-quantum exchange, `postqpn status`
@@ -271,26 +326,46 @@ Namecheap test of section 3 works either way.
 
 ### On two computers
 
-Same steps as section 3, but run as administrator:
+The owner's step-by-step version (a Mac invites, a Windows PC joins, with
+exact commands and expected output) is
+[OWNER_TASKS.md, T3 and T4](OWNER_TASKS.md#t3--real-windows-pc-tunnel-with-wintun-phase3-build).
+In short, same steps as section 3 with the binaries from `dist/phase3/`, run
+as administrator:
 
-- Linux/macOS: `sudo ./postqpn invite --url https://YOURDOMAIN/pq/` and
-  `sudo ./postqpn join "…"`.
-- Windows: open the terminal with **Run as administrator**, and put
-  `wintun.dll` next to `postqpn.exe`. Get it from https://www.wintun.net/
-  (`wintun-0.14.1.zip`, SHA-256
+- Linux/macOS: `sudo ./postqpn-phase3-… invite --text` and
+  `sudo ./postqpn-phase3-… join "PQN1-…"`.
+- Windows: open the terminal with **Run as administrator** and use the
+  `dist\phase3\windows-amd64\` (or `windows-arm64\`) folder, where
+  `wintun.dll` already sits next to the `.exe`. Its source: Wintun 0.14.1
+  from https://www.wintun.net/ (`wintun-0.14.1.zip`, SHA-256
   `07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51`),
-  folder `bin/amd64` (or `bin/arm64`).
+  checked by `scripts/dist.sh`.
 
 After `✔ Post-quantum key established` both windows print
+`✔ Using overlay 10.77.0.1/24.` (the joiner: `10.77.0.2/24`) and
 `✔ Tunnel up on …: this device is 10.77.0.1, your peer is 10.77.0.2` (or the
 other way round). Then:
 
 - from A: `ping 10.77.0.2`; from B: `ping 10.77.0.1`;
 - any program works across the tunnel, for example a file share or
   `python3 -m http.server --bind 10.77.0.2` on B and a browser on A;
-- `postqpn status` shows the tunnel line, the last WireGuard handshake, and
-  the post-quantum epoch going up about every 2 minutes. Each new epoch's key
-  becomes WireGuard's pre-shared key at that moment (PROTOCOL.md 9.7).
+- `postqpn status` shows the tunnel line, the overlay range, the last
+  WireGuard handshake, and the post-quantum epoch going up about every 2
+  minutes. Each new epoch's key becomes WireGuard's pre-shared key at that
+  moment (PROTOCOL.md 9.7). `postqpn status --report FILE` writes the same,
+  redacted;
+- `postqpn down` stops the session from another terminal: CLOSE to the
+  peer, keys erased, interface removed.
+
+**Address range.** By default the tunnel uses 10.77.0.0/24 (inviter `.1`,
+joiner `.2`). If that range is already used on either device (an interface
+address inside it, or a route of /8 or longer overlapping it), both devices
+pick the same alternative and say why:
+`✔ Using overlay 10.83.6.1/24 (10.77.0.0/24 was in use on this machine).`
+To choose a range yourself, give the same `--overlay` on both devices, for
+example `--overlay 10.123.0.0/24`. It must be a private IPv4 range (inside
+10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16) from /8 to /30, written as its
+network address. PROTOCOL.md section 9.8 has the rules.
 
 Failures specific to the tunnel have their own exit codes: 9 (no
 administrator rights) and 11 (driver missing, address range already in use,
@@ -304,8 +379,13 @@ post-quantum failures (6).
 | WireGuard on the socket mux | `go test ./internal/tunnel` (no admin) | Two real wireguard-go devices on in-memory interfaces: traffic flows; control datagrams still arrive while WireGuard's bind is closed; one side alone on a new PSK blocks the tunnel, both on it restores it |
 | PSK follows every epoch | `go test ./internal/session -run TestWireGuardPSKFollowsEveryEpoch` | After every install, both WireGuard devices hold exactly that epoch's `wgpsk`, never the previous one |
 | Selftest | `postqpn selftest` (no admin) | The whole stack, now including 3 packets each way through WireGuard |
-| Real interface | `POSTQPN_TUN_TEST=1` + admin: `go test -c ./internal/tunnel`, then run the binary with `-test.run TestRealInterface` | The OS's own `ping` crosses this system's real tunnel interface (`pqn0` / Wintun / `utun`) and our address configuration. CI runs it on Linux, Windows and macOS |
-| Linux namespaces | `sudo scripts/natlab.sh tunnel` (`TUNNEL_SECONDS=2100` for the 35-minute run) | Two real kernel interfaces, ping both ways, a 100 MB transfer with SHA-256 check, optional continuous ping across ~15 key refreshes |
+| Real interface | `POSTQPN_TUN_TEST=1` + admin: `go test -c ./internal/tunnel`, then run the binary with `-test.run TestRealInterface` | The OS's own `ping` crosses this system's real tunnel interface (`pqn0` / Wintun / `utun`) and our address configuration. CI runs it on all six targets |
+| Overlay selection | `go test ./internal/overlay ./internal/session -run Overlay` | A fake route table with 10.77.0.0/24 on A: both peers pick the same next range and say why; forced ranges; a peer without a tunnel; a peer forcing a public range is rejected |
+| Passive side sends first | `go test ./internal/tunnel -run TestPassiveSideDataBeforeHandshake` | An application on I sends before R's tunnel exists: the packet arrives 1–3 ms after R starts (5.2 s if I were allowed to initiate) |
+| Hand-over race | `go test ./internal/mux -run TestEarlyHandoverRace` | No WireGuard datagram is stranded in the early buffer while the device starts |
+| `postqpn down` | `go test ./internal/session -run TestDownErasesKeys`; `go test ./cmd/postqpn -run TestDownCommand` | Both sessions end, keys cleared, `status --report` written first |
+| Linux namespaces | `sudo scripts/natlab.sh tunnel` (`TUNNEL_SECONDS=2100` for the 35-minute run; `NATLAB_PCAP=file.pcap` to capture the "Internet" link) | Two real kernel interfaces, ping both ways, a 100 MB transfer with SHA-256 check, optional continuous ping across ~15 key refreshes; ends with `RESULT: PASS` or `RESULT: FAIL` |
+| Packet capture | `python tools/pcapcheck.py file.pcap` (CI job `natlab`) | Every captured packet is WireGuard, PostQPN control or STUN, apart from link housekeeping (ARP, IPv6 neighbour discovery, ICMP port unreachable); at least 90 MiB of WireGuard traffic proves the transfer was captured |
 
 ### Results
 
@@ -316,7 +396,9 @@ post-quantum failures (6).
 | OS `ping` through the real interface (`TestRealInterface`) | Linux (WSL2) | 4/4 |
 | Same, in CI (run 45180411781) | Linux `pqn0`, Windows Wintun `PostQPN`, macOS `utun4` | 4/4 on each. WireGuard handshake 10 / 11 / 12 ms after both devices were up; the OS's first ping reached the peer after 31 / 22 / 12 ms |
 | 37.6 minutes with continuous ping (`TUNNEL_SECONDS=2100`) | WSL2 namespaces, 2026-11-23 | **19 post-quantum epochs** (18 PSK switches, one about every 2 min); continuous ping through the tunnel **1012/1012, 0 % loss**; no warnings; clean end (exit 0). The 100 MB transfer at the start: 0.59 s, SHA-256 match |
-| Two physical computers, Windows and macOS | Owner | pending |
+| Real interface in CI on all six targets | ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel | 4/4 on each (every run since 45199874617) |
+| Tunnel through the NAT lab with packet capture (CI run 45199874617) | GitHub `ubuntu-latest`, namespaces | Ping 5/5 both ways; 100 MB in 1.5 s (~540 Mbit/s), SHA-256 match; capture: **90 418 WireGuard, 282 PostQPN control, 4 STUN packets**, plus 10 ARP, 15 IPv6 ND/MLD and 2 ICMP port-unreachable; nothing else. 0 packets dropped by the kernel |
+| Two physical computers, Windows and macOS | Owner (OWNER_TASKS.md T3, T4) | pending |
 
 **Startup delays found and fixed in Phase 3.** The first CI runs of the
 real-interface test showed the first packets 4–5 s late on all three
@@ -333,5 +415,19 @@ operating systems. There were three separate causes:
 3. Windows ran duplicate-address detection on the new adapter and dropped
    the first packets. It is now turned off for the PostQPN adapter.
 
-Regression tests: `TestStartupGap`, `TestStartupInterfaceFlap` (2 s limit)
-and the two timings in `TestRealInterface`.
+Two more, found later by CI (2026-11-23/24):
+
+4. A race in the hand-over from "hold early datagrams" to "deliver": a
+   datagram that arrived while the device was being activated could be held
+   after the buffer was released, and stayed there. R's first initiation was
+   lost and the handshake needed WireGuard's 5 s retry (macOS, twice). The
+   decision and the release now happen under one lock
+   (`TestEarlyHandoverRace`).
+5. With the overlay exchange, I's tunnel often starts *before* R's. An
+   application on I that sent early made I's WireGuard start its own
+   handshake, which crossed R's; under the race detector the 5 s retries
+   kept crossing. I's tunnel now holds its outgoing packets until it has
+   answered R's first initiation (`TestPassiveSideDataBeforeHandshake`).
+
+Regression tests: `TestStartupGap`, `TestStartupInterfaceFlap` (2 s limit),
+the two timings in `TestRealInterface`, and the two tests above.

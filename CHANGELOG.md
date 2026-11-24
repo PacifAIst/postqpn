@@ -5,7 +5,32 @@ semantic versioning from the first release.
 
 ## Unreleased
 
-### Phase 3: the data plane (in progress, 2026-11-23)
+### Phase 3: the data plane (owner gate pending, 2026-11-24)
+
+Added on 2026-11-23/24:
+
+- Overlay range agreement (PROTOCOL.md 9.8, row 14): eight candidate /24s
+  derived from the transcript, an 8-byte OVERLAY message (0x59), one
+  deterministic choice on both devices, interface addresses and route tables
+  on Linux, macOS and Windows, `--overlay CIDR` (private ranges only), and
+  `✔ Using overlay …` with the reason in the output and in `status`.
+- CLOSE reason 4 (tunnel failed): the peer stops at once.
+- `postqpn down`: stops the session from another terminal, erases keys,
+  removes the interface.
+- `--report FILE` on `invite`, `join`, `stun` and `status`: a redacted copy
+  (no codes, `#k=` secret, domain or public IPs).
+- `scripts/dist.sh`: the owner's test binaries in `dist/phase2` (no tunnel)
+  and `dist/phase3` (with `wintun.dll`), with README.txt and SHA256SUMS.
+- CI on six targets; race detector on three; NAT-lab matrix, a real tunnel
+  with a 100 MB transfer and a packet-capture check on a GitHub runner.
+- Fixed: a race in the mux's early-datagram hand-over that could lose the
+  first handshake; crossing handshakes when the passive side sends first; the
+  NAT lab's routers lacked a WAN firewall; the hard-NAT verdict promised too
+  much.
+- Protocol frozen for external review (commit 62f688b).
+- Binary size (stripped): 6.5 to 7.2 MiB.
+
+Earlier in Phase 3 (2026-11-23):
 
 - wireguard-go (pinned `b3bc704ef0ee`) runs on PostQPN's own UDP socket
   through `mux.Bind` (`conn.Bind`); closing WireGuard's bind never silences
@@ -38,8 +63,9 @@ semantic versioning from the first release.
 - Inviter keeps its NAT mapping alive with STUN every 20 s and notices
   when its public address changes; pasted reply codes may be wrapped over
   several lines.
-- Path discovery: ICE-style triggered checks (PROTOCOL.md 8.4), so a
-  public peer and a symmetric-NAT peer still find each other.
+- Path discovery: ICE-style triggered checks (PROTOCOL.md 8.4; RFC 8445
+  section 7.3.1.4), so a public peer and a symmetric-NAT peer still find
+  each other.
 - Round-0 diagnosis: "one-way path" (exit 5) versus "large packets dropped"
   (exit 6); CLOSE reasons are shown to the peer.
 - `scripts/natlab.sh` + `tools/natlab-stun`: network-namespace NAT lab.

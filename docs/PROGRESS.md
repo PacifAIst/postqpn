@@ -11,35 +11,60 @@ and open questions between work sessions. The brief itself
 | 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
-| 3: data plane (wireguard-go, TUN) | **In progress**, approved 2026-11-23 *on condition* of the gate items below. If a gate item fails: **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
-| 4–6 | Not started | — |
+| 3: data plane (wireguard-go, TUN) | **Everything Claude can do is done** (2026-11-24). Waiting on the owner: T1, T3, T4, T5 below. Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 4–6 | Not started. Phase 4 items (mailbox, relay, UPnP/PCP, daemon split, exit node) wait for the Phase 3 STOP | — |
 
-### Phase 3 gate items (all must pass before Phase 3's STOP)
+## Waiting on owner
+
+Same numbering and titles as [OWNER_TASKS.md](OWNER_TASKS.md), which has
+the steps. Results go to [owner-results/](owner-results/). Resume phrase:
+**"Phase 3 gate results ready"**.
+
+| Task | Title | Status |
+|---|---|---|
+| T1 | Namecheap test: pairing across two networks (phase2 build) | Waiting |
+| T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
+| T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
+| T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
+| T5 | Send the protocol review request | Waiting |
+| T6 | Send the legal review request (Wintun exception and CLA) | Waiting |
+
+### Phase 3 gate items
 
 | Item | Who | Status |
 |---|---|---|
-| Namecheap test, docs/TESTING.md section 3 | Owner | Waiting for the owner's result |
-| NAT-lab matrix (easy/hard combinations), results in docs/TESTING.md section 4 | Owner installs `iptables` in WSL, then the agent re-runs `scripts/natlab.sh` | Waiting for iptables. A failing cell is a Phase 3 *finding*, not a blocker |
-| Race detector green in CI on Linux (`go test -race ./...`) | Agent, after the first push | **Passed.** First run (45172428672) found a data race in a *test* (localstatus) and a macOS socket-path issue; both fixed; run 45172884408 green on every job, `-race` clean on all packages |
-| x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Agent | Documented; switch on or after 2026-11-25 |
-| Binary size per OS/arch in the Phase 3 report (brief section 9) | Agent | With wireguard-go: windows/amd64 6.87 MiB, windows/arm64 6.21, linux/amd64 6.70, linux/arm64 6.19, darwin/arm64 6.24, darwin/amd64 6.75 (Phase 1+2: 5.6–6.3 MB) |
+| Namecheap test, docs/TESTING.md section 3 | Owner (T1) | Waiting |
+| NAT-lab matrix (easy/hard combinations) | CI (job `natlab`) | **Passed**: all six cells match theory (run 45199874617 onward). Found and fixed a lab-model flaw (routers without a WAN firewall turn easy:easy symmetric; TESTING.md section 4) |
+| Race detector green in CI | CI (job `race`, Linux amd64 and arm64, macOS arm64) | **Passed**. It found two real startup races this session, both fixed (see the session log) |
+| x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | Recorded; **switch on or after 2026-11-25, not before** (owner: no silent bump) |
+| Binary sizes per OS/arch (brief section 9) | Claude | Below |
+| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol **frozen** at commit `62f688b`; request ready |
 
-### Phase 3 work status
+### Phase 3 acceptance items
 
 | Item | Status |
 |---|---|
-| PSK install timing specified (PROTOCOL 9.7) + state-transition vectors | Done |
-| `conn.Bind` signatures and plan (ARCHITECTURE 4.3) | Done |
-| Exact pins (DEPENDENCIES 4) | Done |
-| `mux.Bind`, `internal/tunnel`, session integration, `--no-tunnel` | Done |
-| Linux: real interfaces in namespaces, ping, 100 MB transfer | Done (see TESTING 6) |
-| Real-interface test in CI on Linux, Windows, macOS | **Done**: run 45180411781 green; handshake 10–12 ms, OS ping's first packet 12–31 ms on all three |
-| 30+ minute epoch run with continuous ping | **Done**: 37.6 min, 19 epochs, 1012/1012 pings, 0 % loss |
-| Overlay address agreement (PROTOCOL 9.8, row 14) | **Needs owner approval**; fixed 10.77.0.1/.2 meanwhile |
-| Tests on physical Windows and macOS machines | Owner (needs admin; Windows needs wintun.dll) |
-| `postqpn down` | Needs the Phase 4 daemon; Ctrl+C tears down (CLOSE, device closed, keys erased) |
+| WireGuard on the socket mux, PSK from every epoch, tunnel only after `psk_1` | Done (PROTOCOL 9.7; tests) |
+| Overlay range selection (row 14, approved with conditions) | **Done**: deterministic, interface addresses + route table (Linux, macOS, Windows), logged `✔ Using overlay …`, in `status`, `--overlay` (RFC 1918 only), clear errors, fake-route-table test with two agreeing peers, vectors + Python cross-check |
+| `postqpn down` with key erasure | **Done** (`TestDownErasesKeys`, `TestDownCommand`) |
+| Packet capture: only WireGuard + control packets on the wire | **Done in CI** (job `natlab`, `tools/pcapcheck.py`): 90 418 WireGuard, 282 control, 4 STUN packets, nothing else but ARP/ND/ICMP-unreachable |
+| `status` shows epoch, key age and WireGuard handshake age | Done (`Post-quantum:` and `WireGuard:` lines); `status --report` writes them redacted |
+| go vet (six targets), staticcheck, govulncheck | Clean (CI job `checks`) |
+| Fuzzers on the new parsers, ≥ 5 min each | Done: FuzzBindHandover 5 min 31 s (3.37 M executions, after the handover fix), FuzzProber 13.9 M, FuzzOverlay 28.1 M (re-run after the private-range rule), FuzzControlParser 10.3 M (with OVERLAY 0x59). 30-second runs in CI on every push |
+| CI on all six targets | Done: `test` and `tunnel-os` on ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel |
+| Real interface in CI on all six | Done (`TestRealInterface`: OS ping through `pqn0` / Wintun `PostQPN` / `utun`) |
+| Physical Windows PC and Mac | Owner (T3, T4) |
+| IPv6 inside the tunnel (ULA) | **Not done**: the ULA prefix is derived (9.8, vectors) but not configured; Phase 3 tunnels carry IPv4 only. Not required by the gate; noted for Phase 4 |
 
-## Owner decisions (locked 2026-11-23)
+**Binary sizes** (`-trimpath -ldflags "-s -w"`, commit 62f688b, phase2 and
+phase3 builds differ only in two linker strings): windows/amd64 7.20 MiB,
+windows/arm64 6.52, linux/amd64 7.03, linux/arm64 6.50, darwin/amd64 7.12,
+darwin/arm64 6.56. Plus `wintun.dll` 0.41 MiB (amd64) / 0.21 MiB (arm64)
+next to the Windows binaries. Growth since the first Phase 3 build (6.2–6.9
+MiB): `regexp` for report redaction, the overlay code, and macOS
+`x/net/route`.
+
+## Owner decisions (locked)
 
 | Brief # | Decision |
 |---|---|
@@ -52,35 +77,46 @@ and open questions between work sessions. The brief itself
 | 9 | External review of PROTOCOL.md: **yes, before Phase 3's STOP** |
 | 10 | Website: **English only** |
 | 11 | Trademark/name check: **deferred to Phase 6** (reminder kept here) |
-| — | Extra wireguard-go deps x/net, x/time, google/btree, Wintun loader: **approved**. gVisor: **never in the default build** (verified, DEPENDENCIES.md section 4) |
-| — | Protocol changes in PROTOCOL.md section 15, rows 1–13: **all approved** (row 12, triggered checks, and row 13, round-0 diagnosis with exit 5 vs 6, approved 2026-11-23; keep the regression test that fails without triggered checks) |
+| — | Extra wireguard-go deps x/net, x/time, google/btree, Wintun loader: **approved**. gVisor: **never in the default build** (verified in CI) |
+| — | Protocol changes in PROTOCOL.md section 15, rows 1–14: **all approved**. Row 14 (overlay selection) approved 2026-11-23 with conditions, all met |
+| — | **Protocol frozen after row 14** (2026-11-23). Further changes only when a test forces one, with owner approval and a note to the reviewer. No quiet rows |
+| — | Row 12 citation: RFC 8445 section 7.3.1.4 (triggered checks); RFC 7675 is consent freshness, not used |
+| — | Binary sizes accepted |
+| — | No scope creep into Phase 4 (mailbox, relay, UPnP, daemon split) |
+| — | x/crypto pin: no bump before 2026-11-25 |
 
 Still open from brief section 14: #1 Windows full tunnel (after the Phase 5
 research spike), #6 Store publisher identity.
 
-## Outside actions (tracked here; they do not block the work)
+**For the owner's attention (2026-11-24):** while finishing row 14, Claude
+narrowed it: forced overlay ranges (`--overlay`, and the peer's forced range
+in OVERLAY) must now lie in RFC 1918 private space. Without this a paired
+peer could force a public range, for example `1.1.1.0/30`, and receive this
+device's traffic to that public DNS resolver. No new row; section 15 notes
+it; commit 62f688b; revertible.
 
-1. **Lawyer review** of the Wintun linking exception (end of `LICENSE`,
-   summarised in the README, marked DRAFT) **and of the CLA text**. Chase
-   during Phase 3. The draft names only `wintun.dll`. The owner's wish to
-   also cover "any future non-AGPL system library" conflicts with "only the
-   named library", so the draft requires each future library to be added by
-   name (possible later thanks to the CLA).
-2. **External protocol reviewer**: the owner asked to book one now, so the
-   review lands before Phase 3's STOP. **The agent cannot contact people.** A
-   ready-to-send request is in [REVIEW_REQUEST.md](REVIEW_REQUEST.md);
-   candidates and how to reach them are listed there. The owner sends it.
-3. **CLA text**: choose and publish (for example via CLA Assistant), after the
-   legal review. Then replace the notice at the top of CONTRIBUTING.md.
-4. **Trademark check for "PostQPN"**: Phase 6 (decision #11).
+## Outside actions
+
+Both are owner tasks now: the protocol reviewer is **T5**, the lawyer
+(Wintun exception and CLA) is **T6**. The CLA text is chosen after T6, then
+CONTRIBUTING.md's notice is replaced. The trademark check for "PostQPN" is
+Phase 6 (decision #11).
 
 ## Technical notes for the next session
 
 - **GO-2026-5932** (module-level govulncheck note on x/crypto's unused
   `openpgp` package): decided, do not re-discuss. See DEPENDENCIES.md
   section 3.
-- **Race detector**: not available on the Windows dev machine (needs cgo and
-  gcc); it runs in CI on Linux.
+- **x/crypto v0.59.0**: switch on or after 2026-11-25 (two-week rule), with
+  govulncheck and the full test run. Not before.
+- **Race detector locally**: Windows has no cgo toolchain. For a local
+  `-race` run, a checksum-verified portable Go 1.27.4 in WSL `/tmp` works
+  (WSL has gcc); nothing needs installing. CI runs `-race` on three targets.
+- **WSL stops when idle and clears `/tmp`**: chain setup and run in one
+  `wsl.exe` call.
+- **dist/**: `bash scripts/dist.sh` (refuses to run with uncommitted Go
+  changes). The owner's documents name the build commit (`62f688b`); update
+  OWNER_TASKS.md if the binaries are rebuilt.
 
 ## Deviations from the brief (all approved)
 
@@ -89,21 +125,28 @@ Implementation-level choices:
 
 - `internal/mux` and `internal/punch` were built in Phase 1 (brief: Phase 2)
   because the selftest runs over real loopback sockets.
-- New packages beyond the brief's layout: `internal/session` (Phase 0
-  decision) and `internal/localstatus` (Phase 2, for `postqpn status`).
+- New packages beyond the brief's layout: `internal/session` (Phase 0),
+  `internal/localstatus` (Phase 2), `internal/overlay` (Phase 3, row 14).
 - Selftest uses a 250 ms pump interval (spec: 120 s) so three epochs take
   about a second. Every other value is the specification's.
 - Session-level timer not in the protocol: 60 s without any authenticated
   packet from a locked peer ends the session (exit 8).
+- `postqpn down` exists in Phase 3 (the brief places the daemon in Phase 4):
+  it reaches the running session through the local status socket.
+- The passive WireGuard side holds its outgoing packets until it has
+  answered R's first handshake (PROTOCOL 9.7); an implementation rule, no
+  wire change.
 
 ## Environment notes (dev machine)
 
 - System Go is 1.26.5; `go.mod`'s toolchain line downloads go1.27.4
   automatically (module cache, nothing installed system-wide).
 - staticcheck v0.8.2 and govulncheck v1.9.0 in `%USERPROFILE%\go\bin`.
-- WSL2 Ubuntu: no Go and no iptables yet (the owner installs iptables).
-  Root, network namespaces and kernel NAT work; Linux binaries are
-  cross-compiled on Windows for the NAT lab.
+- WSL2 Ubuntu: no Go and no iptables (T2 is no longer needed). Root,
+  network namespaces and kernel TUN work; Linux binaries are cross-compiled
+  on Windows.
+- Windows is in Spanish: owner instructions give Spanish UI labels and
+  `ping` output too. Windows PowerShell 5.1 is the default shell.
 - Git: repo-local identity `PacifAIst` /
   `226124819+PacifAIst@users.noreply.github.com`; `core.autocrlf=false` with
   `.gitattributes` forcing LF.
@@ -115,40 +158,52 @@ Implementation-level choices:
 - **2026-11-23, Phase 0**: verified toolchain and APIs; wrote the design
   documents and skeleton. Approved by the owner with decisions (above).
 - **2026-11-23, Phase 1**: implemented `pqkex`, `ctrl`, `bundle`, `stun`,
-  `mux`, `punch`, `ui`, `session`; `postqpn selftest` and `postqpn stun`
-  (tested against Google's and Cloudflare's STUN servers: easy NAT
-  detected). Test vectors generated (deterministic) and cross-checked by an
-  independent stdlib-only Python script. Fuzzing: bundle 22.0 M, STUN 23.1 M,
-  control 13.0 M executions in 6 minutes each, no crashes. Session tests:
-  selftest with a secret-leak scan of all output and status, round-0 failure
-  visibility, 30-minute fail-closed (shortened timers), no-path; 10 repeated
-  runs pass. staticcheck clean; govulncheck: 0 affecting vulnerabilities.
-- **2026-11-23, Phase 2**: `invite` (file and text), `join` (link and
-  text), `status`; `rendezvous`, `localstatus`; STUN mapping refresh and
-  change detection; wrapped-paste tolerance. End-to-end tests run the real
-  command code for text mode and for file mode through a local web server
-  (which proves the `#k=` fragment never reaches it); an opt-in live test
-  with real STUN servers and interfaces passed (easy NAT, LAN path). Found and
-  fixed a path-discovery gap (public peer + symmetric-NAT peer) with ICE-style
-  triggered checks; the regression test fails without the fix. Refined the
-  round-0 diagnosis (one-way path vs large packets) and CLOSE reasons. NAT
-  lab written; `none:none` connected in WSL2 (NAT scenarios wait for
-  iptables). Mux classifier fuzzed 5 min (56.8 M executions, clean). Binary
-  sizes 5.6 to 6.3 MB.
+  `mux`, `punch`, `ui`, `session`; `postqpn selftest` and `postqpn stun`.
+  Test vectors (deterministic) cross-checked by a stdlib-only Python script.
+  Fuzzing: bundle 22.0 M, STUN 23.1 M, control 13.0 M executions, no
+  crashes.
+- **2026-11-23, Phase 2**: `invite` (file and text), `join`, `status`;
+  `rendezvous`, `localstatus`; triggered checks (row 12); round-0 diagnosis
+  (row 13); NAT lab; binary sizes 5.6 to 6.3 MB.
 - **2026-11-23, owner review**: Phases 1 and 2 accepted; #12 and #13
-  approved; repository stays public; Phase 3 approved conditionally (gate
-  above). CONTRIBUTING.md now carries the owner's "CLA not yet in effect"
-  notice. Exit codes added to every printed failure and to `postqpn status`
-  (waiting-pq lists exit 6 and exit 5; ended sessions show their exit code).
-- **2026-11-23, Phase 3 (in progress)**: pushed Phases 1–2 (CI race gate
-  passed after fixing a test race and a macOS socket-path limit). Phase 3
-  design: PSK install timing (PROTOCOL 9.7) with 9 hand-written
-  state-transition vectors, `conn.Bind` plan, exact pins, overlay proposal
-  (row 14, awaiting approval). Code: `mux.Bind`, `internal/tunnel` (Linux,
-  Windows, macOS), session integration, `--no-tunnel`, selftest over
-  WireGuard. Linux in WSL namespaces: ping 0 % loss, 100 MB transfer with
-  SHA-256 match (~1.4 Gbit/s), 37.6-minute run with 19 epochs and 1012/1012
-  pings. CI real-interface test green on all three OSes after fixing three
-  startup-delay causes (crossing handshakes, initiation lost before the
-  peer existed or ran, Windows duplicate-address detection); see TESTING 6.
-  Binary 6.2–6.9 MiB.
+  approved; repository public; Phase 3 approved conditionally.
+- **2026-11-23, Phase 3 (part 1)**: PSK install timing with 9 hand-written
+  vectors; `mux.Bind`, `internal/tunnel` (Linux, Windows, macOS), session
+  integration, `--no-tunnel`; WSL namespaces: ping, 100 MB transfer, 37.6
+  minutes with 19 epochs and 0 % loss; CI real-interface test green after
+  fixing three startup-delay causes.
+- **2026-11-23/24, Phase 3 (part 2, owner's wrap-up list)**:
+  - Row 14 built as approved: `internal/overlay` (candidates, collision
+    check, 8-byte OVERLAY 0x59, symmetric choice, `--overlay`), route
+    tables on all three OSes, CLOSE reason 4, vectors + Python check;
+    PROTOCOL.md updated and **frozen** (header, section 15 note, row 12
+    citation fixed).
+  - `postqpn down` (key erasure), `--report FILE` (redacted; invite, join,
+    stun, status), the phase2 test build (`-X main.testBuild=no-tunnel`),
+    `scripts/dist.sh`, `dist/phase2` and `dist/phase3`.
+  - CI: six targets for `test` and `tunnel-os`; `race` on three; `checks`
+    with vet on six targets and short fuzz runs; `natlab` with the full
+    matrix, an informational no-firewall run, a real tunnel with a 100 MB
+    transfer and a packet capture checked by `tools/pcapcheck.py`; results
+    in the job summary and the `natlab-results` artifact.
+  - Bugs found by CI and fixed: (1) a check-then-act race in the mux's early
+    WireGuard buffer stranded R's first handshake initiation (macOS, 5 s
+    delay); `TestEarlyHandoverRace` reproduced it (16 stranded in 500) and
+    passes now. (2) Crossing handshakes when an application on the passive
+    side sends before R's initiation arrives (race job on arm64);
+    reproduced locally under `-race` with CPU contention, diagnosed with
+    wireguard-go's verbose log; fixed by holding the passive side's
+    outgoing packets until its first handshake response;
+    `TestPassiveSideDataBeforeHandshake` (1–3 ms vs 5.2 s without the fix);
+    0 failures in 140 contended race runs. (3) The NAT lab's routers had no
+    WAN firewall, which turns easy:easy symmetric through a confirmed
+    conntrack entry; fixed in the lab, the old behaviour kept as an
+    informational CI run.
+  - Found while writing the threat model and fixed: forced overlay ranges
+    could be public (see "For the owner's attention").
+  - Corrected the hard-NAT verdict text (it promised connections to easy
+    NATs that the lab shows fail).
+  - Owner documents: [OWNER_TASKS.md](OWNER_TASKS.md) (T1–T6),
+    [owner-results/](owner-results/) templates,
+    [REVIEW_REQUEST.md](REVIEW_REQUEST.md) (send-ready, verified contact
+    routes), [LEGAL_REVIEW_REQUEST.md](LEGAL_REVIEW_REQUEST.md).
