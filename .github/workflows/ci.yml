@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 name: ci
 
 on:
@@ -79,7 +79,7 @@ jobs:
           done; done
       - name: SPDX header on every Go file
         run: |
-          bad=$(git ls-files '*.go' | while read -r f; do head -1 "$f" | grep -qx '// SPDX-License-Identifier: AGPL-3.0-only' || echo "$f"; done)
+          bad=$(git ls-files '*.go' | while read -r f; do head -1 "$f" | grep -qx '// SPDX-License-Identifier: MIT' || echo "$f"; done)
           test -z "$bad" || { echo "$bad"; exit 1; }
       - name: independent test-vector check (Python standard library only)
         run: python3 -I tools/vectorcheck.py testdata/vectors

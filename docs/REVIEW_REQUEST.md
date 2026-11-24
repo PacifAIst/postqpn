@@ -30,7 +30,7 @@ can pay for an audit by Radically Open Security.
 
 ## 2. The e-mail
 
-**Subject:** Request for a two-week review of a small post-quantum WireGuard PSK protocol (PostQPN, AGPL)
+**Subject:** Request for a two-week review of a small post-quantum WireGuard PSK protocol (PostQPN, MIT)
 
 **Attachments:** `docs/PROTOCOL.md`, `docs/THREAT_MODEL.md`
 
@@ -38,7 +38,7 @@ can pay for an audit by Radically Open Security.
 
 > Hello,
 >
-> I develop PostQPN, an open-source (AGPL-3.0) tool that connects a
+> I develop PostQPN, an open-source (MIT) tool that connects a
 > person's own devices through WireGuard without any coordination server.
 > Two devices pair through a small encrypted invite file placed on any web
 > space, find a direct path with STUN and hole punching, and then run an

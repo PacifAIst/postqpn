@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package ui holds every message a user can see: one plain-English line per
 // step, and for every problem a "what happened" plus a "what you can do" line

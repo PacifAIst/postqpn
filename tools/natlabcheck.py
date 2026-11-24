@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 """Compare the NAT lab matrix (output of scripts/natlab.sh) with what theory
 predicts (docs/TESTING.md section 4) and print one verdict per cell.
 

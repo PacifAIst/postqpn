@@ -27,7 +27,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
 | T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
 | T5 | Send the protocol review request | Waiting |
-| T6 | Send the legal review request (Wintun exception and CLA) | Waiting |
+| T6 | Legal review request — NOT NEEDED | **Not needed**: relicensed to MIT on 2026-11-24, so there is no Wintun exception and no CLA (results filled in) |
 
 ### Phase 3 gate items
 
@@ -70,8 +70,8 @@ MiB): `regexp` for report redaction, the overlay code, and macOS
 |---|---|
 | 2 | Linux package repository: **openSUSE Build Service** (Phase 5); GitHub Releases always carries the files too |
 | 3 | Repository visibility: **public** (owner, 2026-11-23: "It's public — leave it") |
-| 4 | Contributions: **CLA** (not DCO). Until the CLA text has passed legal review, CONTRIBUTING.md asks for no pull requests or patches |
-| 5 | SPDX: **AGPL-3.0-only** |
+| 4 | Contributions: **under the MIT License, no CLA** (owner, 2026-11-24; replaces the earlier CLA decision). CONTRIBUTING.md accepts pull requests; larger changes start with an issue |
+| 5 | Licence and SPDX: **MIT** (owner, 2026-11-24: "do all MIT, I don't want legal burden"; was AGPL-3.0-only). The draft Wintun exception is removed |
 | 7 | Exit-node mode: **included in Phase 4** |
 | 8 | macOS: **Homebrew tap only**; Apple Developer account deferred |
 | 9 | External review of PROTOCOL.md: **yes, before Phase 3's STOP** |
@@ -97,23 +97,17 @@ it; commit 62f688b; revertible.
 
 ## Outside actions
 
-Both are owner tasks now: the protocol reviewer is **T5**, the lawyer
-(Wintun exception and CLA) is **T6**. The CLA text is chosen after T6, then
-CONTRIBUTING.md's notice is replaced. The trademark check for "PostQPN" is
+The protocol reviewer is owner task **T5**. No legal review is needed any
+more (T6): on 2026-11-24 the owner relicensed PostQPN to MIT, which removed
+the draft Wintun exception and the CLA. The trademark check for "PostQPN" is
 Phase 6 (decision #11).
 
-**Open owner decision: keep or withdraw the Wintun exception (2026-11-24).**
-The owner asked to withdraw it if Wintun's licence permits bundling. Re-read
-from the zip: it does (clause 3d carve-out; PostQPN's loader uses only the
-14 `wintun.h` functions). But the exception answers a different question,
-the AGPL's own Corresponding Source rule for a non-system DLL, which matters
-for anyone else who passes on the Windows package. Claude recommends keeping
-it and has **not** withdrawn it; LICENSE is unchanged. README,
-DEPENDENCIES.md section 5 and the T6 e-mail now separate the two questions.
-If the owner still wants it withdrawn: delete the section after the `=` line
-in LICENSE, the README paragraph, question 1 of the T6 e-mail, and update
-DEPENDENCIES.md section 5. Not a protocol change; the freeze at 62f688b is
-unaffected.
+**Relicensing to MIT (2026-11-24).** Asked by the owner. Valid because the
+owner was the only copyright holder (no outside contributions were ever
+accepted). Copies obtained earlier under the AGPL stay AGPL for whoever has
+them; that changes nothing in practice. Not a protocol change; the freeze at
+62f688b and the dist/ builds from 62f688b are unaffected (the binaries
+contain no licence text).
 
 ## Technical notes for the next session
 
@@ -130,6 +124,11 @@ unaffected.
 - **dist/**: `bash scripts/dist.sh` (refuses to run with uncommitted Go
   changes). The owner's documents name the build commit (`62f688b`); update
   OWNER_TASKS.md if the binaries are rebuilt.
+- **Release packages (Phase 5)**: every binary package must carry PostQPN's
+  `LICENSE` and the notices of what is compiled in (wireguard-go MIT; Go and
+  `golang.org/x/*` BSD-3-Clause; Wintun Go loader MIT), plus
+  `wintun-LICENSE.txt` next to `wintun.dll`. `dist.sh` ships only the
+  Wintun licence today, which is fine for the owner's own test builds.
 
 ## Deviations from the brief (all approved)
 
@@ -219,4 +218,12 @@ Implementation-level choices:
   - Owner documents: [OWNER_TASKS.md](OWNER_TASKS.md) (T1–T6),
     [owner-results/](owner-results/) templates,
     [REVIEW_REQUEST.md](REVIEW_REQUEST.md) (send-ready, verified contact
-    routes), [LEGAL_REVIEW_REQUEST.md](LEGAL_REVIEW_REQUEST.md).
+    routes), LEGAL_REVIEW_REQUEST.md (removed on 2026-11-24 with the move
+    to MIT).
+- **2026-11-24, licence**: Wintun's Prebuilt Binaries License re-read
+  clause by clause (it allows shipping the DLL; PostQPN uses only the 14
+  `wintun.h` functions). The owner then relicensed PostQPN to **MIT** to
+  avoid legal work: LICENSE, 91 SPDX headers, the CI header check, README,
+  CONTRIBUTING (no CLA, pull requests accepted), DEPENDENCIES section 5;
+  draft Wintun exception, legal request and T6 dropped. No code or protocol
+  change.

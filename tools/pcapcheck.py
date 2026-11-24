@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 """Check a packet capture taken on the NAT lab's "Internet" link during a
 tunnel session (scripts/natlab.sh tunnel, NATLAB_PCAP=...).
 

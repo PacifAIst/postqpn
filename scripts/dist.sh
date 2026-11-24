@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 #
 # Builds the owner's test binaries (docs/OWNER_TASKS.md) into dist/, which is
 # never committed and never published as a release:

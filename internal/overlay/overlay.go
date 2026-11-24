@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package overlay chooses the tunnel's private address range so that both
 // peers agree, even when the default range is already used on one of them

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 """Independent check of PostQPN's test vectors, written from docs/PROTOCOL.md.
 
 Uses only the Python standard library (hashlib, hmac, base64, struct), so it

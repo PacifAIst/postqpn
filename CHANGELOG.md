@@ -5,6 +5,17 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Licence: MIT (2026-11-24)
+
+- Relicensed from AGPL-3.0-only to the **MIT License** by the owner, then
+  the only copyright holder. `LICENSE`, every SPDX header, the CI header
+  check, README and CONTRIBUTING updated. No code or protocol change.
+- The draft Wintun linking exception is removed: MIT has no source-code
+  rule for libraries shipped alongside, so it is not needed. `wintun.dll`
+  still ships unmodified under its own Prebuilt Binaries License.
+- No CLA: contributions are accepted under the MIT License.
+- The legal review request (owner task T6) is withdrawn.
+
 ### Phase 3: the data plane (owner gate pending, 2026-11-24)
 
 Added on 2026-11-23/24:

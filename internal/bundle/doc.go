@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package bundle builds and parses the encrypted rendezvous messages: the
 // invite (inviter to joiner) and the reply (joiner to inviter), in their

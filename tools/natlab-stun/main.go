@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Command natlab-stun is a minimal RFC 8489 Binding responder used only by
 // the NAT lab (scripts/natlab.sh), which has no Internet access. It answers

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package session runs one pairing from start to finish: it owns the socket
 // mux, the control channel, path discovery, the PSK pump and the encrypted

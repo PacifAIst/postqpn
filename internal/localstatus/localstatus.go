@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package localstatus lets `postqpn status` read the state of sessions
 // running on this device, before the Phase 4 background service exists

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package mux owns the UDP socket (one per address family, same port) and
 // demultiplexes every datagram into STUN, WireGuard or PostQPN control

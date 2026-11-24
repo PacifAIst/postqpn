@@ -23,11 +23,11 @@ The same list, with the same numbers, is in
 | [T3](#t3--real-windows-pc-tunnel-with-wintun-phase3-build) | Real Windows PC: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; a physical PC with your antivirus, firewall and Spanish Windows is the real target | 25 min | **Yes** |
 | [T4](#t4--real-mac-tunnel-with-utun-phase3-build) | Real Mac: tunnel with utun (phase3 build) | Same reason, for macOS | 15 min (done together with T3) | **Yes** |
 | [T5](#t5--send-the-protocol-review-request) | Send the protocol review request | Brief decision #9: an external review before Phase 3's STOP | 15 min | **Yes** (sending it; the review itself takes weeks) |
-| [T6](#t6--send-the-legal-review-request-wintun-exception-and-cla) | Send the legal review request (Wintun exception and CLA) | Needed before anyone else gets a Windows build, and before the first outside contribution | 15 min | No (outside action) |
+| [T6](#t6--legal-review-request--not-needed) | Legal review request: **not needed** | PostQPN is MIT-licensed since 2026-11-24: no Wintun exception, no CLA | 0 min | No |
 
 **Order:** T1 first (no administrator rights, no tunnel). T3 and T4 are
 written to run **together in one session** (the Mac invites, the Windows PC
-joins). T5 and T6 are e-mails and can be sent any time.
+joins). T5 is an e-mail and can be sent any time.
 
 **Binaries.** They are already built on this PC in
 `C:\DOWNLOAD\AI projects\PostQPN\dist\` (never committed, never published):
@@ -380,10 +380,6 @@ and the Mac from T4 (the **inviter**, `10.77.0.1`). Both may be on the same
 Wi-Fi: this test is about the tunnel, not about NATs. Start with T4.1 on the
 Mac, then come back here.
 
-**Not for sharing yet.** `dist\phase3` contains `wintun.dll`. Until the
-lawyer has reviewed the Wintun exception (T6), use these binaries only on
-your own devices.
-
 ### T3.1 Open an administrator PowerShell and check the folder
 
 Start menu → type `PowerShell` → right-click **Windows PowerShell** → **Run
@@ -683,40 +679,15 @@ date, and any answer (paste it in, or summarise it).
 
 ---
 
-## T6 — Send the legal review request (Wintun exception and CLA)
+## T6 — Legal review request — NOT NEEDED
 
-**Why it matters.** Wintun's own licence is settled: it allows shipping the
-unmodified `wintun.dll` with PostQPN, because PostQPN uses only its
-published API (checked 2026-11-24; [DEPENDENCIES.md section 5](DEPENDENCIES.md#5-wintundll-phase-3-windows-full-build-only)).
-What remains open is the AGPL's side: whether the draft exception at the end
-of `LICENSE` is needed so that *others* may pass on the Windows package, and
-whether its wording is enough. It is marked DRAFT and is not in force; until
-a lawyer has answered, no Windows build with `wintun.dll` should be given to
-anyone else. CONTRIBUTING.md blocks outside contributions until the CLA
-exists, and there is no CLA text yet, so the lawyer is also asked to
-recommend one. Not a Phase 3 gate item, but it blocks the first public
-Windows release (Phase 5) and the first outside contribution.
+**Nothing to do.** This task asked a lawyer about a draft AGPL exception for
+`wintun.dll` and about a contributor licence agreement (CLA). On 2026-11-24
+you relicensed PostQPN under the **MIT License**, which needs neither: MIT
+has no source-code rule for libraries shipped alongside, Wintun's own
+licence allows shipping the unmodified DLL with PostQPN
+([DEPENDENCIES.md section 5](DEPENDENCIES.md#5-wintundll-phase-3-windows-full-build-only)),
+and contributions are accepted under the MIT License itself
+([CONTRIBUTING.md](../CONTRIBUTING.md)).
 
-**Time:** 15 minutes to send.
-
-**Steps:**
-
-1. Open [LEGAL_REVIEW_REQUEST.md](LEGAL_REVIEW_REQUEST.md). Section 1 says
-   what kind of lawyer to choose; section 2 is the e-mail.
-2. Create a new e-mail from your own address to the lawyer you chose. Copy
-   the **Subject** and the **body**; sign with your name.
-3. Attach:
-   - `C:\DOWNLOAD\AI projects\PostQPN\LICENSE` (the exception is at the
-     end, after the line of `=` signs)
-   - `C:\DOWNLOAD\AI projects\PostQPN\docs\legal\README-licence-paragraph.txt`
-     (the README's summary paragraph)
-4. Send it.
-
-**Pass:** sent. **Done:** the lawyer's answer arrived. Claude then applies
-the wording changes, removes the DRAFT notice only if the lawyer says so, and
-updates CONTRIBUTING.md once a CLA exists.
-
-### T6 checkpoint
-
-Fill in [owner-results/T6.md](owner-results/T6.md): whom you wrote to, the
-date, and the answer when it arrives.
+[owner-results/T6.md](owner-results/T6.md) is already filled in.

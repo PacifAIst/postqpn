@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package punch gathers connection candidates (LAN, STUN server-reflexive,
 // global IPv6), sends authenticated probes to the peer's candidates, and picks

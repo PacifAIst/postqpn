@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Command postqpn connects your own devices through a private,
 // post-quantum-encrypted tunnel without accounts or servers.

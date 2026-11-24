@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package pqkex implements PostQPN's key schedule and the post-quantum PSK
 // pump: an X-Wing (ML-KEM-768 + X25519) exchange every epoch, chained into the

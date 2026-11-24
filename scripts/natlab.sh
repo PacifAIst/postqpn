@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 #
 # NAT lab: pairs two PostQPN peers through simulated NATs built from Linux
 # network namespaces, and records which NAT combinations connect.

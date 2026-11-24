@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package tunnel embeds the wireguard-go data plane: it creates the TUN
 // interface, configures the single peer, and installs each new pre-shared key

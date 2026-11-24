@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: MIT
 """Render the key values of testdata/vectors/*.json as Markdown for
 docs/PROTOCOL.md section 14, so the document quotes the committed vectors
 instead of hand-copied hex. Standard library only.

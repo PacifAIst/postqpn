@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package stun is a minimal RFC 8489 STUN client: it sends Binding Requests,
 // parses XOR-MAPPED-ADDRESS (with MAPPED-ADDRESS as a fallback) and compares

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package rendezvous moves already-encrypted bundles between the two peers:
 // a local file to upload, an HTTPS GET of the invite link (the #k= fragment is

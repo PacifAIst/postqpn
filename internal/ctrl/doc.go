@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 // Package ctrl is the PostQPN control channel: ChaCha20-Poly1305 sealing and
 // opening of control packets with per-direction keys and counter nonces, the
