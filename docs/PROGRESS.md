@@ -102,6 +102,19 @@ Both are owner tasks now: the protocol reviewer is **T5**, the lawyer
 CONTRIBUTING.md's notice is replaced. The trademark check for "PostQPN" is
 Phase 6 (decision #11).
 
+**Open owner decision: keep or withdraw the Wintun exception (2026-11-24).**
+The owner asked to withdraw it if Wintun's licence permits bundling. Re-read
+from the zip: it does (clause 3d carve-out; PostQPN's loader uses only the
+14 `wintun.h` functions). But the exception answers a different question,
+the AGPL's own Corresponding Source rule for a non-system DLL, which matters
+for anyone else who passes on the Windows package. Claude recommends keeping
+it and has **not** withdrawn it; LICENSE is unchanged. README,
+DEPENDENCIES.md section 5 and the T6 e-mail now separate the two questions.
+If the owner still wants it withdrawn: delete the section after the `=` line
+in LICENSE, the README paragraph, question 1 of the T6 e-mail, and update
+DEPENDENCIES.md section 5. Not a protocol change; the freeze at 62f688b is
+unaffected.
+
 ## Technical notes for the next session
 
 - **GO-2026-5932** (module-level govulncheck note on x/crypto's unused

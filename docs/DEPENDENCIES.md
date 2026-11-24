@@ -219,7 +219,7 @@ the pinned commit, built with go1.27.4:
   OS and fails if it prints anything. Today the check trivially passes (no
   wireguard-go import yet) and is already in CI.
 
-## 5. `wintun.dll` (planned, Phase 3, Windows full build only)
+## 5. `wintun.dll` (Phase 3, Windows full build only)
 
 | | |
 |---|---|
@@ -227,37 +227,77 @@ the pinned commit, built with go1.27.4:
 | Download | `https://www.wintun.net/builds/wintun-0.14.1.zip` |
 | Zip SHA-256 | `07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51` (matches the value published on wintun.net; verified locally) |
 | Contents | `bin/{amd64,arm,arm64,x86}/wintun.dll`, `include/wintun.h`, `LICENSE.txt`, `README.md` |
-| Source licence | GPL-2.0 (per wintun.net) |
-| Prebuilt DLL licence | **"Prebuilt Binaries License"** (`LICENSE.txt` in the zip), summarised below |
+| Source code licence | **GPL-2.0** (repository `COPYING`; wintun.net: "The source code is provided under the GPL 2.0"). Open source: anyone can inspect and build it, but only WireGuard LLC's signed DLLs load on normal Windows (driver signing) |
+| `wintun.h` header | **GPL-2.0 OR MIT** (its SPDX line) |
+| Prebuilt DLL licence | **"Prebuilt Binaries License"** (`LICENSE.txt` in the zip). wintun.net: "released under a more permissive license than GPL 2.0"; the signed DLLs "may be distributed with your software" and are "the only supported way of distributing Wintun". Not copyleft: it places no obligations on the software it ships with |
+| Trademark | "Wintun™ is a trademark of Jason A. Donenfeld" (wintun.net) |
 
-What the prebuilt-binaries licence allows (VERIFIED by reading `LICENSE.txt`,
-not legal advice):
+**The Prebuilt Binaries License, clause by clause** (re-read from the
+checksum-verified zip on 2026-11-24; not legal advice):
 
-- Redistribution is **allowed without asking** only "insofar as the Software is
-  distributed alongside other software that uses the Software only via the
-  Permitted API" (the functions in `wintun.h`). wireguard-go uses it exactly
-  that way, through `golang.zx2c4.com/wintun`.
-- The DLL must not be modified, reverse engineered or have its notices removed.
-- The names WireGuard LLC, WireGuard and Wintun must not be used to endorse or
-  promote PostQPN without written consent. "Built on WireGuard®" as a factual
-  statement in docs is the brief's position; keep Wintun out of marketing.
+| Clause | Text (abridged only where marked …) | PostQPN |
+|---|---|---|
+| 1 Definitions | "Software" means "the precise contents of the 'wintun.dll' files that are included in the .zip file … as downloaded from wintun.net/builds" | `dist/phase3` ships the DLLs byte for byte (checksums in SHA256SUMS) |
+| 2 Grant | "a non-exclusive and non-transferable right to use Software for lawful purposes under certain obligations and limited rights" | — |
+| 3a | must not "reverse engineer, decompile, disassemble, extract from, or otherwise modify the Software" | Unmodified |
+| 3b | must not "modify or create derivative work based upon Software in whole or in parts, except insofar as only the API interfaces of the 'wintun.h' file distributed alongside the Software (the 'Permitted API') are used" | PostQPN reaches the DLL only through wireguard-go's loader `golang.zx2c4.com/wintun`, which imports exactly the 14 functions `wintun.h` declares (WintunCreateAdapter, WintunOpenAdapter, WintunCloseAdapter, WintunDeleteDriver, WintunGetAdapterLUID, WintunGetRunningDriverVersion, WintunSetLogger, WintunStartSession, WintunEndSession, WintunGetReadWaitEvent, WintunReceivePacket, WintunReleaseReceivePacket, WintunAllocateSendPacket, WintunSendPacket). VERIFIED 2026-11-24 |
+| 3c | must not "remove any proprietary notices, labels, or copyrights" | The DLL is unmodified and its `LICENSE.txt` ships next to it as `wintun-LICENSE.txt` |
+| 3d | must not "resell, redistribute, … or otherwise transfer rights of the Software without the prior written consent of WireGuard LLC, **except insofar as the Software is distributed alongside other software that uses the Software only via the Permitted API**" | The carve-out applies (see 3b): no consent needed |
+| 3e | must not use the names WireGuard LLC, WireGuard, Wintun or its contributors "to endorse or promote products derived from the Software without specific prior written consent" | Factual attribution only ("Wintun 0.14.1 by WireGuard LLC, unmodified"); keep Wintun out of marketing |
+| 4, 5 | No warranty; limitation of liability | — |
+| 6 Termination | ends automatically if the terms are broken; then all copies must be deleted and distribution must stop | Keep 3a–3e |
+| 7, 8 | Severability; WireGuard LLC may change "licensing terms" | Applies to future releases; we pin 0.14.1 by checksum |
 
-### AGPL interaction (decided 2026-11-23)
+**Residual risks on Wintun's side** (for the lawyer, low): the grant is
+"non-transferable" and addressed to whoever downloaded the zip, while 3d
+lets the DLL travel with other software; the licence does not say in so many
+words that PostQPN's users receive their own grant (shipping `LICENSE.txt`
+next to the DLL is the usual practice). "Only via the Permitted API" stays
+true only while the loader calls nothing beyond `wintun.h`; a future
+wireguard-go update should be re-checked with the grep above.
 
-`wintun.dll` is not an AGPL "System Library" (it is not part of Windows), and
-its licence is not AGPL-compatible. The FSF's guidance for a GPL-family program
-that uses a non-free library outside the system-library exception is that
-**the copyright holders add an explicit additional permission** (GPLv3/AGPLv3
-section 7) allowing that combination.
+### AGPL interaction (decided 2026-11-23, re-checked 2026-11-24)
+
+There are two separate questions, and they have different answers.
+
+1. **Does Wintun's licence allow shipping `wintun.dll` with an
+   AGPL-3.0-only program?** **Yes** (clause 3d's carve-out, verified above).
+   Wintun's licence asks nothing of PostQPN's own licence.
+2. **Does the AGPL allow PostQPN's object code to be conveyed combined with
+   `wintun.dll`, without an extra permission?** **Not clearly**, and this is
+   what the exception is for. The AGPL's "Corresponding Source" of an
+   executable includes "the source code for shared libraries and dynamically
+   linked subprograms that the work is specifically designed to require".
+   Only "System Libraries" are excluded, meaning parts of the normal packaging
+   of an operating system's major component; `wintun.dll` is not shipped with
+   Windows, so it is not one. Its source exists but only under GPL-2.0, which
+   cannot be relicensed under AGPL-3.0, and the binary's own licence forbids
+   modification and reverse engineering, which are "further restrictions"
+   (AGPL section 10). The FSF's guidance for a GPL-family program that needs
+   a library outside the system-library exception is for **the copyright
+   holders to add an explicit additional permission** (section 7) allowing
+   that combination. Whether dynamic loading creates a combined work at all
+   is a contested legal question; the permission makes it moot.
+
+Who needs the permission: not the owner while the owner holds all the
+copyright (a licensor is not bound by their own licence). It matters for
+**everyone else who redistributes the Windows package** (mirrors, package
+managers such as winget or Scoop in Phase 5, anyone passing the zip on), and
+for the owner's own distribution once outside contributions licensed only
+under AGPL-3.0 exist (the CLA can also cover that case). Withdrawing the
+permission would leave those redistributors exposed; keeping it costs
+nothing. **Recommendation: keep it** and let the lawyer (OWNER_TASKS.md T6)
+confirm whether it is needed and whether the wording is sufficient.
 
 **Owner decision:** contributions go under a CLA (brief decision #4), and a
 narrow **Wintun linking exception** is appended to [LICENSE](../LICENSE) and
 summarised in the README. It names only the unmodified `wintun.dll`, used
 through `wintun.h`; further libraries need an explicit, named addition; all
 PostQPN code stays AGPL-3.0-only. The wording follows the FSF's template for
-GPL-incompatible libraries. It is marked **DRAFT, pending legal review**, and
-must be reviewed before the repository goes public and before the first
-external contribution.
+GPL-incompatible libraries. It is marked **DRAFT, pending legal review**
+(OWNER_TASKS.md T6), and must be reviewed before anyone other than the owner
+receives a Windows build with `wintun.dll` and before the first external
+contribution.
 
 This does not affect Phases 1 and 2, the Linux and macOS builds, or the Store
 Lite build (which uses gVisor, Apache-2.0, and no driver).

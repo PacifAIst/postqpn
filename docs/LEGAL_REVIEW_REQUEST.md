@@ -17,12 +17,19 @@ facts behind it, for your reference:
 
 - PostQPN is AGPL-3.0-only; so far you are the only copyright holder (no
   outside contributions have been accepted).
-- The Windows tunnel needs `wintun.dll` (WireGuard LLC), distributed under
-  its "Prebuilt Binaries License", which allows redistribution alongside
-  software that uses it only through its published API (`wintun.h`). It is
-  not part of Windows, so the AGPL's "System Libraries" exception does not
-  apply; the FSF's guidance is an explicit section 7 permission, which is
-  what the end of `LICENSE` drafts (marked DRAFT, not in force).
+- The Windows tunnel needs `wintun.dll` (WireGuard LLC). Wintun's source
+  code is GPL-2.0; the signed DLLs come under a separate "Prebuilt Binaries
+  License", which allows redistribution alongside software that uses the DLL
+  only through its published API (`wintun.h`). PostQPN does exactly that
+  (verified: the loader imports only the 14 functions in `wintun.h`). So
+  **Wintun's side is settled**; its terms and the residual risks are in
+  [DEPENDENCIES.md section 5](DEPENDENCIES.md#5-wintundll-phase-3-windows-full-build-only).
+- The open question is the **AGPL's side**: `wintun.dll` is not part of
+  Windows, so it is not an AGPL "System Library", and the AGPL's
+  Corresponding Source rules would then cover it. The FSF's guidance is an
+  explicit section 7 permission, which is what the end of `LICENSE` drafts
+  (marked DRAFT, not in force). The lawyer is asked whether it is needed at
+  all and whether it is sufficient.
 - The Microsoft Store build (later phase) uses Windows' own interfaces, not
   Wintun.
 - No CLA text exists yet. CONTRIBUTING.md asks for no pull requests until it
@@ -46,13 +53,16 @@ facts behind it, for your reference:
 > distribute Windows builds and accept outside contributions.
 >
 > 1. Windows builds must ship wintun.dll, a driver library from WireGuard
->    LLC under its own "Prebuilt Binaries License", which is not
->    AGPL-compatible and is not a system library. At the end of the
+>    LLC. Its "Prebuilt Binaries License" allows redistributing the
+>    unmodified DLL alongside software that uses it only through its
+>    published header, which PostQPN does. But the DLL is not a system
+>    library, its source is only under GPL-2.0, and the binary may not be
+>    modified, so I am unsure whether the AGPL's Corresponding Source rules
+>    allow others to pass on PostQPN together with it. At the end of the
 >    attached LICENSE I drafted an additional permission under AGPL
 >    section 7 that allows conveying PostQPN combined with that one
->    unmodified library, used only through its published header, and
->    nothing else. Is this wording sufficient for an AGPL-3.0-only program
->    distributed together with wintun.dll, and what would you change?
+>    unmodified library, and nothing else. Is such a permission needed, and
+>    if so, is this wording sufficient? What would you change?
 >
 > 2. I want contributions under a contributor licence agreement (CLA), so
 >    that the licence notices, including this exception, can be kept

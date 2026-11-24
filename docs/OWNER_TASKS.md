@@ -685,13 +685,17 @@ date, and any answer (paste it in, or summarise it).
 
 ## T6 — Send the legal review request (Wintun exception and CLA)
 
-**Why it matters.** The Wintun linking exception at the end of `LICENSE` is
-marked DRAFT and is not in force. Until a lawyer has reviewed it, no Windows
-build with `wintun.dll` should be given to anyone else. CONTRIBUTING.md
-blocks outside contributions until the CLA exists, and there is no CLA text
-yet, so the lawyer is also asked to recommend one. Not a Phase 3 gate item,
-but it blocks the first public Windows release (Phase 5) and the first
-outside contribution.
+**Why it matters.** Wintun's own licence is settled: it allows shipping the
+unmodified `wintun.dll` with PostQPN, because PostQPN uses only its
+published API (checked 2026-11-24; [DEPENDENCIES.md section 5](DEPENDENCIES.md#5-wintundll-phase-3-windows-full-build-only)).
+What remains open is the AGPL's side: whether the draft exception at the end
+of `LICENSE` is needed so that *others* may pass on the Windows package, and
+whether its wording is enough. It is marked DRAFT and is not in force; until
+a lawyer has answered, no Windows build with `wintun.dll` should be given to
+anyone else. CONTRIBUTING.md blocks outside contributions until the CLA
+exists, and there is no CLA text yet, so the lawyer is also asked to
+recommend one. Not a Phase 3 gate item, but it blocks the first public
+Windows release (Phase 5) and the first outside contribution.
 
 **Time:** 15 minutes to send.
 
