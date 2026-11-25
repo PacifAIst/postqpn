@@ -195,13 +195,30 @@ jobs:
           cat natlab-out/t1/verdict.md
           { echo "## T1 model (double NAT, port-changing carrier NAT, 60 s paste delay)"; echo; cat natlab-out/t1/matrix.md; echo; echo "### Against theory"; echo; cat natlab-out/t1/verdict.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
-      - name: T1 model without the home routers' WAN firewall (informational, never fails)
+      - name: T1 model without the home routers' WAN firewall (informational, never fails; the lab path is only 5 hops, shorter than TTL 7)
         if: always()
         run: |
           mkdir -p natlab-out/t1-no-wan-firewall
           sudo NATLAB_NO_WAN_FIREWALL=1 NATLAB_PASTE_DELAY=60 NATLAB_KEEP="$PWD/natlab-out/t1-no-wan-firewall" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
             bash scripts/natlab.sh cgnat-eif:cgnat cgnat:cgnat-eif cgnat:cgnat | tee natlab-out/t1-no-wan-firewall/matrix.md || true
           { echo "## T1 model without the home routers' WAN firewall (informational)"; echo; cat natlab-out/t1-no-wan-firewall/matrix.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: "role-order fix (PROTOCOL.md 8.4, TTL 7): the T1 failure topology with realistic hops must connect, and a healthy one must still connect"
+        if: always()
+        run: |
+          mkdir -p natlab-out/fix/t1-like natlab-out/fix/healthy-inviter
+          hops="NATLAB_PASTE_DELAY=20 NATLAB_ACCESS_HOPS_A=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2"
+          bins="POSTQPN_BIN=$PWD/natbin/postqpn NATLAB_STUN_BIN=$PWD/natbin/natlab-stun"
+          # The inviter's home router takes early probes (the T1 case): failed before the fix.
+          sudo env $hops $bins NATLAB_ACCESS_HOPS_B=2 NATLAB_NO_WAN_FIREWALL=a NATLAB_KEEP="$PWD/natlab-out/fix/t1-like" \
+            bash scripts/natlab.sh cgnat-eif:cgnat | tee natlab-out/fix/t1-like/matrix.md
+          # Regression check: a healthy inviter and a joiner whose carrier NAT is 6 hops away.
+          sudo env $hops $bins NATLAB_ACCESS_HOPS_B=4 NATLAB_KEEP="$PWD/natlab-out/fix/healthy-inviter" \
+            bash scripts/natlab.sh cgnat-eif:cgnat | tee natlab-out/fix/healthy-inviter/matrix.md
+          { echo "## Role-order fix (TTL 7)"; echo; echo "T1 failure topology (access B 2, ISP 2+2, access A 1, inviter's router without WAN firewall):"; echo;
+            cat natlab-out/fix/t1-like/matrix.md; echo; echo "Healthy inviter, joiner's carrier NAT at hop 6 (access B 4):"; echo;
+            cat natlab-out/fix/healthy-inviter/matrix.md; } >> "$GITHUB_STEP_SUMMARY"
+          grep -q '| cgnat-eif | cgnat | connected' natlab-out/fix/t1-like/matrix.md
+          grep -q '| cgnat-eif | cgnat | connected' natlab-out/fix/healthy-inviter/matrix.md
       - name: real tunnel through the lab, with packet capture
         if: always()
         run: |

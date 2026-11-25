@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/net/ipv4"
+
 	"github.com/PacifAIst/postqpn/internal/ctrl"
 	"github.com/PacifAIst/postqpn/internal/stun"
 )
@@ -73,6 +75,34 @@ type Mux struct {
 	early   []earlyPacket // WireGuard datagrams that arrived before the device
 
 	rxBytes, txBytes, dropped atomic.Uint64
+
+	ttl0 int // the IPv4 socket's TTL when it was opened (the system default)
+}
+
+// SetTTL sets the IP TTL of the IPv4 socket for every datagram sent from
+// now on; 0 restores the TTL the socket had when it was opened. Used for
+// the joiner's probes before it has heard from the inviter
+// (docs/PROTOCOL.md section 8.4). IPv6 is not affected.
+func (m *Mux) SetTTL(ttl int) error {
+	if m.v4 == nil {
+		return nil
+	}
+	if ttl == 0 {
+		ttl = m.ttl0
+	}
+	return ipv4.NewPacketConn(m.v4).SetTTL(ttl)
+}
+
+// TTL reports the IPv4 socket's current TTL (0 without an IPv4 socket).
+func (m *Mux) TTL() int {
+	if m.v4 == nil {
+		return 0
+	}
+	ttl, err := ipv4.NewPacketConn(m.v4).TTL()
+	if err != nil {
+		return 0
+	}
+	return ttl
 }
 
 // ErrNoSocket means neither address family could be opened.
@@ -101,6 +131,10 @@ func Listen(o Options) (*Mux, error) {
 	}
 	m := &Mux{v4: v4, v6: v6, onSTUN: o.OnSTUN, ctrl: make(chan Packet, o.CtrlQueue), wg: make(chan Packet, wgQueueSize), done: make(chan struct{})}
 	if v4 != nil {
+		m.ttl0 = m.TTL()
+		if m.ttl0 <= 0 {
+			m.ttl0 = 64
+		}
 		m.port = uint16(v4.LocalAddr().(*net.UDPAddr).Port)
 	} else {
 		m.port = uint16(v6.LocalAddr().(*net.UDPAddr).Port)

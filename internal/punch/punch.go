@@ -29,6 +29,14 @@ func DefaultTiming() Timing {
 	}
 }
 
+// PreContactTTL is the IPv4 TTL of the joiner's datagrams until it has
+// received an authenticated packet from the inviter (docs/PROTOCOL.md
+// section 8.4). High enough to pass the joiner's own NATs, so they let the
+// inviter's probes in later; low enough to expire before the inviter's
+// network, where early unsolicited probes can break some routers. Chosen
+// in the NAT lab (docs/TESTING.md section 4, "TTL study").
+const PreContactTTL = 7
+
 // LocalAddrs lists the addresses on this device's interfaces that are up.
 func LocalAddrs() []netip.Addr {
 	var out []netip.Addr

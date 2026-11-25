@@ -122,6 +122,7 @@ type Config struct {
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
 	afterInstall func(s *Session, epoch uint64) // tests only: called after each install
+	onTTL        func(ttl int)                  // tests only: every TTL change (0 = default)
 	routes       func() []netip.Prefix          // tests only: fake route table
 	addrs        func() []netip.Addr            // tests only: fake interface addresses
 }
@@ -259,6 +260,7 @@ type Session struct {
 	pumpSeen       bool
 	probes         ProbeStats
 	sentTo         map[netip.AddrPort]uint64 // probes per address (diagnostics)
+	lowTTL         bool                      // joiner, nothing heard yet: PreContactTTL is on
 	start          time.Time
 	ended          string
 	endedCode      ui.Code
@@ -386,6 +388,10 @@ func (s *Session) Run(ctx context.Context) error {
 	now := time.Now()
 	s.start, s.lastHeard, s.epochStart = now, now, now
 	s.prober = punch.NewProber(s.peer.PeerCandidates, now, s.peer.ProbeDeadline, s.t.Probe)
+	if !s.peer.Inviter {
+		s.preContact(true) // short probes until the inviter is heard (PROTOCOL.md 8.4)
+	}
+	defer s.preContact(false)
 	s.out.Wait("%s", StateFindingPath.Describe())
 	ticker := time.NewTicker(s.t.Tick)
 	defer ticker.Stop()
@@ -566,6 +572,7 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 		s.probes.Unreadable++
 		return nil // unauthenticated or replayed: silently dropped
 	}
+	s.preContact(false) // the other device is heard: normal TTL from now on
 	if t := pkt.Data[0]; t >= ctrl.TypePumpPK && t <= ctrl.TypePumpDone {
 		s.pumpSeen = true // an authenticated pump packet or fragment arrived
 	}
@@ -785,6 +792,29 @@ func (s *Session) explainPath() {
 	}
 	s.out.Info("  Received from the other device: %d probes and %d replies; %d unreadable packets.",
 		s.probes.In, s.probes.Replies, s.probes.Unreadable)
+	if s.lowTTL {
+		s.out.Info("  This device (the joiner) sent its IPv4 probes with TTL %d, because nothing came back.", punch.PreContactTTL)
+	}
+}
+
+// preContact turns the joiner's short pre-contact TTL on or off
+// (docs/PROTOCOL.md section 8.4). Best effort: if the system refuses, the
+// probes simply use the normal TTL.
+func (s *Session) preContact(on bool) {
+	if on == s.lowTTL || s.cfg.Mux == nil {
+		return
+	}
+	ttl := 0
+	if on {
+		ttl = punch.PreContactTTL
+	}
+	if err := s.cfg.Mux.SetTTL(ttl); err != nil && on {
+		return
+	}
+	s.lowTTL = on
+	if s.cfg.onTTL != nil {
+		s.cfg.onTTL(ttl)
+	}
 }
 
 // noPath picks the exit-5 message. Two hard NATs need a relay. Otherwise,

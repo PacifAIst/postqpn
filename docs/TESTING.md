@@ -359,6 +359,14 @@ the joiner's own NATs but expire before reaching the inviter's network.
 Which TTL works, on which topologies? Lab results come first, then the
 owner decides, and only then does the protocol change.
 
+**Implemented (owner's choice, 2026-11-25): TTL 7** (PROTOCOL.md 8.4, row
+15). The product now does this itself. CI's `natlab` job requires two
+topologies to connect with the real binaries: the T1 failure topology
+(t1-like) and the regression check (healthy-inviter). The study below ran
+before the implementation. If `natlab-ttl.yml` runs again now, its "No
+fix" column measures the product with TTL 7 built in, and
+`NATLAB_PRE_TTL` overrides that TTL.
+
 **Method.** No product code changed. `natlab.sh` gained routers around the
 carrier NATs (`NATLAB_ACCESS_HOPS_A/B`: between a home router and its
 carrier NAT; `NATLAB_ISP_HOPS_A/B`: between a carrier NAT and the core) and

@@ -5,6 +5,20 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Role-order fix: pre-contact TTL (2026-11-25, protocol row 15)
+
+- Until it has heard from the inviter, the joiner sends its IPv4 probes
+  with IP TTL 7, then the normal TTL (PROTOCOL.md 8.4, row 15; approved by
+  the owner after the NAT-lab TTL study, TESTING.md section 4). This fixes
+  the T1 failure where some networks mishandle the joiner's early probes.
+  No wire-format change; the inviter and IPv6 are unchanged.
+- A failed search on the joiner's side says when its probes went out with
+  the short TTL.
+- CI requires the T1 failure topology (with realistic hop counts) and a
+  healthy regression topology to connect with the real binaries.
+- PROTOCOL.md: row 15 with a note to the reviewer, constant
+  `PRE_CONTACT_TTL`, review question 10; refrozen after row 15.
+
 ### Role-swap hint and T1 result (2026-11-25)
 
 - When a search for a direct path ends with nothing at all received from

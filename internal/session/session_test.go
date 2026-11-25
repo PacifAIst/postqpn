@@ -638,3 +638,56 @@ func TestDownErasesKeys(t *testing.T) {
 		t.Fatalf("snapshot %+v", s)
 	}
 }
+
+// TestJoinerPreContactTTL: the joiner's probes leave with PreContactTTL
+// until it hears from the inviter, then with the normal TTL; the inviter
+// never changes its TTL; the socket ends with its original TTL
+// (docs/PROTOCOL.md section 8.4).
+func TestJoinerPreContactTTL(t *testing.T) {
+	var mu sync.Mutex
+	var seqA, seqB []int
+	rec := func(seq *[]int) func(int) {
+		return func(ttl int) { mu.Lock(); *seq = append(*seq, ttl); mu.Unlock() }
+	}
+	done := func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= 2 }
+	sa, sb := pairInProcess(t, SelftestTiming(), Config{Until: done, onTTL: rec(&seqA)}, Config{onTTL: rec(&seqB)})
+	if !sa.peer.Inviter || sb.peer.Inviter {
+		t.Fatal("pairInProcess roles changed")
+	}
+	ttl0 := sb.cfg.Mux.TTL()
+	errA, errB := runBoth(sa, sb)
+	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
+		t.Fatalf("A: %v, B: %v", errA, errB)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seqA) != 0 || len(seqB) != 2 || seqB[0] != punch.PreContactTTL || seqB[1] != 0 {
+		t.Fatalf("inviter TTL changes %v, joiner %v", seqA, seqB)
+	}
+	if got := sb.cfg.Mux.TTL(); got != ttl0 {
+		t.Fatalf("joiner TTL after the session: %d, want %d", got, ttl0)
+	}
+}
+
+// TestJoinerTTLRestoredWhenNothingHeard: a joiner that never hears from the
+// inviter keeps the short TTL while searching, says so in its explanation,
+// and restores the normal TTL when the session ends.
+func TestJoinerTTLRestoredWhenNothingHeard(t *testing.T) {
+	var seq []int
+	var out bytes.Buffer
+	all := func([]byte) bool { return true }
+	short := func(a, b *Peer) {
+		a.ProbeDeadline = time.Now().Add(time.Second)
+		b.ProbeDeadline = time.Now().Add(time.Second)
+	}
+	sa, sb := pairInProcess(t, SelftestTiming(), Config{dropOut: all},
+		Config{Out: ui.NewPrinter(&out), onTTL: func(ttl int) { seq = append(seq, ttl) }}, short)
+	ttl0 := sb.cfg.Mux.TTL()
+	runBoth(sa, sb)
+	if len(seq) != 2 || seq[0] != punch.PreContactTTL || seq[1] != 0 || sb.cfg.Mux.TTL() != ttl0 {
+		t.Fatalf("joiner TTL changes %v, TTL now %d, want %d", seq, sb.cfg.Mux.TTL(), ttl0)
+	}
+	if !strings.Contains(out.String(), fmt.Sprintf("sent its IPv4 probes with TTL %d", punch.PreContactTTL)) {
+		t.Fatalf("explanation:\n%s", out.String())
+	}
+}

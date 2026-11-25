@@ -1,8 +1,11 @@
 # PostQPN protocol, version 1 (draft)
 
 **Status: v1 draft, FROZEN for external review on 2026-11-23** (owner's
-decision, after row 14 of section 15). Design approved by the owner. **Not
-audited.** Concrete test vectors are in section 14 and `testdata/vectors/`.
+decision, after row 14 of section 15), with **one change since: row 15**
+(2026-11-25, the joiner's pre-contact TTL in section 8.4). A real-network
+test forced it, and the owner approved it after a lab study. Design
+approved by the owner. **Not audited.** Concrete test vectors are in
+section 14 and `testdata/vectors/`.
 
 **Change rule while frozen:** no protocol change without the owner's approval
 *and* a note to the reviewer saying what changed and why. A change is only
@@ -466,6 +469,27 @@ candidates, which carry the mapped port.
   the inviter. The joiner's slow phase matters. A human may take minutes to
   paste the reply code, and the joiner's outgoing probes keep its NAT mapping
   towards the inviter open, so the inviter's later burst gets through.
+- **Pre-contact TTL (joiner, IPv4; row 15).** Until the joiner has received
+  its first authenticated control packet from the inviter (any type, any
+  source address), it sends its IPv4 datagrams with IP TTL
+  `PRE_CONTACT_TTL` = 7. From that packet on, and when the session ends,
+  it uses the system's normal TTL. The inviter never changes its TTL, and
+  IPv6 is unchanged (no NAT). The joiner's early probes still pass its own
+  NATs, which then let the inviter's probes in, but they expire before
+  reaching the inviter's network. That network sees nothing until the
+  inviter has sent first. This matters because the joiner probes alone
+  for minutes before the paste, and some networks mishandle such
+  unsolicited packets. In the owner's T1 test, a home router behind a
+  carrier-grade NAT took them into its own stack, and its connection
+  tracking then gave the inviter's own packets to the joiner a different
+  public port, so nothing got through in either direction. A TTL works
+  when it exceeds the hop number of the joiner's outermost NAT and stays
+  below that of the device that mishandles. 7 covered all eight lab
+  topologies (docs/TESTING.md section 4, "TTL study") and both role orders
+  on the T1 networks. Its limits, documented there: a joiner whose
+  outermost NAT is 7 or more hops away loses pairings that worked before,
+  and a mishandling inviter network 7 or fewer hops from the joiner still
+  fails. Wire format unchanged.
 - Receiving a valid PROBE puts the receiver back into burst mode.
 - Every authenticated PROBE is answered with exactly one PROBE_REPLY, sent to
   the **source address of the probe** (not to a candidate), carrying that
@@ -879,6 +903,7 @@ attempt, and each new attempt needs a new, human-visible invite.
 | Probe burst | every 150 ms for 15 s |
 | Probe slow phase | every 2 s |
 | Inviter probe deadline after reply | 60 s |
+| `PRE_CONTACT_TTL` (joiner, IPv4, until the inviter is heard) | 7 |
 | `PATH_SETTLE` | 300 ms |
 | STUN retransmissions | 0, 0.5, 1.5, 3.5 s; give up at 7.5 s |
 | STUN mapping refresh while waiting | 20 s |
@@ -1098,7 +1123,20 @@ range is rejected as malformed (`TestPeerCannotForcePublicRange`). This
 narrows row 14 and adds no row. It is reported to the owner, who can revert
 it.
 
-**The protocol is frozen after row 14** (owner, 2026-11-23). A further row
+**Added after the freeze (forced by a test, approved by the owner,
+2026-11-25):**
+
+| # | Brief | This draft | Why |
+|---|---|---|---|
+| 15 | "each side sends small **authenticated probe** packets … to every candidate every 150 ms for up to 15 s" (no rule for the IP TTL, or for the minutes before the inviter has the reply) | Section 8.4, "Pre-contact TTL": until it hears from the inviter, the joiner sends its IPv4 datagrams with IP TTL 7, then the normal TTL. Wire format unchanged | The owner's T1 test failed (exit 5, both networks "easy NAT") when the home PC invited and the phone hotspot joined, twice, and connected with the roles swapped. The joiner probes alone for minutes before the paste; the inviter's network (home router behind the ISP's carrier-grade NAT) took those unsolicited probes in and then gave the inviter's own packets a different public port. The NAT lab reproduces it. A sweep of TTL 2 to 14 over eight topologies chose 7 (docs/TESTING.md section 4, "TTL study"; workflow run 45595903625): the only value that connected in all eight, including a network that works without any fix. CI now requires the T1 topology and the healthy one to connect with the real binaries |
+
+**Note to the reviewer (row 15).** This is the only change since the
+version frozen on 2026-11-23 (commit 62f688b). It touches no message,
+key or byte layout: probes, keys and the pump are as before. It changes
+the IP TTL of the joiner's packets before first contact, and nothing else.
+Please consider question 10 in section 16.
+
+**The protocol is frozen after row 15** (owner, 2026-11-25). A further row
 needs a test that forces it, the owner's approval, and a note to the
 reviewer.
 
@@ -1127,6 +1165,12 @@ reviewer.
    `psk_0`-derived keys, is adding the source of any authenticated PROBE as
    a probe target (at most 8) safe against an on-path attacker who rewrites
    source addresses?
+10. Pre-contact TTL (section 8.4, row 15): is a fixed TTL of 7 for the
+    joiner's probes before first contact acceptable? Or would you prefer an
+    adaptive value (for example from hop discovery), or a fallback to the
+    normal TTL after some time? Do you see a privacy or security effect of
+    the short TTL, for example on what an observer near either network
+    learns?
 
 ## 17. References
 
