@@ -347,7 +347,91 @@ What this shows:
 
 Whether the owner's home network behaves like this is not proven: the
 lab reproduces the symptom, but not that particular router. The re-run of
-T1 with the diagnostics, and T1.5, will show it.
+T1 with the diagnostics, and T1.5, will show it. (They did: T1 failed again
+with this PC as inviter and connected with the roles swapped; see section
+5, "Known limitation: role order".)
+
+### TTL study for the role-order fix (2026-11-25)
+
+**Question (owner):** the candidate fix sends the joiner's probes with a
+small IP TTL until it has heard from the inviter. The probes still open
+the joiner's own NATs but expire before reaching the inviter's network.
+Which TTL works, on which topologies? Lab results come first, then the
+owner decides, and only then does the protocol change.
+
+**Method.** No product code changed. `natlab.sh` gained routers around the
+carrier NATs (`NATLAB_ACCESS_HOPS_A/B`: between a home router and its
+carrier NAT; `NATLAB_ISP_HOPS_A/B`: between a carrier NAT and the core) and
+`NATLAB_PRE_TTL=T`. On the joiner's machine, an iptables rule gives its
+packets to the inviter's public address TTL T until conntrack has seen a
+reply on that flow, then the normal TTL. That is the candidate fix's
+behaviour. `scripts/natlab-ttl.sh` runs one topology without the fix and
+with TTL 2 to 14; the manual workflow `natlab-ttl.yml` runs eight
+topologies in parallel. The reply code is pasted 20 s after the joiner
+starts probing. Results: workflow run 45595903625 (commit 124c74f; smoke
+run 45595157953 at TTL 6 agreed).
+
+**Topologies.** The inviter (A) is the T1 case in every topology except
+the last. Its home router accepts unsolicited packets into its own stack,
+behind a carrier NAT that forwards them (`cgnat-eif`). In
+`carrier-accepts`, the carrier NAT itself takes them. The joiner (B) sits
+behind a home or phone router and a filtering carrier NAT (`cgnat`).
+`healthy-inviter` is the regression check: a network that connects today
+without any fix.
+
+| Topology | Extra routers: B access, B ISP, A ISP, A access | No fix | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| t1-like | 2, 2, 2, 1 | ✖ | ✖ | ✖ | ✖ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ |
+| shallow-joiner | 0, 2, 2, 1 | ✖ | ✖ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| deep-joiner | 4, 2, 2, 1 | ✖ | ✖ | ✖ | ✖ | ✖ | ✖ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ |
+| short-path | 2, 0, 0, 1 | ✖ | ✖ | ✖ | ✖ | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| long-path | 2, 4, 4, 1 | ✖ | ✖ | ✖ | ✖ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| deep-inviter | 2, 2, 2, 3 | ✖ | ✖ | ✖ | ✖ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ |
+| carrier-accepts | 2, 2, 2, 1 | ✖ | ✖ | ✖ | ✖ | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| healthy-inviter | 4, 2, 2, 1 | **✔** | ✖ | ✖ | ✖ | ✖ | ✖ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+
+(✔ = connected with a post-quantum key and matching safety numbers; ✖ =
+exit 5. Every ✔ and ✖ was spot-checked in the kept outputs.)
+
+**The rule, and it fits all 112 cells.** Count routers from the joiner,
+starting at 1 for its own home or phone router. A TTL works exactly when
+
+    (hop number of the joiner's outermost NAT) + 1  ≤  TTL  ≤  (hop number of the device that mishandles) − 1
+
+- **Lower bound:** the joiner's outermost NAT must still forward the probe;
+  only then does that NAT let the inviter's probes in later.
+- **Upper bound:** the probe must expire before it reaches the device that
+  would turn it into a stale entry. That is the inviter's home router in
+  the T1 case, or its carrier NAT in `carrier-accepts`. (The first guess,
+  "before the inviter's carrier NAT", was wrong: `deep-inviter` moved the
+  bound by exactly its two extra routers.)
+- **Healthy inviter:** there is no upper bound, but the lower bound still
+  applies. **A TTL below it breaks a pairing that works today without the
+  fix** (`healthy-inviter`, TTL 2 to 6).
+
+**Coverage of each TTL across the eight topologies:**
+
+| TTL | Topologies that connect | Fail |
+|---|---|---|
+| no fix | 1 of 8 | all seven "difficult inviter" topologies |
+| 5 or 6 | 6 of 8 | deep-joiner, healthy-inviter (the joiner's outermost NAT is hop 6) |
+| **7** | **8 of 8** | — |
+| 8 or 9 | 7 of 8 | short-path (the inviter's router is hop 8) |
+| 10 or 11 | 5 of 8 | carrier-accepts, shallow-joiner, short-path |
+| 12 or 13 | 4 of 8 | the above and t1-like |
+| 14 | 2 of 8 | all but long-path and healthy-inviter |
+
+**What the lab cannot say.** Real hop numbers decide which TTL works, and
+they vary. The joiner's outermost NAT is usually close: hop 1 for a home
+router without carrier NAT, and roughly hops 2 to 5 behind a carrier NAT
+(mobile networks hide their radio network in a tunnel, so few routers show
+up). The inviter's home router sits at the far end of the whole path:
+typically 8 to 15 hops within a country, more across continents. TTL 7
+fits that picture but has two edges. A joiner whose outermost NAT is 7 or
+more hops away would lose pairings that work today. A mishandling inviter
+router 7 or fewer hops from the joiner (a very short path) would still
+fail. The owner's own T1 networks can be measured with
+one `tracert` on each computer.
 
 ## 5. Reading failures
 

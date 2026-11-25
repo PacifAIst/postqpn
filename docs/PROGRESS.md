@@ -11,7 +11,7 @@ and open questions between work sessions. The brief itself
 | 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
-| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). In progress: the TTL lab study for the role-order fix (results go to the owner before any protocol change). Waiting on the owner: T3, T4, and T5 (sent only after the protocol update). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). TTL lab study for the role-order fix **done**; waiting for the owner's choice of TTL before the protocol change. Waiting on the owner: T3, T4, and T5 (sent only after the protocol update). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
 | 4–6 | Not started. Phase 4 items (mailbox, relay, UPnP/PCP, daemon split, exit node) wait for the Phase 3 STOP | — |
 
 ## Waiting on owner
@@ -170,6 +170,16 @@ reserves for the owner, with a note to the reviewer. Options:
 
 Chosen: (c) now, as the hint plus documentation, and (a) after the lab
 study. (b) comes with Phase 4 anyway.
+
+**Lab study done (2026-11-25), waiting for the owner's choice.** Run
+45595903625: eight topologies × TTL 2 to 14 (TESTING.md section 4, "TTL
+study"). One hop rule fits all 112 cells: the TTL must exceed the hop
+number of the joiner's outermost NAT and stay below that of the device
+that mishandles. **TTL 7 connects in all eight topologies**; 5 or 6 break
+the regression check (`healthy-inviter`, which works today without the
+fix), and 8 or more fail the short path. Not implemented yet: the owner
+chooses the TTL and whether to add a safety net first. Then PROTOCOL.md
+section 8.4 changes, with a note to the reviewer, and T5 goes out.
 
 ## Outside actions
 
