@@ -56,10 +56,10 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Physical Windows PC and Mac | Owner (T3, T4) |
 | IPv6 inside the tunnel (ULA) | **Not done**: the ULA prefix is derived (9.8, vectors) but not configured; Phase 3 tunnels carry IPv4 only. Not required by the gate; noted for Phase 4 |
 
-**Binary sizes** (`-trimpath -ldflags "-s -w"`, commit 62f688b, phase2 and
-phase3 builds differ only in two linker strings): windows/amd64 7.20 MiB,
-windows/arm64 6.52, linux/amd64 7.03, linux/arm64 6.50, darwin/amd64 7.12,
-darwin/arm64 6.56. Plus `wintun.dll` 0.41 MiB (amd64) / 0.21 MiB (arm64)
+**Binary sizes** (`-trimpath -ldflags "-s -w"`, commit 1083433, phase2 and
+phase3 builds differ only in two linker strings): windows/amd64 7.21 MiB,
+windows/arm64 6.53, linux/amd64 7.04, linux/arm64 6.50, darwin/amd64 7.13,
+darwin/arm64 6.60. Plus `wintun.dll` 0.41 MiB (amd64) / 0.21 MiB (arm64)
 next to the Windows binaries. Growth since the first Phase 3 build (6.2–6.9
 MiB): `regexp` for report redaction, the overlay code, and macOS
 `x/net/route`.
@@ -177,7 +177,7 @@ contain no licence text).
 - **WSL stops when idle and clears `/tmp`**: chain setup and run in one
   `wsl.exe` call.
 - **dist/**: `bash scripts/dist.sh` (refuses to run with uncommitted Go
-  changes). The owner's documents name the build commit (`62f688b`); update
+  changes). The owner's documents name the build commit (`1083433`; the protocol freeze stays at 62f688b, no wire change since); update
   OWNER_TASKS.md if the binaries are rebuilt.
 - **Release packages (Phase 5)**: every binary package must carry PostQPN's
   `LICENSE` and the notices of what is compiled in (wireguard-go MIT; Go and
