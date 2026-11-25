@@ -487,7 +487,7 @@ func (s *Session) tick(now time.Time) error {
 			s.lock(p, now)
 		} else if s.prober.Expired(now) {
 			s.explainPath()
-			return ui.NoPath(s.peer.OwnNAT == bundle.NATHard && s.peer.PeerNAT == bundle.NATHard)
+			return s.noPath()
 		}
 	}
 	if !s.locked {
@@ -785,6 +785,20 @@ func (s *Session) explainPath() {
 	}
 	s.out.Info("  Received from the other device: %d probes and %d replies; %d unreadable packets.",
 		s.probes.In, s.probes.Replies, s.probes.Unreadable)
+}
+
+// noPath picks the exit-5 message. Two hard NATs need a relay. Otherwise,
+// when nothing at all came back from the other device, the role order may
+// be the cause (docs/TESTING.md section 5), so the message suggests
+// swapping the roles.
+func (s *Session) noPath() *ui.Problem {
+	if s.peer.OwnNAT == bundle.NATHard && s.peer.PeerNAT == bundle.NATHard {
+		return ui.NoPath(true)
+	}
+	if s.probes.In == 0 && s.probes.Replies == 0 && s.probes.Unreadable == 0 {
+		return ui.NoPathSwapRoles(s.peer.Inviter)
+	}
+	return ui.NoPath(false)
 }
 
 func targetKind(t punch.Target) string {

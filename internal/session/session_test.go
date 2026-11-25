@@ -313,6 +313,54 @@ func TestNoPathShowsBlockedDirection(t *testing.T) {
 	if snap := sb.Snapshot(); snap.Probes.Sent == 0 || snap.Probes.Targets == 0 {
 		t.Fatalf("snapshot: %+v", snap.Probes)
 	}
+	// The joiner heard nothing at all: suggest swapping the roles, worded
+	// for its own role. The inviter heard probes, so the role order is not
+	// the explanation and it gets the general message.
+	var pa, pb *ui.Problem
+	errors.As(errA, &pa)
+	errors.As(errB, &pb)
+	if !strings.Contains(pb.Do, "roles swapped: run `postqpn invite` on this device") {
+		t.Fatalf("joiner: %q", pb.Do)
+	}
+	if strings.Contains(pa.Do, "roles swapped") {
+		t.Fatalf("inviter: %q", pa.Do)
+	}
+}
+
+// TestNoPathSwapRolesInviter: an inviter that heard nothing is told to join
+// next time; two hard NATs keep their own message (a swap cannot help).
+func TestNoPathSwapRolesInviter(t *testing.T) {
+	for _, hard := range []bool{false, true} {
+		m, err := mux.Listen(mux.Options{Loopback: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var own, peer pqkex.Key
+		own[0], peer[0] = 1, 2
+		nat := bundle.NATEasy
+		if hard {
+			nat = bundle.NATHard
+		}
+		s, err := New(Config{Mux: m, Timing: SelftestTiming()}, Peer{
+			Inviter: true, OwnWG: own, PeerWG: peer,
+			PeerCandidates: []bundle.Candidate{{Kind: bundle.CandSrflx, Addr: netip.MustParseAddrPort("127.0.0.1:9")}},
+			ProbeDeadline:  time.Now().Add(300 * time.Millisecond),
+			OwnNAT:         nat, PeerNAT: nat,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = s.Run(context.Background())
+		m.Close()
+		var p *ui.Problem
+		if !errors.As(err, &p) || p.Code != ui.CodeNoPath {
+			t.Fatalf("hard=%v: %v", hard, err)
+		}
+		swapped := strings.Contains(p.Do, "roles swapped: run `postqpn join` on this device")
+		if swapped == hard {
+			t.Fatalf("hard=%v: %q", hard, p.Do)
+		}
+	}
 }
 
 func TestProbeReplyEncoding(t *testing.T) {

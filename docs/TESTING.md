@@ -357,7 +357,7 @@ share a message:
 
 | You see | Exit | Meaning | Next step |
 |---|---|---|---|
-| `No direct path to the other device was found.` or `Both networks block direct connections (hard NAT on both sides).` | 5 | Probes never got through: NAT or firewall | Run `postqpn stun` on both sides; try another network, IPv6, or (Phase 4) a relay |
+| `No direct path to the other device was found.` or `Both networks block direct connections (hard NAT on both sides).` | 5 | Probes never got through: NAT or firewall | Read the `What the search for a direct path did` lines on both devices (below). If nothing arrived on either side, swap the roles (see "Known limitation: role order"). Otherwise try another network, IPv6, or (Phase 4) a relay |
 | `Your devices found each other, but the post-quantum key exchange did not complete. …` | 6 | The path works (small probes passed), but the ~1.2 KB key-exchange packets were dropped. Shown after 30 s in the **waiting-for-post-quantum** state | Retry; try another network; tell us which network did this |
 | `Your device can reach the other one, but the other side never started the post-quantum key exchange …` | 5 | A one-way path: packets get from you to the peer, but the peer found no way back, so it never started the exchange. Not a packet-size problem | `postqpn stun` on both sides; another network or IPv6 |
 | `Your peer stopped the session because the post-quantum key exchange failed on its side.` | 7 | The other device hit one of the errors above | Read the other screen |
@@ -410,6 +410,43 @@ replaced by `[public IPv4]`, but the ports stay):
 | nothing | probes | The same, the other way round |
 | unreadable packets | | Packets arrived but failed authentication: the reply code belongs to another attempt, or something rewrote the packets. Report it |
 | `Your public address changed during the attempt` | | The NAT gave this device a new public port while the other device was probing the old one. Mobile networks do this; try again, or swap networks |
+
+When nothing at all arrived (no probes, no replies, no unreadable packets)
+and the two NATs are not both hard, the `What you can do` line says so and
+suggests swapping the roles, worded for this device. An inviter is told:
+`Nothing from the other device arrived here. Try again with the roles
+swapped: run postqpn join on this device and postqpn invite on the other
+one.`
+
+### Known limitation: role order on some double-NAT networks
+
+**Found in T1 (2026-11-25), accepted by the owner. A fix is under study**
+(PROGRESS.md, "T1 first run").
+
+Pairing is asymmetric in time. The joiner starts probing as soon as it has
+joined, but the inviter only sends after a person pastes the reply code,
+usually minutes later. Until then, the joiner's probes reach the inviter's
+network unannounced. Most networks drop them harmlessly. Some do not: in
+the owner's test, a home router behind the ISP's carrier-grade NAT. There,
+the early probes leave state behind that makes the inviter's own packets to
+the joiner leave from a different public port. Nothing gets through in
+either direction, and both sides end with exit 5, although STUN calls both
+networks "easy".
+
+| What happened (T1, same two networks) | Result |
+|---|---|
+| Home PC invites, hotspot joins (twice) | exit 5, nothing received either way |
+| Hotspot invites, home PC joins (T1.5) | connected, post-quantum key, identical safety numbers, 4 key rotations |
+
+The NAT lab reproduces it (section 4, "The T1 model"). The inviter's
+carrier NAT lets the early probes through, and its home router accepts them
+into its own stack instead of dropping them. The same lab networks connect
+with the roles swapped.
+
+**Workaround:** swap the roles, so the device on the "difficult" network
+joins instead of inviting. A failed search with nothing received now
+suggests exactly that. The rendezvous (invite upload, download, decryption
+and reply) is not affected: it worked in every T1 run.
 
 While a session waits for its first post-quantum exchange, `postqpn status`
 shows the time left and both possible outcomes:

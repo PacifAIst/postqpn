@@ -5,6 +5,16 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Role-swap hint and T1 result (2026-11-25)
+
+- When a search for a direct path ends with nothing at all received from
+  the other device (and the NATs are not both hard), the exit-5 message
+  suggests swapping the roles, worded for this device. No protocol change.
+- T1 passed (owner) with a documented limitation (TESTING.md section 5,
+  "Known limitation: role order"): on some double-NAT networks pairing
+  works in one role order only. A fix (low-TTL probes before contact) is
+  under study in the NAT lab.
+
 ### Direct-path diagnostics (2026-11-25)
 
 After the owner's first T1 run failed with exit 5 between two "easy NAT"

@@ -11,7 +11,7 @@ and open questions between work sessions. The brief itself
 | 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
-| 3: data plane (wireguard-go, TUN) | **Everything Claude can do is done** (2026-11-24). Waiting on the owner: T1, T3, T4, T5 below. Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). In progress: the TTL lab study for the role-order fix (results go to the owner before any protocol change). Waiting on the owner: T3, T4, and T5 (sent only after the protocol update). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
 | 4–6 | Not started. Phase 4 items (mailbox, relay, UPnP/PCP, daemon split, exit node) wait for the Phase 3 STOP | — |
 
 ## Waiting on owner
@@ -22,23 +22,23 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | Namecheap test: pairing across two networks (phase2 build) | **Split result** (2026-11-25). This PC as inviter: exit 5, twice. Roles swapped (T1.5): **connected**, safety numbers identical (978 612), epoch 5, `status` and `down` OK. The invite download from the web host worked in every run. **Waiting for the owner's decision** on the probe-order finding (see "T1 first run") |
+| T1 | Namecheap test: pairing across two networks (phase2 build) | **Passed** (owner, 2026-11-25), with the role-order limitation documented. This PC as inviter: exit 5, twice. Roles swapped (T1.5): connected, safety numbers identical (978 612), epoch 5, `status` and `down` OK. The invite download from the web host worked in every run (see "T1 first run") |
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
 | T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
 | T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
-| T5 | Send the protocol review request | Waiting |
+| T5 | Send the protocol review request | **On hold** (owner, 2026-11-25): goes out with the updated PROTOCOL.md once the TTL change is approved and written. Do not send the current version |
 | T6 | Legal review request — NOT NEEDED | **Not needed**: relicensed to MIT on 2026-11-24, so there is no Wintun exception and no CLA (results filled in) |
 
 ### Phase 3 gate items
 
 | Item | Who | Status |
 |---|---|---|
-| Namecheap test, docs/TESTING.md section 3 | Owner (T1) | First run failed with exit 5; re-run pending |
+| Namecheap test, docs/TESTING.md section 3 | Owner (T1) | **Passed** (owner, 2026-11-25), with the role-order limitation (TESTING.md section 5). TTL fix: lab study first, then owner approval |
 | NAT-lab matrix (easy/hard combinations) | CI (job `natlab`) | **Passed**: all six cells match theory (run 45199874617 onward). Found and fixed a lab-model flaw (routers without a WAN firewall turn easy:easy symmetric; TESTING.md section 4) |
 | Race detector green in CI | CI (job `race`, Linux amd64 and arm64, macOS arm64) | **Passed**. It found two real startup races this session, both fixed (see the session log) |
 | x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | Recorded; **switch on or after 2026-11-25, not before** (owner: no silent bump) |
 | Binary sizes per OS/arch (brief section 9) | Claude | Below |
-| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol **frozen** at commit `62f688b`; request ready |
+| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol frozen at commit `62f688b`; one change pending (the TTL fix for the role order, owner-approved in principle, lab results first). The request will be refreshed after it |
 
 ### Phase 3 acceptance items
 
@@ -84,6 +84,7 @@ MiB): `regexp` for report redaction, the overlay code, and macOS
 | — | Binary sizes accepted |
 | — | No scope creep into Phase 4 (mailbox, relay, UPnP, daemon split) |
 | — | x/crypto pin: no bump before 2026-11-25 |
+| — | T1 passed with the role-order limitation (2026-11-25). Fix order: role-swap hint now; TTL fix only after the owner has seen the lab results; then PROTOCOL.md update and T5 |
 
 Still open from brief section 14: #1 Windows full tunnel (after the Phase 5
 research spike), #6 Store publisher identity.
@@ -139,7 +140,20 @@ this PC sends anything, and the home network (router plus the ISP's
 carrier NAT) mishandles them, as in the lab model. This is a weakness of
 the protocol's timing, not a coding bug. Reports: owner-results/T1-A-*.txt.
 
-**Open owner decision (now confirmed by T1.5):** the
+**Owner decision (2026-11-25): "1+2", and T1 passed.** (1) A role-swap
+hint in the exit-5 message, done the same day with no protocol change.
+(2) The TTL fix, **lab work first**: TTL selection depends on the topology,
+so the double-NAT lab determines it, and the owner sees the results (which
+topologies a TTL covers) **before** the protocol change is implemented.
+After that, PROTOCOL.md is updated and T5 goes out with it. **T1 passed**
+with the role-order limitation documented (TESTING.md section 5, "Known
+limitation: role order"). Owner's rationale: the Namecheap acceptance
+path worked end to end (invite download, decryption, post-quantum
+exchange, matching safety numbers, 4 key rotations, `status`/`down`). The
+failure was a specific double-NAT role interaction, not a failure of the
+rendezvous plane.
+
+Background, as presented to the owner: the
 weakness is in the protocol's timing. The joiner probes alone for minutes,
 so any router that mishandles unsolicited packets breaks pairing. Fixing
 it means changing probing (PROTOCOL.md section 8.4), which the freeze
@@ -154,7 +168,8 @@ reserves for the owner, with a note to the reviewer. Options:
 - (c) Document it as a known limitation, with T1.5's swap as the
   workaround.
 
-Nothing is implemented until the owner chooses.
+Chosen: (c) now, as the hint plus documentation, and (a) after the lab
+study. (b) comes with Phase 4 anyway.
 
 ## Outside actions
 

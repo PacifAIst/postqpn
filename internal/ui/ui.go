@@ -283,6 +283,23 @@ func NoPath(bothHard bool) *Problem {
 	}
 }
 
+// NoPathSwapRoles is NoPath when nothing at all came back from the other
+// device. Some double-NAT networks fail in one role order only: the
+// joiner's probes arrive long before the inviter sends anything, and the
+// inviter's network mishandles them (docs/TESTING.md section 5, "Known
+// limitation: role order").
+func NoPathSwapRoles(inviter bool) *Problem {
+	swap := "run `postqpn join` on this device and `postqpn invite` on the other one"
+	if !inviter {
+		swap = "run `postqpn invite` on this device and `postqpn join` on the other one"
+	}
+	return &Problem{
+		What: "No direct path to the other device was found.",
+		Do:   "Nothing from the other device arrived here. Try again with the roles swapped: " + swap + ". Some networks only work in one direction. If that fails too, try another network or IPv6.",
+		Code: CodeNoPath,
+	}
+}
+
 // DownloadFailed explains a failed invite download.
 func DownloadFailed(host, detail string) *Problem {
 	return &Problem{

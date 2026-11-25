@@ -22,7 +22,7 @@ The same list, with the same numbers, is in
 | [T2](#t2--nat-lab-in-wsl-with-iptables--not-needed) | NAT lab in WSL with iptables: **not needed** | CI now runs the full matrix | 0 min | Done by CI |
 | [T3](#t3--real-windows-pc-tunnel-with-wintun-phase3-build) | Real Windows PC: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; a physical PC with your antivirus, firewall and Spanish Windows is the real target | 25 min | **Yes** |
 | [T4](#t4--real-mac-tunnel-with-utun-phase3-build) | Real Mac: tunnel with utun (phase3 build) | Same reason, for macOS | 15 min (done together with T3) | **Yes** |
-| [T5](#t5--send-the-protocol-review-request) | Send the protocol review request | Brief decision #9: an external review before Phase 3's STOP | 15 min | **Yes** (sending it; the review itself takes weeks) |
+| [T5](#t5--send-the-protocol-review-request) | Send the protocol review request: **on hold, do not send yet** | Brief decision #9: an external review before Phase 3's STOP. It goes out with the updated PROTOCOL.md (role-order fix); Claude will say when | 15 min | **Yes** (sending it; the review itself takes weeks) |
 | [T6](#t6--legal-review-request--not-needed) | Legal review request: **not needed** | PostQPN is MIT-licensed since 2026-11-24: no Wintun exception, no CLA | 0 min | No |
 
 **Order:** T1 first (no administrator rights, no tunnel). T3 and T4 are
@@ -59,7 +59,7 @@ never needs administrator rights.
 
 **Time:** about 45 minutes (5 of them for the one-time hosting setup).
 
-**First attempt, 2026-11-25:** exit 5 (`No direct path`) although both
+**Status: PASSED** (owner, 2026-11-25), with the role-order limitation documented in TESTING.md section 5: on the owner's networks it connects when the hotspot invites, not when this PC does. **First attempt, 2026-11-25:** exit 5 (`No direct path`) although both
 networks showed "easy NAT", and no report files were saved. A review of
 the code found no bug in the four suspected places (see PROGRESS.md). The
 current build now explains a failed search on both screens. Run T1 again
@@ -695,6 +695,8 @@ Fill in [owner-results/T4.md](owner-results/T4.md). Files:
 ---
 
 ## T5 — Send the protocol review request
+
+**On hold (owner, 2026-11-25): do not send yet.** The protocol gets one more change first (the role-order fix, after the lab study). Claude then updates PROTOCOL.md and REVIEW_REQUEST.md and tells you when to send.
 
 **Why it matters.** Brief decision #9: an external review of the protocol
 before Phase 3's STOP. The protocol is **frozen** for this review: any later
