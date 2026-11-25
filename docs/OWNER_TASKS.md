@@ -59,6 +59,13 @@ never needs administrator rights.
 
 **Time:** about 45 minutes (5 of them for the one-time hosting setup).
 
+**First attempt, 2026-11-25:** exit 5 (`No direct path`) although both
+networks showed "easy NAT", and no report files were saved. A review of
+the code found no bug in the four suspected places (see PROGRESS.md). The
+current build now explains a failed search on both screens. Run T1 again
+from T1.1 (B needs the new binary), with the reports, and do T1.5 if step
+7 ends with exit 5 again.
+
 **You need:**
 
 - **Computer A** = this Windows PC (it has the binaries and the repository).
@@ -192,6 +199,7 @@ successful run.
    ```
    … Checking your network…
    ✔ Your network allows direct connections (easy NAT).
+     Public address seen by the STUN servers: <your public address>:<port>
    ✔ Invite file written: invite-xxxxxxxxxx.pqn (558 bytes, encrypted; safe to upload).
      1. Upload invite-xxxxxxxxxx.pqn to your web folder https://<your domain>/pq/
      2. Send this link to your friend through an end-to-end encrypted messenger:
@@ -250,6 +258,7 @@ successful run.
    ✔ Invite downloaded (558 bytes).
    … Checking your network…
    ✔ Your network allows direct connections (easy NAT).
+     Public address seen by the STUN servers: <B's public address>:<port>
    ✔ Invite decrypted. It expires at HH:MM.
      Send this reply code back to your friend (same messenger). They paste it into their PostQPN window:
 
@@ -274,6 +283,15 @@ successful run.
    ```
    and on B the same lines from `✔ Direct path found` on. The path line may
    say `(UDP, IPv6)` instead; the numbers differ.
+
+   **If A instead ends with `✖ No direct path to the other device was
+   found.` (exit code 5), after about a minute:** do not close B's window
+   yet. A has printed `What the search for a direct path did` lines just
+   above the `✖` line. Now click into **B's** window and press **Ctrl+C**:
+   B prints the same lines for its side, into its report. Then skip to
+   step 13 (collect B's reports), delete the invite file (step 12), and
+   do **T1.5**. The two reports together show which direction was blocked
+   ([TESTING.md section 5](TESTING.md#a-failed-path-search-exit-5-which-side-dropped-the-packets)).
 8. **Compare the safety numbers** on the two screens. They must be
    identical.
 9. **Let it run for 5 minutes.** The `post-quantum epoch` number in the ping
@@ -314,6 +332,37 @@ successful run.
     `C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\` (USB stick, or
     send them to yourself; they are redacted).
 
+### T1.5 Only after an exit 5 in step 7: swap the roles (10 min)
+
+This tells whether the order matters. In T1.4, B starts probing A as soon
+as it has joined, minutes before A sends anything (A waits for the pasted
+reply). Some routers mishandle packets that arrive before their own side
+has sent anything. If the swapped run connects, A's network is the one that
+mishandles them. No web hosting is needed: the invite goes through the
+messenger as text.
+
+1. **B invites.** In B's terminal from T1.3:
+   - Windows: `& $exe invite --text --expires 30m --report T1-B-invite-swap.txt`
+   - Mac or Linux: `$P invite --text --expires 30m --report T1-B-invite-swap.txt`
+
+   B prints a long `PQN1-…` code. Send it whole to A through the messenger.
+2. **A joins**, in window 1:
+   ```powershell
+   cd "C:\DOWNLOAD\AI projects\PostQPN\dist\phase2"
+   $code = Read-Host "Paste the PQN1 code"
+   .\postqpn-phase2-windows-amd64.exe join --report "C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T1-A-join-swap.txt" "$code"
+   ```
+   A prints a `PQR1-…` reply code. Send it to B and paste it into B's
+   window.
+3. **Connected** (`✔ Direct path found` and `✔ Post-quantum key
+   established` on both): compare the safety numbers, then press Ctrl+C
+   on A.
+   **Exit 5 again**: wait until the side that failed has printed its
+   lines, then press Ctrl+C in the other window.
+4. Copy `T1-B-invite-swap.txt` from B to `docs\owner-results\`.
+
+Write in T1.md whether the swapped run connected.
+
 ### T1 pass/fail
 
 **Pass** when all of these hold:
@@ -336,7 +385,7 @@ session.`. The most likely ones (all in [TESTING.md section 5](TESTING.md#5-read
 | `✖ The invite could not be downloaded from` | 10 | Wrong folder, file not uploaded, or already deleted |
 | `✖ The invite could not be decrypted` | 3 | The `#k=` part was cut off: copy the whole link |
 | `✖ This invite has expired` / `… already been used` | 4 | Older than 30 minutes, or already joined: start T1.4 again |
-| `✖ No direct path to the other device was found.` | 5 | NAT combination without a path (see the table in T1.3): record it, change B's network, repeat |
+| `✖ No direct path to the other device was found.` | 5 | Expected only for the NAT combinations in the T1.3 table. With two easy NATs it is a finding: press Ctrl+C on B, keep both reports, and do T1.5 (step 7 explains) |
 | `✖ Both networks block direct connections (hard NAT on both sides).` | 5 | Same |
 | `✖ Your device can reach the other one, but the other side never started the post-quantum key exchange` | 5 | One-way path: record it |
 | `✖ Your devices found each other, but the post-quantum key exchange did not complete.` | 6 | **A real finding**: large UDP packets dropped. Record which networks |
@@ -346,7 +395,8 @@ session.`. The most likely ones (all in [TESTING.md section 5](TESTING.md#5-read
 
 Fill in [owner-results/T1.md](owner-results/T1.md). Files that must be in
 `docs\owner-results\` at the end: `T1-A-stun.txt`, `T1-A-invite.txt`,
-`T1-A-status.txt`, `T1-B-stun.txt`, `T1-B-join.txt`.
+`T1-A-status.txt`, `T1-B-stun.txt`, `T1-B-join.txt`. After a T1.5 run, also
+`T1-B-invite-swap.txt` and `T1-A-join-swap.txt`.
 
 ---
 

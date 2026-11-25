@@ -188,7 +188,10 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   local rc_a=0
   timeout $((TIMEOUT + delay)) tail --pid=$pid_a -f /dev/null || true
   wait $pid_a || rc_a=$?
-  ip netns pids pq-host-b | xargs -r kill 2>/dev/null || true # stop the joiner
+  # Stop the joiner with Ctrl+C (SIGINT), as a person would: a joiner still
+  # searching then prints its side of "What the search for a direct path did".
+  ip netns pids pq-host-b | xargs -r kill -INT 2>/dev/null || true
+  timeout 10 tail --pid=$pid_b -f /dev/null || ip netns pids pq-host-b | xargs -r kill -9 2>/dev/null || true
   wait $pid_b 2>/dev/null || true
   exec 3>&-
   local verdict_a verdict_b path result

@@ -5,6 +5,23 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Direct-path diagnostics (2026-11-25)
+
+After the owner's first T1 run failed with exit 5 between two "easy NAT"
+networks and left no clue why:
+
+- A failed search for a direct path now explains itself, on exit 5 and on
+  Ctrl+C or `postqpn down` while searching. It lists the probes sent per
+  address of the other device and what came back (probes, replies,
+  unreadable packets). `postqpn status` shows the same counts while
+  searching. No wire change.
+- `invite` and `join` print the public address the STUN servers saw, and
+  after a failed search they ask STUN again and say whether it changed.
+- NAT lab: new types `cgnat` and `cgnat-eif` (a home router behind a
+  carrier NAT that maps to a different public port) and
+  `NATLAB_PASTE_DELAY`. CI runs a model of the T1 networks with a 60 s
+  paste delay.
+
 ### Licence: MIT (2026-11-24)
 
 - Relicensed from AGPL-3.0-only to the **MIT License** by the owner, then

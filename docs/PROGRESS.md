@@ -22,7 +22,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | Namecheap test: pairing across two networks (phase2 build) | Waiting |
+| T1 | Namecheap test: pairing across two networks (phase2 build) | **First run failed** (2026-11-25: exit 5 between two "easy NAT" networks, no reports; see "T1 first run" below). Waiting for a re-run with the new build, plus T1.5 if it fails again |
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
 | T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
 | T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
@@ -33,7 +33,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 
 | Item | Who | Status |
 |---|---|---|
-| Namecheap test, docs/TESTING.md section 3 | Owner (T1) | Waiting |
+| Namecheap test, docs/TESTING.md section 3 | Owner (T1) | First run failed with exit 5; re-run pending |
 | NAT-lab matrix (easy/hard combinations) | CI (job `natlab`) | **Passed**: all six cells match theory (run 45199874617 onward). Found and fixed a lab-model flaw (routers without a WAN firewall turn easy:easy symmetric; TESTING.md section 4) |
 | Race detector green in CI | CI (job `race`, Linux amd64 and arm64, macOS arm64) | **Passed**. It found two real startup races this session, both fixed (see the session log) |
 | x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | Recorded; **switch on or after 2026-11-25, not before** (owner: no silent bump) |
@@ -94,6 +94,61 @@ in OVERLAY) must now lie in RFC 1918 private space. Without this a paired
 peer could force a public range, for example `1.1.1.0/30`, and receive this
 device's traffic to that public DNS resolver. No new row; section 15 notes
 it; commit 62f688b; revertible.
+
+## T1 first run: diagnosis (2026-11-25)
+
+**Symptom.** A (this PC, home Wi-Fi) and B (Windows, phone hotspot) were
+both "easy NAT". A printed `✔ Reply code accepted`, then exit 5 `No direct
+path`. No report files were saved.
+
+**The owner's four suspects, checked:**
+
+| Suspect | Verdict | Evidence |
+|---|---|---|
+| Socket reuse (STUN on one socket, probes on another) | **No** | `session.OpenMux` opens one socket pair; the STUN client writes through `Mux.WriteTo`; the session probes through the same mux |
+| Invite carries the local port, not the STUN-mapped one | **No** | `punch.Gather` adds the STUN-mapped address (with its port) as server-reflexive candidates; the lab with port-changing NATs connects |
+| Probe window too short | **No** | Joiner: 15 s burst, then every 2 s until the invite expires (30 min in T1). Inviter: 60 s after the paste. The lab connects with a 60 s paste delay |
+| Windows firewall | **Not on A** | A has Allow rules for inbound UDP and TCP, Private and Public, for `Desktop\phase 2\postqpn-phase2-windows-amd64.exe` (netsh, 2026-11-25). B unknown; Windows' firewall is stateful, and B sends to A first anyway |
+
+**What was found instead.** Both networks are double NATs. A's ISP adds a
+carrier-grade NAT (traceroute: private 10.x hops after the router; STUN:
+port 52571 → 46109), and B sits behind a phone plus the mobile carrier's
+NAT. CI's lab had neither: its NATs kept the port, and it pasted the reply
+at once. The new lab types `cgnat`/`cgnat-eif` and `NATLAB_PASTE_DELAY`
+model T1 (TESTING.md section 4, "The T1 model"). All cells connect with
+normal routers. The T1 symptom reproduces in one setup: the inviter's
+carrier NAT forwards the joiner's early probes ("full cone"), and the
+inviter's home router accepts them into its own stack instead of dropping
+them. Its connection tracking then forces a different port for the
+inviter's own packets to the joiner, so nothing gets through either way.
+This is not proven for the owner's router: it is the one lab reproduction
+of the symptom.
+
+**Changed (commit 0aecfe4, no wire change):** a failed search explains
+itself on both devices (probes sent per address, what came back, whether
+the public address changed). `invite`/`join` print the STUN-seen address,
+and `status` shows the counts. The lab and CI gained the T1 model.
+
+**Next:** the owner re-runs T1 with the new build, and T1.5 (roles swapped,
+text invite) if it fails again. Then read both reports with TESTING.md
+section 5.
+
+**Open owner decision, only if the reports confirm "early probes":** the
+weakness is in the protocol's timing. The joiner probes alone for minutes,
+so any router that mishandles unsolicited packets breaks pairing. Fixing
+it means changing probing (PROTOCOL.md section 8.4), which the freeze
+reserves for the owner, with a note to the reviewer. Options:
+
+- (a) Before it hears from the inviter, the joiner sends its probes with a
+  small IP TTL. They open its own NATs but expire before reaching the
+  inviter's network, and full probes start only once the inviter is heard.
+  The TTL value is the hard part; it needs a lab hop model first.
+- (b) Phase 4's automatic invite exchange (mailbox) lets both sides start at
+  the same moment. That shortens the window but does not close it.
+- (c) Document it as a known limitation, with T1.5's swap as the
+  workaround.
+
+Nothing is implemented until the owner chooses.
 
 ## Outside actions
 
@@ -227,3 +282,11 @@ Implementation-level choices:
   CONTRIBUTING (no CLA, pull requests accepted), DEPENDENCIES section 5;
   draft Wintun exception, legal request and T6 dropped. No code or protocol
   change.
+- **2026-11-25, T1 diagnosis**: the owner's first T1 run failed (exit 5,
+  two "easy" NATs). The four suspected causes were ruled out (see "T1 first
+  run"). Added path diagnostics (no wire change) and the NAT lab's T1 model
+  (double NAT with a port-changing carrier NAT, 60 s paste delay): all
+  normal cells connect, and the symptom reproduces only with a home router
+  that accepts the joiner's early probes behind a "full cone" carrier NAT.
+  OWNER_TASKS T1 updated (re-run, Ctrl+C on B after a failure, T1.5 swap);
+  dist/ rebuilt.

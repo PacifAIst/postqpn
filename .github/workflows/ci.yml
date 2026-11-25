@@ -200,7 +200,7 @@ jobs:
         run: |
           mkdir -p natlab-out/t1-no-wan-firewall
           sudo NATLAB_NO_WAN_FIREWALL=1 NATLAB_PASTE_DELAY=60 NATLAB_KEEP="$PWD/natlab-out/t1-no-wan-firewall" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
-            bash scripts/natlab.sh cgnat-eif:cgnat cgnat:cgnat | tee natlab-out/t1-no-wan-firewall/matrix.md || true
+            bash scripts/natlab.sh cgnat-eif:cgnat cgnat:cgnat-eif cgnat:cgnat | tee natlab-out/t1-no-wan-firewall/matrix.md || true
           { echo "## T1 model without the home routers' WAN firewall (informational)"; echo; cat natlab-out/t1-no-wan-firewall/matrix.md; } >> "$GITHUB_STEP_SUMMARY"
       - name: real tunnel through the lab, with packet capture
         if: always()

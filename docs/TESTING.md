@@ -229,8 +229,9 @@ sudo scripts/natlab.sh easy:hard
 
 NAT types: `none` (public address), `easy` (iptables `MASQUERADE`:
 endpoint-independent mapping), `hard` (`MASQUERADE --random-fully`:
-endpoint-dependent, "symmetric"). Linux filters inbound packets by address and
-port, like most home routers.
+endpoint-dependent, "symmetric"), and the double NATs `cgnat` and
+`cgnat-eif` (see "The T1 model" below). Linux filters inbound packets by
+address and port, like most home routers.
 
 **Every NAT router also has a WAN firewall**, like a home router (OpenWrt's
 default rejects unsolicited input on the WAN side): new packets addressed to
@@ -270,6 +271,83 @@ every later run reproduces them):
 No cell needs WSL: all of them run on the CI runner. The earlier WSL run
 (2026-11-23) covered none:none only, because WSL had no iptables.
 
+### The T1 model: double NAT and a late paste (added 2026-11-25)
+
+The owner's first T1 run failed with exit 5 between two networks that STUN
+called "easy". Both networks were double NATs. The home line sits behind
+the ISP's carrier-grade NAT (the traceroute shows private 10.x hops after
+the router, and STUN showed the port changing, 52571 → 46109), and the
+phone hotspot sits behind the mobile carrier's NAT (64644 → 2644). The
+matrix above never covered that. Its NATs keep the host's port, and the
+lab pasted the reply at once, while in a real test the joiner probes alone
+for minutes until the person pastes it. Two NAT types and a delay model
+T1:
+
+- `cgnat`: an `easy` home router (with its WAN firewall) behind a carrier
+  NAT. The carrier NAT maps the router's port to a **different** public
+  port, the same one for every destination (a static `SNAT`, so STUN says
+  "easy"), and filters by address and port.
+- `cgnat-eif`: the same, but the carrier NAT forwards anything sent to the
+  mapped port (endpoint-independent filtering, "full cone"), so the
+  joiner's early probes reach the home router.
+- `NATLAB_PASTE_DELAY=60`: the reply is pasted 60 s after the joiner
+  starts probing.
+
+CI runs these cells on every push (step "T1 model"; `tools/natlabcheck.py
+… t1` requires all of them to connect). First result, CI run 45575592080
+(commit 0aecfe4):
+
+| NAT A (inviter) | NAT B (joiner) | Home routers' WAN firewall | Result |
+|---|---|---|---|
+| cgnat | cgnat | yes | connected (UDP, IPv4), post-quantum key |
+| cgnat-eif | cgnat | yes | connected |
+| cgnat | cgnat-eif | yes | connected |
+| cgnat-eif | cgnat-eif | yes | connected |
+| easy | easy | yes | connected |
+| cgnat-eif | cgnat | **no** (informational) | **no connection (exit 5)**, the T1 symptom |
+| cgnat | cgnat | **no** (informational) | connected |
+
+What this shows:
+
+1. **No implementation bug for translated ports or a late paste.** One
+   socket carries STUN and the probes, the invite and reply carry the
+   STUN-mapped port, and the joiner keeps probing until the inviter
+   answers: every cell with normal routers connects.
+2. **The T1 symptom reproduces in exactly one setup.** The inviter's
+   carrier NAT lets the joiner's early probes through, and the inviter's
+   home router then accepts them into its own network stack instead of
+   dropping them. The router records a connection for (joiner → router
+   port) before the inviter has sent anything. When the inviter then sends
+   to the joiner, its router must use another port for that pair, so the
+   inviter's packets leave from a port the joiner's NAT has never seen.
+   The joiner's probes, meanwhile, keep landing in the router's own entry.
+   Nothing gets through in either direction, and the inviter's output reads:
+
+   ```
+   ✔ Your network allows direct connections (easy NAT).
+     Public address seen by the STUN servers: 198.18.1.2:50001
+   …
+     What the search for a direct path did (compare with the other device's output):
+       Sent 210 probes to the other device's addresses:
+         10.2.0.2:40002 (its local network address): 105
+         198.18.2.2:50002 (its public address, as its STUN servers saw it): 105
+       Received from the other device: 0 probes and 0 replies; 0 unreadable packets.
+       Your public address did not change during the attempt: 198.18.1.2:50001
+   ✖ No direct path to the other device was found.
+   ```
+
+   With a carrier NAT that filters (`cgnat`), the early probes stop there
+   and the same routers connect.
+3. **It depends on who probes first.** The roles in T1 are fixed: the
+   joiner always sends first, minutes early. Swapping the roles moves the
+   early probes to the other network. OWNER_TASKS.md T1.5 does exactly
+   that, and CI runs the swapped cell too (`cgnat:cgnat-eif` without
+   firewall).
+
+Whether the owner's home network behaves like this is not proven: the
+lab reproduces the symptom, but not that particular router. The re-run of
+T1 with the diagnostics, and T1.5, will show it.
+
 ## 5. Reading failures
 
 Each failure has its own message and exit code. In particular, **a missing
@@ -302,6 +380,36 @@ share a message:
 | `Your peer stopped the session because its tunnel could not start.` | 7 | The other device hit one of the exit-11 errors (CLOSE reason 4) | Read the other screen |
 
 Every failure also prints its exit code, for example `(exit code 6)`.
+
+### A failed path search (exit 5): which side dropped the packets
+
+From the build after commit 62f688b on, `invite` and `join` print the public
+address the STUN servers saw (`Public address seen by the STUN servers:
+…`), and a failed search explains itself. It does so on exit 5, on Ctrl+C,
+and on `postqpn down` while searching (`postqpn status` shows the same
+counts in a `Probes:` line during the search). For example:
+
+```
+  What the search for a direct path did (compare with the other device's output):
+    Sent 128 probes to the other device's addresses:
+      192.168.43.12:64644 (its local network address): 64
+      198.51.100.7:2644 (its public address, as its STUN servers saw it): 64
+    Received from the other device: 0 probes and 0 replies; 0 unreadable packets.
+    Your public address did not change during the attempt: 203.0.113.5:46109
+✖ No direct path to the other device was found.
+```
+
+Read the two devices' outputs together (in `--report` files, public IPs are
+replaced by `[public IPv4]`, but the ports stay):
+
+| A received | B received | Meaning |
+|---|---|---|
+| nothing | nothing | Both directions were dropped. First check that each side probed the other side's `Public address seen by the STUN servers` (same port). If it did, a NAT or firewall dropped packets that the address and port should have let through. Typical causes are a router that mishandles the other side's early probes, which arrive before this side has sent anything (see section 4, "without a WAN firewall"), or a security suite on one computer. Run the test again with the roles swapped (OWNER_TASKS.md T1.5) |
+| probes | nothing | B's probes reach A, but nothing from A reaches B, not even A's replies. A's packets leave from a public port other than the one B sends to, or B's firewall or security software drops them |
+| nothing | probes | The same, the other way round |
+| unreadable packets | | Packets arrived but failed authentication: the reply code belongs to another attempt, or something rewrote the packets. Report it |
+| `Your public address changed during the attempt` | | The NAT gave this device a new public port while the other device was probing the old one. Mobile networks do this; try again, or swap networks |
+
 While a session waits for its first post-quantum exchange, `postqpn status`
 shows the time left and both possible outcomes:
 
