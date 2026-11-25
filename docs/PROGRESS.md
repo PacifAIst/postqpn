@@ -11,7 +11,7 @@ and open questions between work sessions. The brief itself
 | 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
-| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). TTL lab study for the role-order fix **done**; waiting for the owner's choice of TTL before the protocol change. Waiting on the owner: T3, T4, and T5 (sent only after the protocol update). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). Role-order fix **implemented** (TTL 7, protocol row 15, commit 7c7f3b9, CI green including the lab gate); waiting for the owner's guided re-test in the order that failed (this PC invites, hotspot joins). Waiting on the owner: T3, T4, and T5 (sent only after the protocol update). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
 | 4–6 | Not started. Phase 4 items (mailbox, relay, UPnP/PCP, daemon split, exit node) wait for the Phase 3 STOP | — |
 
 ## Waiting on owner
@@ -26,7 +26,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
 | T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
 | T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
-| T5 | Send the protocol review request | **On hold** (owner, 2026-11-25): goes out with the updated PROTOCOL.md once the TTL change is approved and written. Do not send the current version |
+| T5 | Send the protocol review request | **On hold** until the guided re-test of the TTL fix passes; then Claude says "send T5". REVIEW_REQUEST.md is already refrozen at 7c7f3b9 with the note on row 15 |
 | T6 | Legal review request — NOT NEEDED | **Not needed**: relicensed to MIT on 2026-11-24, so there is no Wintun exception and no CLA (results filled in) |
 
 ### Phase 3 gate items
@@ -38,7 +38,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Race detector green in CI | CI (job `race`, Linux amd64 and arm64, macOS arm64) | **Passed**. It found two real startup races this session, both fixed (see the session log) |
 | x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | Recorded; **switch on or after 2026-11-25, not before** (owner: no silent bump) |
 | Binary sizes per OS/arch (brief section 9) | Claude | Below |
-| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol frozen at commit `62f688b`; one change pending (the TTL fix for the role order, owner-approved in principle, lab results first). The request will be refreshed after it |
+| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol refrozen at commit `7c7f3b9` after row 15 (the joiner's pre-contact TTL, owner-approved 2026-11-25); the request carries a note to the reviewer. Sent after the re-test |
 
 ### Phase 3 acceptance items
 
@@ -56,9 +56,9 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Physical Windows PC and Mac | Owner (T3, T4) |
 | IPv6 inside the tunnel (ULA) | **Not done**: the ULA prefix is derived (9.8, vectors) but not configured; Phase 3 tunnels carry IPv4 only. Not required by the gate; noted for Phase 4 |
 
-**Binary sizes** (`-trimpath -ldflags "-s -w"`, commit 1083433, phase2 and
-phase3 builds differ only in two linker strings): windows/amd64 7.21 MiB,
-windows/arm64 6.53, linux/amd64 7.04, linux/arm64 6.50, darwin/amd64 7.13,
+**Binary sizes** (`-trimpath -ldflags "-s -w"`, commit 7c7f3b9, phase2 and
+phase3 builds differ only in two linker strings): windows/amd64 7.23 MiB,
+windows/arm64 6.55, linux/amd64 7.06, linux/arm64 6.50, darwin/amd64 7.15,
 darwin/arm64 6.60. Plus `wintun.dll` 0.41 MiB (amd64) / 0.21 MiB (arm64)
 next to the Windows binaries. Growth since the first Phase 3 build (6.2–6.9
 MiB): `regexp` for report redaction, the overlay code, and macOS
@@ -177,9 +177,12 @@ study"). One hop rule fits all 112 cells: the TTL must exceed the hop
 number of the joiner's outermost NAT and stay below that of the device
 that mishandles. **TTL 7 connects in all eight topologies**; 5 or 6 break
 the regression check (`healthy-inviter`, which works today without the
-fix), and 8 or more fail the short path. Not implemented yet: the owner
-chooses the TTL and whether to add a safety net first. Then PROTOCOL.md
-section 8.4 changes, with a note to the reviewer, and T5 goes out.
+fix), and 8 or more fail the short path. **Owner chose A (TTL 7), 2026-11-25**, after the T1 networks' tracert
+agreed (TESTING.md). Implemented in commit 7c7f3b9 (PROTOCOL.md 8.4, row
+15, reviewer note, question 10; refrozen after row 15). CI's natlab job
+now requires the T1 failure topology and the healthy regression topology
+to connect with the real binaries (run 45601153014: both connected). Next:
+the owner's guided re-test in the order that failed, then T5.
 
 ## Outside actions
 
@@ -208,7 +211,7 @@ contain no licence text).
 - **WSL stops when idle and clears `/tmp`**: chain setup and run in one
   `wsl.exe` call.
 - **dist/**: `bash scripts/dist.sh` (refuses to run with uncommitted Go
-  changes). The owner's documents name the build commit (`1083433`; the protocol freeze stays at 62f688b, no wire change since); update
+  changes). The owner's documents name the build commit (`7c7f3b9`, which is also the review freeze: PROTOCOL.md refrozen after row 15); update
   OWNER_TASKS.md if the binaries are rebuilt.
 - **Release packages (Phase 5)**: every binary package must carry PostQPN's
   `LICENSE` and the notices of what is compiled in (wireguard-go MIT; Go and

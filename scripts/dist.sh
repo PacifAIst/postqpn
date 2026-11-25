@@ -43,8 +43,11 @@ if [ "$got" != "$WINTUN_SHA256" ]; then
 fi
 
 # Old flat layout from Phase 2, replaced by the two folders.
-rm -rf dist/phase2 dist/phase3 dist/postqpn-* dist/SHA256SUMS
+rm -rf dist/postqpn-* dist/SHA256SUMS
+# Empty the folders instead of deleting them: on Windows a folder that a
+# terminal has open cannot be deleted, but its contents can.
 mkdir -p dist/phase2 dist/phase3
+find dist/phase2 dist/phase3 -mindepth 1 -delete
 
 build() { # build PHASE GOOS GOARCH OUT EXTRA_LDFLAGS
   CGO_ENABLED=0 GOOS=$2 GOARCH=$3 go build -trimpath \

@@ -4,10 +4,17 @@
 (section 1). Step-by-step instructions: [OWNER_TASKS.md, T5](OWNER_TASKS.md#t5--send-the-protocol-review-request).
 Nothing has been sent; Claude does not contact anyone.*
 
-The protocol is **frozen for this review at commit `62f688b`**: the
-attached `docs/PROTOCOL.md` and `docs/THREAT_MODEL.md` are that version. Any
-later protocol change needs the owner's approval and a note to the reviewer
-saying what changed.
+The protocol is **frozen for this review at commit `7c7f3b9`**
+(2026-11-25): the attached `docs/PROTOCOL.md` and `docs/THREAT_MODEL.md` are
+that version. It differs from the first freeze (commit `62f688b`,
+2026-11-23) in one place: **row 15**, the joiner's pre-contact TTL
+(PROTOCOL.md section 8.4). A real-network test forced it, the owner
+approved it after a lab study, and PROTOCOL.md section 15 carries the note
+to the reviewer. Any later protocol change needs the owner's approval and a
+note to the reviewer saying what changed.
+
+**Send only after the owner's re-test of row 15 has passed** (Claude will
+say so).
 
 ## 1. Where to send it
 
@@ -47,9 +54,11 @@ can pay for an audit by Radically Open Security.
 >
 > The project is experimental and unaudited, and I would like an
 > independent review of the protocol. The specification is frozen for
-> review at commit 62f688b; I attach it (PROTOCOL.md) together with the
-> threat model (THREAT_MODEL.md). Test vectors and an independent Python
-> check of the key schedule are in the repository:
+> review at commit 7c7f3b9; I attach it (PROTOCOL.md) together with the
+> threat model (THREAT_MODEL.md). One change was made after an earlier
+> freeze (section 15, row 15, which includes a note for you). Test vectors
+> and an independent Python check of the key schedule are in the
+> repository:
 > https://github.com/PacifAIst/postqpn
 >
 > The points I am least sure about:
@@ -65,6 +74,9 @@ can pay for an audit by Radically Open Security.
 >    source of any authenticated probe safe against an on-path attacker?
 > 4. Overlay address selection (section 9.8): can either peer steer the
 >    other into a harmful address range?
+> 5. A short IP TTL (7) on the joining device's probes before first
+>    contact (section 8.4, row 15), added after a real-network failure:
+>    is a fixed value acceptable?
 >
 > Would you be willing to review it during two weeks, for example
 > 7–20 December 2026, or at another time that suits you? I am happy to
@@ -78,5 +90,5 @@ can pay for an audit by Radically Open Security.
 ## 3. When an answer arrives
 
 Record it in [owner-results/T5.md](owner-results/T5.md). If the reviewer
-asks for a protocol change, Claude prepares it as a proposed row 15 in
+asks for a protocol change, Claude prepares it as a proposed row 16 in
 PROTOCOL.md section 15 for your approval; nothing changes before that.
