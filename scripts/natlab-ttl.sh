@@ -27,13 +27,19 @@ ttls=${TTLS:-"2 3 4 5 6 7 8 9 10 11 12 13 14"}
 here=$(cd "$(dirname "$0")" && pwd)
 keep=${NATLAB_KEEP:-}
 
-run() { # run LABEL [TTL] → ✔ or ✖
-  local label=$1 ttl=${2:-} row dir=""
-  if [ -n "$keep" ]; then dir=$keep/$label; mkdir -p "$dir"; fi
-  row=$(NATLAB_PRE_TTL=$ttl NATLAB_KEEP=$dir bash "$here/natlab.sh" "$cell" |
+run() { # run LABEL [TTL] → ✔ connected, ✖ not connected, ⚠ lab setup failed
+  local label=$1 ttl=${2:-} row dir log
+  dir=${keep:-$(mktemp -d)}/$label
+  mkdir -p "$dir"
+  log=$dir/natlab.log
+  row=$(NATLAB_PRE_TTL=$ttl NATLAB_KEEP=$dir bash "$here/natlab.sh" "$cell" 2>"$log" |
     grep -E '^\| (none|easy|hard|cgnat)' | tail -1 || true)
-  if [ -n "$dir" ]; then echo "$row" >"$dir/row.md"; fi
-  case "$row" in *"| connected"*) echo "✔" ;; *) echo "✖" ;; esac
+  echo "$row" >"$dir/row.md"
+  case "$row" in
+    *"| connected"*) echo "✔" ;;
+    *"| no connection"*) echo "✖" ;;
+    *) echo "⚠" ;;
+  esac
 }
 
 topo="access B ${NATLAB_ACCESS_HOPS_B:-0}, ISP B ${NATLAB_ISP_HOPS_B:-0}, ISP A ${NATLAB_ISP_HOPS_A:-0}, access A ${NATLAB_ACCESS_HOPS_A:-0}"

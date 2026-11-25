@@ -148,15 +148,15 @@ isp_chain() {
   if [ "$J" -eq 0 ]; then
     veth pq-inet i-$s 198.18.$i.1/24 pq-cgn-$s wan 198.18.$i.2/24
   else
-    veth pq-isp-$s-1 dn 198.18.$i.1/24 pq-cgn-$s wan 198.18.$i.2/24
+    veth pq-isp-$s-1 south 198.18.$i.1/24 pq-cgn-$s wan 198.18.$i.2/24
     for ((j = 1; j < J; j++)); do
       n=$((i * 16 + j))
-      veth pq-isp-$s-$((j + 1)) dn 172.30.$n.1/24 pq-isp-$s-$j up 172.30.$n.2/24
+      veth pq-isp-$s-$((j + 1)) south 172.30.$n.1/24 pq-isp-$s-$j north 172.30.$n.2/24
       nsx pq-isp-$s-$j ip route add default via 172.30.$n.1
       nsx pq-isp-$s-$((j + 1)) ip route add 198.18.$i.0/24 via 172.30.$n.2
     done
     n=$((i * 16 + J))
-    veth pq-inet i-$s 172.30.$n.1/24 pq-isp-$s-$J up 172.30.$n.2/24
+    veth pq-inet i-$s 172.30.$n.1/24 pq-isp-$s-$J north 172.30.$n.2/24
     nsx pq-isp-$s-$J ip route add default via 172.30.$n.1
     nsx pq-inet ip route add 198.18.$i.0/24 via 172.30.$n.2
   fi
@@ -170,15 +170,15 @@ access_chain() {
   if [ "$K" -eq 0 ]; then
     veth pq-cgn-$s lan 100.64.$i.1/24 pq-nat-$s wan 100.64.$i.2/24
   else
-    veth pq-acc-$s-1 dn 100.64.$i.1/24 pq-nat-$s wan 100.64.$i.2/24
+    veth pq-acc-$s-1 south 100.64.$i.1/24 pq-nat-$s wan 100.64.$i.2/24
     for ((k = 1; k < K; k++)); do
       n=$((i * 16 + k))
-      veth pq-acc-$s-$((k + 1)) dn 100.64.$n.1/24 pq-acc-$s-$k up 100.64.$n.2/24
+      veth pq-acc-$s-$((k + 1)) south 100.64.$n.1/24 pq-acc-$s-$k north 100.64.$n.2/24
       nsx pq-acc-$s-$k ip route add default via 100.64.$n.1
       nsx pq-acc-$s-$((k + 1)) ip route add 100.64.$i.0/24 via 100.64.$n.2
     done
     n=$((i * 16 + K))
-    veth pq-cgn-$s lan 100.64.$n.1/24 pq-acc-$s-$K up 100.64.$n.2/24
+    veth pq-cgn-$s lan 100.64.$n.1/24 pq-acc-$s-$K north 100.64.$n.2/24
     nsx pq-acc-$s-$K ip route add default via 100.64.$n.1
     nsx pq-cgn-$s ip route add 100.64.$i.0/24 via 100.64.$n.2
   fi
