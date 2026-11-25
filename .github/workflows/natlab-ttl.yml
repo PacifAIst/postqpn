@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: MIT
+# TTL study for the role-order fix (docs/TESTING.md section 4, "TTL study").
+# Manual only (gh workflow run natlab-ttl.yml): about 20 minutes per
+# topology, all topologies in parallel. Each job prints one row: the T1
+# failure cell without the fix, then with the joiner's pre-contact TTL at
+# 2…14. The lab model is iptables only; the product code is unchanged.
+name: natlab-ttl
+
+on:
+  workflow_dispatch:
+    inputs:
+      ttls:
+        description: TTL values to sweep (space-separated)
+        default: "2 3 4 5 6 7 8 9 10 11 12 13 14"
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Inviter (A): home router WITHOUT a WAN firewall behind a carrier
+          # NAT that forwards unsolicited packets (cgnat-eif): the T1 case.
+          # Joiner (B): home or phone router behind a filtering carrier NAT.
+          - name: t1-like
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+          - name: shallow-joiner
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=0 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+          - name: deep-joiner
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=4 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+          - name: short-path
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=0 NATLAB_ISP_HOPS_B=0
+          - name: long-path
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=4 NATLAB_ISP_HOPS_B=4
+          - name: deep-inviter
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=3 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+          # The carrier NAT itself takes the early probes (home routers fine).
+          - name: carrier-accepts
+            cell: cgnat:cgnat
+            env: NATLAB_CGN_ACCEPTS=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+          # Regression check: the inviter's network is fine (works today);
+          # the fix must not break it, here with a deep joiner-side network.
+          - name: healthy-inviter
+            cell: cgnat-eif:cgnat
+            env: NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=4 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: lab tools
+        run: |
+          command -v iptables >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q iptables; }
+          iptables --version; uname -r
+      - name: build the lab binaries
+        run: |
+          mkdir -p natbin out
+          CGO_ENABLED=0 go build -o natbin/postqpn ./cmd/postqpn
+          CGO_ENABLED=0 go build -o natbin/natlab-stun ./tools/natlab-stun
+      - name: sweep ${{ matrix.name }}
+        env:
+          TTLS_IN: ${{ inputs.ttls }}
+        run: |
+          case "$TTLS_IN" in *[!0-9\ ]*) echo "ttls: numbers and spaces only"; exit 2 ;; esac
+          sudo env ${{ matrix.env }} TTLS="$TTLS_IN" NATLAB_PASTE_DELAY=20 NATLAB_KEEP="$PWD/out" \
+            POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab-ttl.sh "${{ matrix.name }}" "${{ matrix.cell }}" | tee row.md
+          sudo chown -R "$(id -u):$(id -g)" out
+          mv row.md out/
+          { echo "## ${{ matrix.name }}"; echo; echo '`${{ matrix.env }}`'; echo; cat out/row.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: publish
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natlab-ttl-${{ matrix.name }}
+          path: out/
+          retention-days: 90

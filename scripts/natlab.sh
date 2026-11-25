@@ -50,13 +50,36 @@
 # that port pair for our own packets to the same peer and picks another
 # port, so an "easy" NAT turns symmetric towards exactly that peer and
 # easy:easy fails (seen in CI before the firewall was added). Set
-# NATLAB_NO_WAN_FIREWALL=1 to reproduce that behaviour.
+# NATLAB_NO_WAN_FIREWALL=1 to reproduce that behaviour on both sides, or
+# =a / =b for one side only.
+#
+# TTL study for the role-order fix (docs/TESTING.md section 4, "TTL
+# study"; scripts/natlab-ttl.sh runs the sweep). For cgnat sides only:
+#   NATLAB_ACCESS_HOPS_A/B=N  N plain routers between the home router and
+#                             the carrier NAT (the carrier's access network)
+#   NATLAB_ISP_HOPS_A/B=N     N plain routers between the carrier NAT and
+#                             the lab's Internet core (pq-inet, 1 hop)
+#   NATLAB_CGN_ACCEPTS=a|b    that side's carrier NAT accepts unsolicited
+#                             packets addressed to itself (no INPUT drop)
+#   NATLAB_PRE_TTL=T          the candidate fix: the joiner's packets to
+#                             the inviter's public address (198.18.1.2) leave
+#                             with IP TTL T until a packet comes back on that
+#                             flow (conntrack SEEN_REPLY), then with the
+#                             normal TTL. Lab model only, no code change.
 
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d /tmp/natlab.XXXXXX)
+
+# hops ACCESS|ISP a|b: the number of extra routers on that side (default 0).
+hops() { local v="NATLAB_$1_HOPS_${2^^}"; echo "${!v:-0}"; }
+
 NS=(pq-inet pq-cgn-a pq-cgn-b pq-nat-a pq-nat-b pq-host-a pq-host-b)
+for s in a b; do
+  for ((k = 1; k <= $(hops ACCESS $s); k++)); do NS+=(pq-acc-$s-$k); done
+  for ((k = 1; k <= $(hops ISP $s); k++)); do NS+=(pq-isp-$s-$k); done
+done
 STUN1=198.18.100.1
 STUN2=198.18.100.2
 TIMEOUT=100
@@ -106,14 +129,68 @@ cgnat_rules() {
   if [ "$t" = cgnat-eif ]; then
     nsx "$ns" iptables -t nat -A PREROUTING -i wan -p udp --dport "$q" -j DNAT --to-destination 100.64.$i.2:$p
   fi
-  # A carrier NAT never accepts packets addressed to itself.
-  nsx "$ns" iptables -A INPUT -i wan -m conntrack --ctstate NEW -j DROP
+  # A carrier NAT normally never accepts packets addressed to itself.
+  if [ "${NATLAB_CGN_ACCEPTS:-}" != "$1" ]; then
+    nsx "$ns" iptables -A INPUT -i wan -m conntrack --ctstate NEW -j DROP
+  fi
+}
+
+# no_wan_firewall SIDE: true if that side's home router has no WAN firewall.
+no_wan_firewall() {
+  case "${NATLAB_NO_WAN_FIREWALL:-}" in 1 | ab | "$1") return 0 ;; esac
+  return 1
+}
+
+# isp_chain SIDE I: carrier NAT ── isp-SIDE-1 … isp-SIDE-J ── inet.
+isp_chain() {
+  local s=$1 i=$2 J j n
+  J=$(hops ISP "$s")
+  if [ "$J" -eq 0 ]; then
+    veth pq-inet i-$s 198.18.$i.1/24 pq-cgn-$s wan 198.18.$i.2/24
+  else
+    veth pq-isp-$s-1 dn 198.18.$i.1/24 pq-cgn-$s wan 198.18.$i.2/24
+    for ((j = 1; j < J; j++)); do
+      n=$((i * 16 + j))
+      veth pq-isp-$s-$((j + 1)) dn 172.30.$n.1/24 pq-isp-$s-$j up 172.30.$n.2/24
+      nsx pq-isp-$s-$j ip route add default via 172.30.$n.1
+      nsx pq-isp-$s-$((j + 1)) ip route add 198.18.$i.0/24 via 172.30.$n.2
+    done
+    n=$((i * 16 + J))
+    veth pq-inet i-$s 172.30.$n.1/24 pq-isp-$s-$J up 172.30.$n.2/24
+    nsx pq-isp-$s-$J ip route add default via 172.30.$n.1
+    nsx pq-inet ip route add 198.18.$i.0/24 via 172.30.$n.2
+  fi
+  nsx pq-cgn-$s ip route add default via 198.18.$i.1
+}
+
+# access_chain SIDE I: home router ── acc-SIDE-1 … acc-SIDE-K ── carrier NAT.
+access_chain() {
+  local s=$1 i=$2 K k n
+  K=$(hops ACCESS "$s")
+  if [ "$K" -eq 0 ]; then
+    veth pq-cgn-$s lan 100.64.$i.1/24 pq-nat-$s wan 100.64.$i.2/24
+  else
+    veth pq-acc-$s-1 dn 100.64.$i.1/24 pq-nat-$s wan 100.64.$i.2/24
+    for ((k = 1; k < K; k++)); do
+      n=$((i * 16 + k))
+      veth pq-acc-$s-$((k + 1)) dn 100.64.$n.1/24 pq-acc-$s-$k up 100.64.$n.2/24
+      nsx pq-acc-$s-$k ip route add default via 100.64.$n.1
+      nsx pq-acc-$s-$((k + 1)) ip route add 100.64.$i.0/24 via 100.64.$n.2
+    done
+    n=$((i * 16 + K))
+    veth pq-cgn-$s lan 100.64.$n.1/24 pq-acc-$s-$K up 100.64.$n.2/24
+    nsx pq-acc-$s-$K ip route add default via 100.64.$n.1
+    nsx pq-cgn-$s ip route add 100.64.$i.0/24 via 100.64.$n.2
+  fi
+  nsx pq-nat-$s ip route add default via 100.64.$i.1
 }
 
 setup() { # setup NAT_A NAT_B
   cleanup
   for n in "${NS[@]}"; do ip netns add "$n"; nsx "$n" ip link set lo up; done
-  for n in pq-inet pq-cgn-a pq-cgn-b pq-nat-a pq-nat-b; do nsx "$n" sysctl -qw net.ipv4.ip_forward=1; done
+  for n in "${NS[@]}"; do
+    case $n in pq-host-*) ;; *) nsx "$n" sysctl -qw net.ipv4.ip_forward=1 ;; esac
+  done
   nsx pq-inet ip addr add $STUN1/32 dev lo
   nsx pq-inet ip addr add $STUN2/32 dev lo
   for side in a b; do
@@ -121,10 +198,8 @@ setup() { # setup NAT_A NAT_B
     local i; [ "$side" = a ] && i=1 || i=2
     if is_cgnat "$t"; then
       command -v iptables >/dev/null || die "iptables is missing (needed for NAT scenarios); try: apt install iptables"
-      veth pq-inet i-$side 198.18.$i.1/24 pq-cgn-$side wan 198.18.$i.2/24
-      veth pq-cgn-$side lan 100.64.$i.1/24 pq-nat-$side wan 100.64.$i.2/24
-      nsx pq-cgn-$side ip route add default via 198.18.$i.1
-      nsx pq-nat-$side ip route add default via 100.64.$i.1
+      isp_chain "$side" "$i"
+      access_chain "$side" "$i"
       cgnat_rules "$side" "$i" "$t"
     else
       veth pq-inet i-$side 198.18.$i.1/24 pq-nat-$side wan 198.18.$i.2/24
@@ -141,7 +216,7 @@ setup() { # setup NAT_A NAT_B
       nsx pq-host-$side ip route add default via 10.$i.0.1
       local extra=""; [ "$t" = hard ] && extra="--random-fully"
       nsx pq-nat-$side iptables -t nat -A POSTROUTING -o wan -j MASQUERADE $extra
-      if [ "${NATLAB_NO_WAN_FIREWALL:-}" != 1 ]; then
+      if ! no_wan_firewall "$side"; then
         # The router's WAN firewall (see the header): dropped in the filter
         # table, so the unsolicited packet's conntrack entry is never confirmed.
         nsx pq-nat-$side iptables -A INPUT -i wan -m conntrack --ctstate NEW -j DROP
@@ -166,6 +241,12 @@ waitgrep() { # waitgrep FILE REGEX SECONDS: print the first match, or fail
 scenario() { # scenario NAT_A NAT_B → prints one result row
   local a=$1 b=$2 out_a=$WORK/$1-$2.a out_b=$WORK/$1-$2.b fifo=$WORK/$1-$2.fifo
   setup "$a" "$b"
+  if [ -n "${NATLAB_PRE_TTL:-}" ]; then
+    # The candidate fix (see the header): low TTL towards the inviter's public
+    # address until the joiner has heard back on that flow.
+    nsx pq-host-b iptables -t mangle -A OUTPUT -p udp -d 198.18.1.2 \
+      -m conntrack ! --ctstatus SEEN_REPLY -j TTL --ttl-set "$NATLAB_PRE_TTL"
+  fi
   local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status)
   local fa=() fb=() delay=${NATLAB_PASTE_DELAY:-0} expires=1m
   is_cgnat "$a" && fa=(--port "$(host_port a)")
@@ -301,14 +382,17 @@ fi
 
 matrix=("$@")
 [ ${#matrix[@]} -gt 0 ] || matrix=(none:none easy:easy easy:hard hard:easy hard:hard none:hard)
-if [ "${NATLAB_NO_WAN_FIREWALL:-}" = 1 ]; then
-  echo "NAT routers: MASQUERADE without a WAN firewall (NATLAB_NO_WAN_FIREWALL=1)"
+if [ -n "${NATLAB_NO_WAN_FIREWALL:-}" ]; then
+  echo "NAT routers: MASQUERADE without a WAN firewall (NATLAB_NO_WAN_FIREWALL=${NATLAB_NO_WAN_FIREWALL})"
 else
   echo "NAT routers: MASQUERADE with a WAN firewall (unsolicited input dropped, like a home router)"
 fi
 if [ "${NATLAB_PASTE_DELAY:-0}" -gt 0 ]; then
   echo "Reply code pasted ${NATLAB_PASTE_DELAY} s after the joiner started probing (NATLAB_PASTE_DELAY)"
 fi
+for v in NATLAB_ACCESS_HOPS_A NATLAB_ACCESS_HOPS_B NATLAB_ISP_HOPS_A NATLAB_ISP_HOPS_B NATLAB_CGN_ACCEPTS NATLAB_PRE_TTL; do
+  if [ -n "${!v:-}" ]; then echo "$v=${!v}"; fi
+done
 echo
 echo "| NAT A (inviter) | NAT B (joiner) | Result | A's STUN verdict | B's STUN verdict |"
 echo "|---|---|---|---|---|"
