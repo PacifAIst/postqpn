@@ -305,6 +305,7 @@ CI runs these cells on every push (step "T1 model"; `tools/natlabcheck.py
 | cgnat-eif | cgnat-eif | yes | connected |
 | easy | easy | yes | connected |
 | cgnat-eif | cgnat | **no** (informational) | **no connection (exit 5)**, the T1 symptom |
+| cgnat | cgnat-eif | **no** (informational; the same networks with the roles swapped, as in T1.5; run 45578284381) | **connected** |
 | cgnat | cgnat | **no** (informational) | connected |
 
 What this shows:
