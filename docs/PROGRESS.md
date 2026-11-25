@@ -22,7 +22,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | Namecheap test: pairing across two networks (phase2 build) | **First run failed** (2026-11-25: exit 5 between two "easy NAT" networks, no reports; see "T1 first run" below). Waiting for a re-run with the new build, plus T1.5 if it fails again |
+| T1 | Namecheap test: pairing across two networks (phase2 build) | **Split result** (2026-11-25). This PC as inviter: exit 5, twice. Roles swapped (T1.5): **connected**, safety numbers identical (978 612), epoch 5, `status` and `down` OK. The invite download from the web host worked in every run. **Waiting for the owner's decision** on the probe-order finding (see "T1 first run") |
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
 | T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
 | T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
@@ -129,11 +129,17 @@ itself on both devices (probes sent per address, what came back, whether
 the public address changed). `invite`/`join` print the STUN-seen address,
 and `status` shows the counts. The lab and CI gained the T1 model.
 
-**Next:** the owner re-runs T1 with the new build, and T1.5 (roles swapped,
-text invite) if it fails again. Then read both reports with TESTING.md
-section 5.
+**Result (2026-11-25, guided session).** The re-run failed the same way:
+A probed B's STUN-seen port 123 times, received nothing, and its public
+port did not change. The swapped run (T1.5: the hotspot invites, this PC
+joins) **connected**, with identical safety numbers, epochs 1 to 5, and
+`status` and `down` correct. **Confirmed: the order of the probes
+decides.** When this PC invites, the joiner's probes arrive minutes before
+this PC sends anything, and the home network (router plus the ISP's
+carrier NAT) mishandles them, as in the lab model. This is a weakness of
+the protocol's timing, not a coding bug. Reports: owner-results/T1-A-*.txt.
 
-**Open owner decision, only if the reports confirm "early probes":** the
+**Open owner decision (now confirmed by T1.5):** the
 weakness is in the protocol's timing. The joiner probes alone for minutes,
 so any router that mishandles unsolicited packets breaks pairing. Fixing
 it means changing probing (PROTOCOL.md section 8.4), which the freeze

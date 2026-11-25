@@ -1,0 +1,15 @@
+PostQPN report (redacted: no codes, secrets, domain or public IPs)
+Version: postqpn 0.1.0-phase2+1083433 (test build without the tunnel: pairing, NAT traversal and post-quantum keys only), windows/amd64
+Time (UTC): 2026-11-25 10:05:03
+Command: postqpn status --report C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T1-A-status.txt
+
+Session (process 13864)
+State:          Connected. Post-quantum key established (ML-KEM-768 + X25519). (connected)
+Role:           joiner (post-quantum responder)
+Path:           UDP, IPv4 to [public IPv4]:2547
+Post-quantum:   epoch 5, key age 1m11s
+Safety number:  978 612
+Round trip:     182.5ms (545 encrypted pings answered)
+Traffic:        77446 bytes in, 147380 bytes out
+
+(report ends)
