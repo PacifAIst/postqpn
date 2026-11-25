@@ -109,6 +109,9 @@ func prepare(ctx context.Context, o FlowOptions) (*mux.Mux, *stun.Client, NetInf
 		} else {
 			o.Out.OK("%s", n.NAT.Describe())
 		}
+		for _, a := range n.Srflx {
+			o.Out.Info("Public address seen by the STUN servers: %s", a)
+		}
 	}
 	cands := punch.Gather(punch.GatherOptions{
 		Port: m.Port(), HasIPv4: m.HasIPv4(), HasIPv6: m.HasIPv6(),
@@ -251,7 +254,36 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 	}
 	tunOpts = nil // the session owns the interface now
 	st.sess.Store(s)
-	return s.Run(ctx)
+	err = s.Run(ctx)
+	recheckAfterNoPath(ctx, o, client, n, err)
+	return err
+}
+
+// recheckAfterNoPath asks a STUN server again after a failed search for a
+// direct path. A public address (port) that changed while the other device
+// was probing it explains the failure; an unchanged one rules that out.
+func recheckAfterNoPath(ctx context.Context, o FlowOptions, client *stun.Client, n NetInfo, err error) {
+	var p *ui.Problem
+	if client == nil || !errors.As(err, &p) || p.Code != ui.CodeNoPath || ctx.Err() != nil {
+		return
+	}
+	for _, ob := range append(append([]stun.Observation{}, n.V4...), n.V6...) {
+		if !ob.Mapped.IsValid() {
+			continue
+		}
+		qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		now, qerr := client.Query(qctx, ob.Server)
+		cancel()
+		switch {
+		case qerr != nil:
+			o.Out.Info("  Your public address could not be checked again (no STUN answer).")
+		case now == ob.Mapped:
+			o.Out.Info("  Your public address did not change during the attempt: %s", now)
+		default:
+			o.Out.Warn("Your public address changed during the attempt, from %s to %s: your network reassigned it, so the other device was probing an old address.", ob.Mapped, now)
+		}
+		return
+	}
 }
 
 // waitForReply reads pasted lines until they add up to a valid reply code,
@@ -364,7 +396,7 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 		return err
 	}
 	defer closeUnused(&tunOpts)
-	m, _, n, cands, err := prepare(ctx, o)
+	m, client, n, cands, err := prepare(ctx, o)
 	if err != nil {
 		return err
 	}
@@ -389,7 +421,9 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 	}
 	tunOpts = nil // the session owns the interface now
 	st.sess.Store(s)
-	return s.Run(ctx)
+	err = s.Run(ctx)
+	recheckAfterNoPath(ctx, o, client, n, err)
+	return err
 }
 
 // loadInvite accepts a link (downloaded) or a PQN1 text invite.

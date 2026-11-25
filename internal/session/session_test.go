@@ -254,7 +254,8 @@ func TestNoPathFailure(t *testing.T) {
 	var own, peer pqkex.Key
 	own[0], peer[0] = 1, 2
 	tm := SelftestTiming()
-	s, err := New(Config{Mux: m, Timing: tm}, Peer{
+	var out bytes.Buffer
+	s, err := New(Config{Mux: m, Timing: tm, Out: ui.NewPrinter(&out)}, Peer{
 		OwnWG: own, PeerWG: peer,
 		PeerCandidates: []bundle.Candidate{{Kind: bundle.CandLAN, Addr: netip.MustParseAddrPort("127.0.0.1:9")}},
 		ProbeDeadline:  time.Now().Add(500 * time.Millisecond),
@@ -267,6 +268,50 @@ func TestNoPathFailure(t *testing.T) {
 	var p *ui.Problem
 	if !errors.As(err, &p) || p.Code != ui.CodeNoPath || !strings.Contains(p.What, "hard NAT on both sides") {
 		t.Fatalf("got %v", err)
+	}
+	// The failure explains itself: what was sent where, and what came back.
+	sent := s.probes.Sent
+	for _, want := range []string{
+		fmt.Sprintf("Sent %d probes", sent),
+		fmt.Sprintf("127.0.0.1:9 (its local network address): %d", sent),
+		"Received from the other device: 0 probes and 0 replies; 0 unreadable packets.",
+	} {
+		if sent == 0 || !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in:\n%s", want, out.String())
+		}
+	}
+}
+
+// TestNoPathShowsBlockedDirection: everything the inviter sends is lost, so
+// neither side finds a path. The joiner's probes still reach the inviter,
+// and the two outputs must show that: the inviter received probes, the
+// joiner received nothing. That is how a failed real-network test tells
+// which side's network drops packets.
+func TestNoPathShowsBlockedDirection(t *testing.T) {
+	tm := SelftestTiming()
+	var outA, outB bytes.Buffer
+	all := func([]byte) bool { return true }
+	short := func(a, b *Peer) {
+		a.ProbeDeadline = time.Now().Add(time.Second)
+		b.ProbeDeadline = time.Now().Add(time.Second)
+	}
+	sa, sb := pairInProcess(t, tm, Config{Out: ui.NewPrinter(&outA), dropOut: all}, Config{Out: ui.NewPrinter(&outB)}, short)
+	errA, errB := runBoth(sa, sb)
+	for _, err := range []error{errA, errB} {
+		var p *ui.Problem
+		if !errors.As(err, &p) || p.Code != ui.CodeNoPath {
+			t.Fatalf("A: %v, B: %v", errA, errB)
+		}
+	}
+	if sa.probes.In == 0 || sb.probes.In != 0 || sb.probes.Replies != 0 {
+		t.Fatalf("inviter received %+v, joiner received %+v", sa.probes, sb.probes)
+	}
+	if !strings.Contains(outB.String(), "Received from the other device: 0 probes and 0 replies") ||
+		!strings.Contains(outA.String(), fmt.Sprintf("Received from the other device: %d probes", sa.probes.In)) {
+		t.Fatalf("inviter:\n%s\njoiner:\n%s", outA.String(), outB.String())
+	}
+	if snap := sb.Snapshot(); snap.Probes.Sent == 0 || snap.Probes.Targets == 0 {
+		t.Fatalf("snapshot: %+v", snap.Probes)
 	}
 }
 

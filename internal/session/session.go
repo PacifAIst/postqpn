@@ -161,6 +161,16 @@ type Snapshot struct {
 	Handshake    time.Duration // since the last WireGuard handshake (0: none yet)
 	TunnelRx     uint64
 	TunnelTx     uint64
+	Probes       ProbeStats // while finding a path
+}
+
+// ProbeStats counts the direct-path search (no wire meaning; diagnostics).
+type ProbeStats struct {
+	Sent       uint64 // probes sent
+	Targets    int    // addresses probed
+	In         uint64 // authenticated probes received
+	Replies    uint64 // authenticated replies received
+	Unreadable uint64 // control packets that failed authentication or were replays
 }
 
 // Format renders the snapshot for `postqpn status`.
@@ -170,6 +180,9 @@ func (s Snapshot) Format() string {
 	fmt.Fprintf(&b, "Role:           %s (post-quantum %s)\n", s.Role, s.PumpRole)
 	if s.Path != "" {
 		fmt.Fprintf(&b, "Path:           %s to %s\n", s.Path, s.Remote)
+	}
+	if s.State == StateFindingPath && s.Probes.Sent > 0 {
+		fmt.Fprintf(&b, "Probes:         %s\n", s.Probes.summary())
 	}
 	switch {
 	case s.State == StateWaitingPQ:
@@ -210,6 +223,11 @@ func (s Snapshot) Format() string {
 	return b.String()
 }
 
+func (p ProbeStats) summary() string {
+	return fmt.Sprintf("sent %d to %d addresses of the other device; received %d probes and %d replies from it, %d unreadable packets",
+		p.Sent, p.Targets, p.In, p.Replies, p.Unreadable)
+}
+
 // Session runs one peer session. All protocol state belongs to the goroutine
 // running Run; only the snapshot is shared, under mu.
 type Session struct {
@@ -239,6 +257,8 @@ type Session struct {
 	rtt            time.Duration
 	sn             string
 	pumpSeen       bool
+	probes         ProbeStats
+	sentTo         map[netip.AddrPort]uint64 // probes per address (diagnostics)
 	start          time.Time
 	ended          string
 	endedCode      ui.Code
@@ -283,6 +303,7 @@ func New(cfg Config, p Peer) (*Session, error) {
 		ch:     ctrl.NewChannel(role == pqkex.Initiator, 0, &k.I2R, &k.R2I),
 		pump:   pqkex.NewPump(role, &p.PSK0, &p.TH0),
 		stopCh: make(chan struct{}),
+		sentTo: map[netip.AddrPort]uint64{},
 	}
 	s.log("psk_0", p.PSK0[:])
 	if p.OwnWGPriv != ([32]byte{}) {
@@ -324,7 +345,9 @@ func (s *Session) publish() {
 		TxBytes:      tx,
 		Ended:        s.ended,
 		EndedCode:    s.endedCode,
+		Probes:       s.probes,
 	}
+	snap.Probes.Targets = len(s.sentTo)
 	if s.locked {
 		snap.Path, snap.Remote = s.path.Describe(), s.remote.String()
 	}
@@ -371,12 +394,18 @@ func (s *Session) Run(ctx context.Context) error {
 		var err error
 		select {
 		case <-s.stopCh:
+			if s.state == StateFindingPath {
+				s.explainPath()
+			}
 			s.sendClose(0)
 			s.shutdown()
 			s.ended, s.endedCode = "stopped by postqpn down", ui.CodeOK
 			s.out.OK("Stopped by postqpn down. The tunnel is closed and the keys were erased from memory.")
 			return nil
 		case <-ctx.Done():
+			if s.state == StateFindingPath {
+				s.explainPath()
+			}
 			s.sendClose(0)
 			err = ui.Interrupted
 		case pkt := <-s.cfg.Mux.Control():
@@ -457,6 +486,7 @@ func (s *Session) tick(now time.Time) error {
 		if p, ok := s.prober.Decide(now); ok {
 			s.lock(p, now)
 		} else if s.prober.Expired(now) {
+			s.explainPath()
 			return ui.NoPath(s.peer.OwnNAT == bundle.NATHard && s.peer.PeerNAT == bundle.NATHard)
 		}
 	}
@@ -533,6 +563,7 @@ func (s *Session) armRetransmit(now time.Time) {
 func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 	m, complete, err := s.ch.Open(pkt.Data, now)
 	if err != nil {
+		s.probes.Unreadable++
 		return nil // unauthenticated or replayed: silently dropped
 	}
 	if t := pkt.Data[0]; t >= ctrl.TypePumpPK && t <= ctrl.TypePumpDone {
@@ -549,12 +580,14 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 
 	switch m.Type {
 	case ctrl.TypeProbe:
+		s.probes.In++
 		if s.state == StateFindingPath {
 			s.prober.AddTriggered(pkt.From, now) // probe back where the peer reached us from
 		}
 		s.prober.OnProbeReceived(now)
 		s.sendTo(ctrl.TypeProbeReply, probeReply(m.Body[:8], pkt.From), pkt.From)
 	case ctrl.TypeProbeReply:
+		s.probes.Replies++
 		if s.state == StateFindingPath {
 			s.prober.OnReply([8]byte(m.Body[:8]), pkt.From, now)
 		}
@@ -736,6 +769,36 @@ func (s *Session) write(d []byte, to netip.AddrPort) {
 func (s *Session) sendProbe(p punch.Probe) {
 	body := append(p.ID[:len(p.ID):len(p.ID)], byte(p.CandIdx))
 	s.sendTo(ctrl.TypeProbe, body, p.Dst)
+	s.probes.Sent++
+	s.sentTo[p.Dst]++
+}
+
+// explainPath prints what the direct-path search did. The outputs of both
+// devices together show which direction was blocked: a device that received
+// nothing while the other one sent to the right address sits behind
+// whatever dropped the packets.
+func (s *Session) explainPath() {
+	s.out.Info("What the search for a direct path did (compare with the other device's output):")
+	s.out.Info("  Sent %d probes to the other device's addresses:", s.probes.Sent)
+	for _, t := range s.prober.Targets() {
+		s.out.Info("    %s (%s): %d", t.Addr, targetKind(t), s.sentTo[t.Addr])
+	}
+	s.out.Info("  Received from the other device: %d probes and %d replies; %d unreadable packets.",
+		s.probes.In, s.probes.Replies, s.probes.Unreadable)
+}
+
+func targetKind(t punch.Target) string {
+	switch {
+	case t.Triggered:
+		return "where its probes came from"
+	case t.Kind == bundle.CandSrflx:
+		return "its public address, as its STUN servers saw it"
+	case t.Kind == bundle.CandPublic:
+		return "its public address"
+	case t.Kind == bundle.CandLAN:
+		return "its local network address"
+	}
+	return "relay"
 }
 
 // probeReply builds PROBE_REPLY: probe_id ‖ family ‖ port ‖ address (16 bytes).

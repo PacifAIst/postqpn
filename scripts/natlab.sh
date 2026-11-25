@@ -22,8 +22,25 @@
 # NAT types: none  = hosts get public 198.18.x addresses directly
 #            easy  = MASQUERADE (endpoint-independent mapping)
 #            hard  = MASQUERADE --random-fully (endpoint-dependent, "symmetric")
+#            cgnat = double NAT, as in the owner's T1 test (home Wi-Fi behind
+#                    a carrier-grade NAT, phone hotspot behind the mobile
+#                    carrier's): an "easy" home router (MASQUERADE, keeps the
+#                    port) behind a carrier NAT that maps the router's port to
+#                    a DIFFERENT public port, the same one for every
+#                    destination (endpoint-independent mapping, so STUN says
+#                    "easy"), filtering by address and port:
+#
+#   host-a 10.1.0.2 ── nat-a 100.64.1.2 ── 100.64.1.1 cgn-a 198.18.1.2 ── inet
+#
+#            cgnat-eif = the same, but the carrier NAT filters nothing: anyone
+#                    may send to the mapped port ("full cone"), so the peer's
+#                    early probes reach the home router.
 # Linux connection tracking filters by address AND port, which is what most
 # home routers do too.
+#
+# NATLAB_PASTE_DELAY=SECONDS waits that long before the reply code is
+# "pasted" into the inviter, so the joiner probes alone first, as with a
+# human copying the code (default 0).
 #
 # Every NAT router also has a WAN firewall, like a home router (OpenWrt's
 # default rejects unsolicited input on the WAN side): new packets addressed
@@ -39,7 +56,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d /tmp/natlab.XXXXXX)
-NS=(pq-inet pq-nat-a pq-nat-b pq-host-a pq-host-b)
+NS=(pq-inet pq-cgn-a pq-cgn-b pq-nat-a pq-nat-b pq-host-a pq-host-b)
 STUN1=198.18.100.1
 STUN2=198.18.100.2
 TIMEOUT=100
@@ -69,18 +86,50 @@ veth() { # veth NS1 IF1 ADDR1 NS2 IF2 ADDR2
   nsx "$4" ip addr add "$6" dev "$5"; nsx "$4" ip link set "$5" up
 }
 
+is_cgnat() { [ "$1" = cgnat ] || [ "$1" = cgnat-eif ]; }
+
+# host_port SIDE: the fixed UDP port the host uses in cgnat scenarios (the
+# carrier NAT's static mapping needs to know it).
+host_port() { [ "$1" = a ] && echo 40001 || echo 40002; }
+
+# cgnat_rules SIDE I TYPE: the carrier NAT in pq-cgn-SIDE (see the header).
+cgnat_rules() {
+  local ns=pq-cgn-$1 i=$2 t=$3 p q
+  p=$(host_port "$1")
+  q=$((p + 10000))
+  # Endpoint-independent mapping that changes the port: the home router keeps
+  # the host's port p, and the carrier NAT maps it to q for every destination.
+  nsx "$ns" iptables -t nat -A POSTROUTING -o wan -p udp -s 100.64.$i.2 --sport "$p" -j SNAT --to-source 198.18.$i.2:$q
+  # Any other flow (a second socket, say) gets a random port, so it would
+  # show up as a hard NAT instead of passing unnoticed.
+  nsx "$ns" iptables -t nat -A POSTROUTING -o wan -j MASQUERADE --random-fully
+  if [ "$t" = cgnat-eif ]; then
+    nsx "$ns" iptables -t nat -A PREROUTING -i wan -p udp --dport "$q" -j DNAT --to-destination 100.64.$i.2:$p
+  fi
+  # A carrier NAT never accepts packets addressed to itself.
+  nsx "$ns" iptables -A INPUT -i wan -m conntrack --ctstate NEW -j DROP
+}
+
 setup() { # setup NAT_A NAT_B
   cleanup
   for n in "${NS[@]}"; do ip netns add "$n"; nsx "$n" ip link set lo up; done
-  for n in pq-inet pq-nat-a pq-nat-b; do nsx "$n" sysctl -qw net.ipv4.ip_forward=1; done
+  for n in pq-inet pq-cgn-a pq-cgn-b pq-nat-a pq-nat-b; do nsx "$n" sysctl -qw net.ipv4.ip_forward=1; done
   nsx pq-inet ip addr add $STUN1/32 dev lo
   nsx pq-inet ip addr add $STUN2/32 dev lo
-  veth pq-inet i-a 198.18.1.1/24 pq-nat-a wan 198.18.1.2/24
-  veth pq-inet i-b 198.18.2.1/24 pq-nat-b wan 198.18.2.2/24
   for side in a b; do
     local t; [ "$side" = a ] && t=$1 || t=$2
     local i; [ "$side" = a ] && i=1 || i=2
-    nsx pq-nat-$side ip route add default via 198.18.$i.1
+    if is_cgnat "$t"; then
+      command -v iptables >/dev/null || die "iptables is missing (needed for NAT scenarios); try: apt install iptables"
+      veth pq-inet i-$side 198.18.$i.1/24 pq-cgn-$side wan 198.18.$i.2/24
+      veth pq-cgn-$side lan 100.64.$i.1/24 pq-nat-$side wan 100.64.$i.2/24
+      nsx pq-cgn-$side ip route add default via 198.18.$i.1
+      nsx pq-nat-$side ip route add default via 100.64.$i.1
+      cgnat_rules "$side" "$i" "$t"
+    else
+      veth pq-inet i-$side 198.18.$i.1/24 pq-nat-$side wan 198.18.$i.2/24
+      nsx pq-nat-$side ip route add default via 198.18.$i.1
+    fi
     if [ "$t" = none ]; then
       # The host sits directly on the public side: route a public /32 to it.
       veth pq-nat-$side lan 198.18.$((i + 10)).1/24 pq-host-$side eth0 198.18.$((i + 10)).2/24
@@ -118,21 +167,26 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   local a=$1 b=$2 out_a=$WORK/$1-$2.a out_b=$WORK/$1-$2.b fifo=$WORK/$1-$2.fifo
   setup "$a" "$b"
   local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status)
+  local fa=() fb=() delay=${NATLAB_PASTE_DELAY:-0} expires=1m
+  is_cgnat "$a" && fa=(--port "$(host_port a)")
+  is_cgnat "$b" && fb=(--port "$(host_port b)")
+  [ "$delay" -gt 0 ] && expires=10m
   mkfifo "$fifo"
   # Only the inviter stops after 3 answered pings; the joiner then sees the
   # close. A failing inviter gives up on its own (60 s probing, 30 s for the
   # first post-quantum round).
-  nsx pq-host-a "$POSTQPN_BIN" invite --text --expires 1m --exit-after-pings 3 "${flags[@]}" <"$fifo" >"$out_a" 2>&1 &
+  nsx pq-host-a "$POSTQPN_BIN" invite --text --expires $expires --exit-after-pings 3 "${flags[@]}" "${fa[@]}" <"$fifo" >"$out_a" 2>&1 &
   local pid_a=$!
   exec 3>"$fifo" # keep the inviter's input open
   local code reply
   code=$(waitgrep "$out_a" 'PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}' 15) || { echo "| $a | $b | setup failed (no invite) | | |"; exec 3>&-; return; }
-  nsx pq-host-b "$POSTQPN_BIN" join "${flags[@]}" "$code" >"$out_b" 2>&1 &
+  nsx pq-host-b "$POSTQPN_BIN" join "${flags[@]}" "${fb[@]}" "$code" >"$out_b" 2>&1 &
   local pid_b=$!
   reply=$(waitgrep "$out_b" 'PQR1-[A-Za-z0-9_-]{360}' 15) || { echo "| $a | $b | setup failed (no reply) | | |"; exec 3>&-; return; }
+  sleep "$delay" # the joiner probes alone meanwhile, as in a real test
   echo "$reply" >&3
   local rc_a=0
-  timeout $TIMEOUT tail --pid=$pid_a -f /dev/null || true
+  timeout $((TIMEOUT + delay)) tail --pid=$pid_a -f /dev/null || true
   wait $pid_a || rc_a=$?
   ip netns pids pq-host-b | xargs -r kill 2>/dev/null || true # stop the joiner
   wait $pid_b 2>/dev/null || true
@@ -248,6 +302,9 @@ if [ "${NATLAB_NO_WAN_FIREWALL:-}" = 1 ]; then
   echo "NAT routers: MASQUERADE without a WAN firewall (NATLAB_NO_WAN_FIREWALL=1)"
 else
   echo "NAT routers: MASQUERADE with a WAN firewall (unsolicited input dropped, like a home router)"
+fi
+if [ "${NATLAB_PASTE_DELAY:-0}" -gt 0 ]; then
+  echo "Reply code pasted ${NATLAB_PASTE_DELAY} s after the joiner started probing (NATLAB_PASTE_DELAY)"
 fi
 echo
 echo "| NAT A (inviter) | NAT B (joiner) | Result | A's STUN verdict | B's STUN verdict |"

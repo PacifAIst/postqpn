@@ -302,6 +302,24 @@ func (p *Prober) PathFrom(from netip.AddrPort) Path {
 	return Path{Addr: from, Priority: priority(kind, from.Addr())}
 }
 
+// Target is one address the prober sends to.
+type Target struct {
+	Addr      netip.AddrPort
+	Kind      bundle.CandKind
+	Triggered bool // learned from the source of the peer's probe (AddTriggered)
+}
+
+// Targets lists the probed addresses: the peer's candidates, then the
+// triggered ones.
+func (p *Prober) Targets() []Target {
+	out := make([]Target, len(p.cands))
+	first := len(p.cands) - p.triggered
+	for i, c := range p.cands {
+		out[i] = Target{Addr: c.Addr, Kind: c.Kind, Triggered: i >= first}
+	}
+	return out
+}
+
 // Expired reports that the deadline passed without a working path.
 func (p *Prober) Expired(now time.Time) bool { return p.best == nil && now.After(p.deadline) }
 

@@ -185,6 +185,23 @@ jobs:
           sudo NATLAB_NO_WAN_FIREWALL=1 NATLAB_KEEP="$PWD/natlab-out/no-wan-firewall" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
             bash scripts/natlab.sh easy:easy | tee natlab-out/no-wan-firewall/matrix.md || true
           { echo "## easy:easy without a WAN firewall (informational)"; echo; cat natlab-out/no-wan-firewall/matrix.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: "T1 model: double NAT, carrier NAT changes the port, reply pasted after 60 s"
+        if: always()
+        run: |
+          mkdir -p natlab-out/t1
+          sudo NATLAB_PASTE_DELAY=60 NATLAB_KEEP="$PWD/natlab-out/t1" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh cgnat:cgnat cgnat-eif:cgnat cgnat:cgnat-eif cgnat-eif:cgnat-eif easy:easy | tee natlab-out/t1/matrix.md
+          rc=0; python3 -I tools/natlabcheck.py natlab-out/t1/matrix.md t1 > natlab-out/t1/verdict.md || rc=$?
+          cat natlab-out/t1/verdict.md
+          { echo "## T1 model (double NAT, port-changing carrier NAT, 60 s paste delay)"; echo; cat natlab-out/t1/matrix.md; echo; echo "### Against theory"; echo; cat natlab-out/t1/verdict.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: T1 model without the home routers' WAN firewall (informational, never fails)
+        if: always()
+        run: |
+          mkdir -p natlab-out/t1-no-wan-firewall
+          sudo NATLAB_NO_WAN_FIREWALL=1 NATLAB_PASTE_DELAY=60 NATLAB_KEEP="$PWD/natlab-out/t1-no-wan-firewall" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh cgnat-eif:cgnat cgnat:cgnat | tee natlab-out/t1-no-wan-firewall/matrix.md || true
+          { echo "## T1 model without the home routers' WAN firewall (informational)"; echo; cat natlab-out/t1-no-wan-firewall/matrix.md; } >> "$GITHUB_STEP_SUMMARY"
       - name: real tunnel through the lab, with packet capture
         if: always()
         run: |

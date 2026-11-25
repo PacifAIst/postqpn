@@ -11,29 +11,44 @@ A cell PASSES when:
 Anything else (a crash, a different exit code, a setup failure, a missing
 row) fails the check. Standard library only.
 
-Usage: python tools/natlabcheck.py matrix.md
+Usage: python tools/natlabcheck.py matrix.md [full|t1]
+
+  full  the default matrix (none, easy, hard on each side)
+  t1    the owner's T1 networks: double NAT with a carrier NAT that changes
+        the port (cgnat, cgnat-eif), run with NATLAB_PASTE_DELAY; every cell
+        must connect
 """
 
 import sys
 
 EXPECT_CONNECT = {("none", "none"), ("easy", "easy"), ("none", "hard")}
 EXPECT_NO_PATH = {("easy", "hard"), ("hard", "easy"), ("hard", "hard")}
+T1_CONNECT = {
+    ("cgnat", "cgnat"),
+    ("cgnat-eif", "cgnat"),
+    ("cgnat", "cgnat-eif"),
+    ("cgnat-eif", "cgnat-eif"),
+    ("easy", "easy"),
+}
+MATRICES = {"full": (EXPECT_CONNECT, EXPECT_NO_PATH), "t1": (T1_CONNECT, set())}
+TYPES = ("none", "easy", "hard", "cgnat", "cgnat-eif")
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    expect_connect, expect_no_path = MATRICES[sys.argv[2] if len(sys.argv) > 2 else "full"]
     rows = {}
     for line in open(sys.argv[1], encoding="utf-8"):
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 3 and cells[0] in ("none", "easy", "hard"):
+        if len(cells) >= 3 and cells[0] in TYPES:
             rows[(cells[0], cells[1])] = cells[2]
     print("| NAT A | NAT B | Expected | Got | Verdict |")
     print("|---|---|---|---|---|")
     ok = True
-    for cell in sorted(EXPECT_CONNECT | EXPECT_NO_PATH):
+    for cell in sorted(expect_connect | expect_no_path):
         got = rows.get(cell, "row missing")
         connected = got.startswith("connected") and "PQ" in got
-        if cell in EXPECT_CONNECT:
+        if cell in expect_connect:
             expected = "connect"
             verdict = "PASS" if connected else "FAIL"
         else:
