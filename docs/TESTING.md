@@ -430,8 +430,30 @@ typically 8 to 15 hops within a country, more across continents. TTL 7
 fits that picture but has two edges. A joiner whose outermost NAT is 7 or
 more hops away would lose pairings that work today. A mishandling inviter
 router 7 or fewer hops from the joiner (a very short path) would still
-fail. The owner's own T1 networks can be measured with
-one `tracert` on each computer.
+fail.
+
+**The owner's T1 networks (`tracert 8.8.8.8`, 2026-11-25).** Hop numbers
+only; the addresses are not recorded.
+
+| Computer | Hop 1 | Private carrier hops | First public hop | Outermost NAT at hop |
+|---|---|---|---|---|
+| A, home Wi-Fi (inviter in the failing order) | home router (no answer) | 2, 3; 4 no answer | 5 | 4 at the latest |
+| B, phone hotspot (joiner in the failing order) | the phone | 3, 4, 5, 6; 2 no answer | 7 | 6 at the latest |
+
+Routers can use private addresses on the far side of a NAT too, so "at
+the latest" is the safe reading.
+
+- **Failing order (B joins).** Lower bound: TTL ≥ 7 if B's carrier NAT
+  is at hop 6, so TTL 7 is just enough and 5 or 6 may not open it. B's
+  mobile network looks like the lab's `deep-joiner`. Upper bound: A's
+  home router is at the far end, about 6 to 7 hops to leave B's carrier
+  plus at least 4 back into A's network, so around hop 10 or later. TTL 7
+  keeps a margin of about 2 hops.
+- **Working order (A joins).** A's NAT is at hop 4 at the latest, so TTL 7
+  clears it; B's side has no upper bound. TTL 7 keeps this order working.
+
+TTL 7 is the one value that covers both orders on these networks, as it
+covered all eight lab topologies.
 
 ## 5. Reading failures
 
