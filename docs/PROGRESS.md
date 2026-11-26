@@ -11,7 +11,7 @@ and open questions between work sessions. The brief itself
 | 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
-| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). The TTL-based role-order fix was tried and **reverted** (owner, 2026-11-26); the protocol is back at the 62f688b freeze. T5 dropped (owner, 2026-11-26). **Still outstanding: T3 and T4** (physical Windows PC and Mac). The owner started Phase 4 without waiting for them (2026-11-26). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). The TTL-based role-order fix was tried and **reverted** (owner, 2026-11-26); the protocol is back at the 62f688b freeze. T5 dropped (owner, 2026-11-26). **T3: ready — owner has hardware** (2026-11-26: both Windows PCs on the desk, both with administrator rights; a 15-minute guided session, done **before P2** so the Phase 3 STOP closes fully, not "closed except"). **T4 skipped** until Phase 6 (no Mac). The owner started Phase 4 without waiting for them (2026-11-26). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
 | 4 | **Started 2026-11-26** (owner: do not block Phase 4 on T3/T4; flag them as outstanding in every Phase 4 report). Plan and design proposals: [PHASE4.md](PHASE4.md). Port mapping and the daemon/client split fit the frozen protocol; mailbox (with automatic probe-order retry), relay, exit node and IPv6 in the tunnel need rows P1–P4, **approved 2026-11-26** (D1 Administrators + `PostQPN Users` group; D2 P1–P4 approved with notes; D3 relay key printed once; D4 exit node Linux only). Order: port mapping → daemon split → P2 → P3 → P1 → P4. **Port mapping done** (2026-11-26). **Daemon split done** (2026-11-26; all six properties tested, PHASE4.md item B). **Coverage after P2: only mailbox mode gets the automatic probe-order retry; static-file and text modes keep the role-swap hint.** | — |
 | 5–6 | Not started | — |
 
@@ -21,13 +21,16 @@ and open questions between work sessions. The brief itself
 |---|---|---|
 | A | Port mapping (PCP, NAT-PMP, UPnP-IGD) | ✅ **Done** 2026-11-26 (commit 294496a). Lab gate `hard+pmp:hard`, fuzzer 5 min; checked on the owner's real router (UPnP mapping made, correctly not offered behind the ISP's carrier NAT) |
 | B | Daemon and client (`postqpn daemon`, `--foreground`) | ✅ **Done** 2026-11-26 (commits 0eb26c3 … 9aeb358). All six properties in PHASE4.md item B are tested. CI: see the session log |
-| P2 | Mailbox, with automatic probe-order retry | **Next.** It fixes the owner's T1 failure in mailbox mode. Before it ships: a NAT-lab test of the T1-like topology with the opposite-order retry. Static-file and text modes keep the role-swap hint |
+| — | T3 (Phase 3 gate, not a Phase 4 item) | **First, before P2:** ready — owner has hardware. Guided Windows-to-Windows tunnel, about 15 minutes (OWNER_TASKS.md T3) |
+| P2 | Mailbox, with automatic probe-order retry | **Next after T3.** It fixes the owner's T1 failure in mailbox mode. Lab test first, before any mailbox code ships. On the T1-like topology it must show **both outcomes**: mailbox mode connects through the opposite-order retry, and static-file and text modes still end in exit 5 with the role-swap hint. The test asserts the second outcome too, so "only mailbox mode removes the manual workaround" is tested (PHASE4.md P2) |
 | P3 | Relay (`postqpn relay`, HMAC tickets) | After P2. Tests: no ticket, wrong ticket, expired ticket refused; the relay cannot decrypt |
 | P1 | IPv6 inside the tunnel (configure the ULA) | After P3; **must not jump ahead of P2** (owner). PROTOCOL.md must state whether it changes the wire (analysis: it does not) |
 | P4 | Exit node (Linux exit first, both sides opt in, legal warning at consent and in docs/RELAY.md) | Last |
 
-T3 (Windows-to-Windows) and T4 (Mac, skipped until Phase 6) do not block
-Phase 4.
+T3 (Windows-to-Windows) is **ready — owner has hardware** and comes
+before P2 (owner, 2026-11-26), so that the Phase 3 STOP closes fully while
+the two PCs are on the desk. T4 (Mac) is skipped until Phase 6. Neither
+blocks Phase 4.
 
 ## Waiting on owner
 
@@ -39,7 +42,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 |---|---|---|
 | T1 | Namecheap test: pairing across two networks (phase2 build) | **Passed** (owner, 2026-11-25), with the role-order limitation documented. This PC as inviter: exit 5, twice. Roles swapped (T1.5): connected, safety numbers identical (978 612), epoch 5, `status` and `down` OK. The invite download from the web host worked in every run (see "T1 first run") |
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
-| T3 | Two Windows PCs: tunnel with Wintun (phase3 build) | Waiting (Windows-to-Windows since 2026-11-26, owner: both computers are Windows; guided session when the owner is ready). Does not block Phase 4 |
+| T3 | Two Windows PCs: tunnel with Wintun (phase3 build) | **Ready — owner has hardware** (owner, 2026-11-26): A = this PC, B = the laptop, both with administrator rights. A 15-minute guided session (build 9aeb358, `--foreground`), done before P2. Windows-to-Windows since 2026-11-26 (both computers are Windows). Does not block Phase 4 |
 | T4 | Real Mac: tunnel with utun | **Skipped** (owner, 2026-11-26): no Mac; physical macOS test in Phase 6. CI covers macOS (`tunnel-os`, `TestRealInterface`) |
 | T5 | Send the protocol review request | **Closed, not pursued** (owner, 2026-11-26): no reviewer will spend serious time on it for free, and the MIT licence ships the code as is. REVIEW_REQUEST.md is a parked artifact, not pending. Removed from OWNER_TASKS.md |
 | T6 | Legal review request — NOT NEEDED | **Not needed**: relicensed to MIT on 2026-11-24, so there is no Wintun exception and no CLA (results filled in) |
@@ -68,7 +71,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Fuzzers on the new parsers, ≥ 5 min each | Done: FuzzBindHandover 5 min 31 s (3.37 M executions, after the handover fix), FuzzProber 13.9 M, FuzzOverlay 28.1 M (re-run after the private-range rule), FuzzControlParser 10.3 M (with OVERLAY 0x59). 30-second runs in CI on every push |
 | CI on all six targets | Done: `test` and `tunnel-os` on ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel |
 | Real interface in CI on all six | Done (`TestRealInterface`: OS ping through `pqn0` / Wintun `PostQPN` / `utun`) |
-| Physical Windows PC and Mac | Owner: T3 (Windows-to-Windows) waiting; T4 (Mac) skipped until Phase 6 |
+| Physical Windows PC and Mac | Owner: T3 (Windows-to-Windows) ready — owner has hardware, done before P2; T4 (Mac) skipped until Phase 6 |
 | IPv6 inside the tunnel (ULA) | **Not done**: the ULA prefix is derived (9.8, vectors) but not configured; Phase 3 tunnels carry IPv4 only. Not required by the gate; noted for Phase 4 |
 
 **Binary sizes** (`-trimpath -ldflags "-s -w"`, commit 9aeb358, phase2 and
@@ -259,6 +262,24 @@ them; that changes nothing in practice. Not a protocol change; the freeze at
 62f688b and the dist/ builds from 62f688b are unaffected (the binaries
 contain no licence text).
 
+## Rules every session inherits
+
+- **No speculative fix at sign-off** (owner, 2026-11-26). If CI is red when
+  the owner signs off, do not commit a guess: report the failing job, a log
+  excerpt and the hypothesis, and leave the fix for the next session.
+  During a session, a red job is diagnosed before it is fixed: read the log
+  or reproduce the failure, name the cause, then fix it with a test that
+  covers it. The pattern to follow: on 2026-11-26 the `natlab` job went red
+  after the daemon split (f178156). The log showed exit 12 because the lab's
+  joiners now looked for a daemon. The fix ran the lab's sessions with
+  `--foreground` (9aeb358), and CI went green (run 45790690938).
+- **Backslashes: file tools only.** Bash heredocs on this machine turn `\\`
+  into `\` (three times on 2026-11-26). Anything containing a backslash
+  (Windows paths, `\\.\pipe\postqpn`, YAML line continuations, regexes) is
+  written with the Write or Edit tool, never through a heredoc or `sed`.
+- **Order holds:** P1 (IPv6 in the tunnel) never moves ahead of P2, the
+  mailbox (owner, 2026-11-26).
+
 ## Technical notes for the next session
 
 - **GO-2026-5932** (module-level govulncheck note on x/crypto's unused
@@ -414,3 +435,12 @@ Implementation-level choices:
     `\\.\pipe\postqpn` in two docs, a test file). Write anything with
     backslashes (Windows paths, pipe names) with the Write or Edit tool.
   - **Next session starts with P2 (mailbox).** P1 must not jump ahead.
+- **2026-11-26, sign-off check and new order**: CI green on the docs-only
+  commits c50fb02 (run 45793802403) and b63fe7a (run 45793868980), 17 of
+  17 jobs each. Owner: **T3 first** (ready — owner has hardware; guided,
+  Windows-to-Windows), **then P2**, lab test first. The P2 lab test must
+  show both outcomes on the T1-like topology (mailbox mode connects through
+  the opposite-order retry; static-file and text modes still exit 5 with
+  the role-swap hint), recorded in PHASE4.md and in the test itself. "No
+  speculative fix at sign-off" is now a standing rule ("Rules every session
+  inherits").

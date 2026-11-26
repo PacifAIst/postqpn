@@ -1,9 +1,11 @@
 # Phase 4 plan and design proposals
 
 **Status: approved by the owner (2026-11-26), with the notes in section 4.** Phase 4 started on
-the owner's go-ahead of 2026-11-26. **Phase 3's physical-machine tests T3
-(Windows PC) and T4 (Mac) are still outstanding**; Phase 4 does not wait
-for them, and every Phase 4 report repeats this until they are done.
+the owner's go-ahead of 2026-11-26. **Phase 3's physical-machine tests:
+T3 (Windows-to-Windows) is ready — owner has hardware**, and runs before
+P2 so that the Phase 3 STOP closes fully; **T4 (Mac) is skipped** until
+Phase 6. Phase 4 does not wait for them, and every Phase 4 report repeats
+their state until they are done.
 
 The brief's Phase 4: the mailbox, IPv6-first candidates, UPnP-IGD /
 NAT-PMP / PCP port mapping, `postqpn relay` for a VPS, exit-node mode (owner
@@ -197,6 +199,25 @@ paste as the signal.
    signal channel; there the role-swap hint stays. Exit 5 comes only after
    both orders have failed.
 
+**Lab test, before any mailbox code ships (owner, 2026-11-26).** The T1-like
+topology from the TTL study (the inviter's home router accepts the
+joiner's early probes into conntrack, behind a full-cone carrier NAT;
+realistic hop counts) runs with the real binaries. It must show **both
+outcomes**:
+
+| Mode on the T1-like topology, inviter on the failing side | Required result |
+|---|---|
+| Mailbox, no role swap, no TTL change | Connects, through the opposite-order retry (attempt 2) |
+| Static file (invite downloaded from a plain web folder) | Exit 5, and the output contains the role-swap hint |
+| Text codes (`--text`) | Exit 5, and the output contains the role-swap hint |
+
+The two exit-5 rows are asserted, not just observed: a later change that
+silently gives static-file or text mode a retry, or drops the hint, fails
+the test, and the coverage statement below must then be revised on
+purpose. The test's own comment states the same coverage, so the claim
+"only mailbox mode removes the manual workaround" lives in the code that
+checks it. CI runs it in the `natlab` job as a gate.
+
 ### P3. Relay (`postqpn relay`, docs/RELAY.md)
 
 **Use.** On a VPS: `postqpn relay --listen :3478`. On first start it creates
@@ -279,7 +300,10 @@ messages above suffice.
     the opposite-order retry connecting (the TTL study's reproduction).
     Documented explicitly: **static-file and text modes keep the role-swap
     hint and get no automatic retry; mailbox mode is the only path that
-    removes the manual workaround.**
+    removes the manual workaround.** Added by the owner on 2026-11-26: the
+    same lab test must also show static-file and text modes still ending
+    in exit 5 with the role-swap hint, so the coverage statement is
+    tested, not just written (P2, "Lab test").
   - **P3:** the relay must stay unable to decrypt. The ticket must be bound
     to the pairing, and anyone who merely knows the relay's address must be
     refused. Tests for no ticket, a wrong ticket and an expired ticket.
@@ -319,7 +343,8 @@ swapped" on networks like the owner's.
   the relay must connect, and so must the T1 topology.
 - **Mailbox:** `php -S` serves `extras/mailbox.php` in CI. Mailbox mode on
   the T1 topology must connect through the automatic order retry, with no
-  role swap and no TTL.
+  role swap and no TTL; static-file and text modes on the same topology
+  must still end in exit 5 with the role-swap hint (P2, "Lab test").
 - **Exit node:** a lab host behind the client reaches an "Internet" address
   through the exit peer.
 

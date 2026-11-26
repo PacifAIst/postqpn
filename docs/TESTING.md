@@ -632,9 +632,10 @@ Namecheap test of section 3 works either way.
 
 ### On two computers
 
-The owner's step-by-step version (a Mac invites, a Windows PC joins, with
-exact commands and expected output) is
-[OWNER_TASKS.md, T3 and T4](OWNER_TASKS.md#t3--real-windows-pc-tunnel-with-wintun-phase3-build).
+The owner's step-by-step version (two Windows PCs: A invites, B joins, with
+exact commands and expected output; the Mac test T4 is skipped until
+Phase 6) is
+[OWNER_TASKS.md, T3](OWNER_TASKS.md#t3--two-windows-pcs-tunnel-with-wintun-phase3-build).
 In short, same steps as section 3 with the binaries from `dist/phase3/`, run
 as administrator:
 
@@ -704,7 +705,7 @@ post-quantum failures (6).
 | 37.6 minutes with continuous ping (`TUNNEL_SECONDS=2100`) | WSL2 namespaces, 2026-11-23 | **19 post-quantum epochs** (18 PSK switches, one about every 2 min); continuous ping through the tunnel **1012/1012, 0 % loss**; no warnings; clean end (exit 0). The 100 MB transfer at the start: 0.59 s, SHA-256 match |
 | Real interface in CI on all six targets | ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel | 4/4 on each (every run since 45199874617) |
 | Tunnel through the NAT lab with packet capture (CI run 45199874617) | GitHub `ubuntu-latest`, namespaces | Ping 5/5 both ways; 100 MB in 1.5 s (~540 Mbit/s), SHA-256 match; capture: **90 418 WireGuard, 282 PostQPN control, 4 STUN packets**, plus 10 ARP, 15 IPv6 ND/MLD and 2 ICMP port-unreachable; nothing else. 0 packets dropped by the kernel |
-| Two physical computers, Windows and macOS | Owner (OWNER_TASKS.md T3, T4) | pending |
+| Two physical Windows PCs (T3); a physical Mac (T4) | Owner (OWNER_TASKS.md T3, T4) | T3 ready (owner has the hardware, 2026-11-26); T4 skipped until Phase 6 |
 
 **Startup delays found and fixed in Phase 3.** The first CI runs of the
 real-interface test showed the first packets 4–5 s late on all three

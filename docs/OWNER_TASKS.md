@@ -20,7 +20,7 @@ The same list, with the same numbers, is in
 |---|---|---|---|---|
 | [T1](#t1--namecheap-test-pairing-across-two-networks-phase2-build) | Namecheap test: pairing across two networks (phase2 build) | The only test of the invite file on real web hosting and of NAT traversal on real home networks | 45 min | **Yes** |
 | [T2](#t2--nat-lab-in-wsl-with-iptables--not-needed) | NAT lab in WSL with iptables: **not needed** | CI now runs the full matrix | 0 min | Done by CI |
-| [T3](#t3--two-windows-pcs-tunnel-with-wintun-phase3-build) | Two Windows PCs: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; real PCs with your antivirus, firewall and Spanish Windows are the real target | 25 min | **Yes** (does not block Phase 4) |
+| [T3](#t3--two-windows-pcs-tunnel-with-wintun-phase3-build) | Two Windows PCs: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; real PCs with your antivirus, firewall and Spanish Windows are the real target | 15 min | **Yes**, **ready — owner has hardware** (2026-11-26); runs before P2. Does not block Phase 4 |
 | [T4](#t4--real-mac-tunnel-with-utun--skipped) | Real Mac: tunnel with utun — **skipped** | No Mac available (owner, 2026-11-26); physical macOS test in Phase 6. CI covers macOS meanwhile | — | Skipped |
 | [T6](#t6--legal-review-request--not-needed) | Legal review request: **not needed** | PostQPN is MIT-licensed since 2026-11-24: no Wintun exception, no CLA | 0 min | No |
 
@@ -28,7 +28,8 @@ The same list, with the same numbers, is in
 
 T5 (the protocol review request) was **dropped** on 2026-11-26: no
 external review will be sought (PROGRESS.md, "Owner decisions"). The
-remaining Phase 3 gate items are **T3 and T4**.
+remaining Phase 3 gate items are **T3** (ready, guided session before P2)
+**and T4** (skipped until Phase 6).
 
 **Binaries.** They are already built on this PC in
 `C:\DOWNLOAD\AI projects\PostQPN\dist\` (never committed, never published):
@@ -428,15 +429,24 @@ this test runs it on real PCs with their own antivirus, firewall and
 Spanish Windows, with your eyes on the adapter. It also checks that
 `wintun.dll` loads from next to the `.exe`.
 
-**Time:** about 25 minutes. Claude can guide you step by step, as in T1.
+**Status (2026-11-26): ready — owner has hardware.** Both PCs are on the
+desk with administrator rights; T3 runs before Phase 4's mailbox (P2), so
+that the Phase 3 STOP closes fully.
+
+**Time:** about 15 minutes once B has the files (25 with the copy). Claude
+guides you step by step, as in T1.
 
 `--foreground` runs each session in its own window, as in Phase 3. The
 Phase 4 daemon (`postqpn daemon`) is not needed for T3.
 
 **You need:** **A** = this PC (the **inviter**, address `10.77.0.1`) and
 **B** = the laptop (the **joiner**, `10.77.0.2`), both with administrator
-rights. Any networks will do, the same Wi-Fi included: this test is about
-the tunnel, not about NATs.
+rights. **Put both PCs on the same Wi-Fi if you can.** This test is about
+the tunnel, not about NATs, and on two different networks (for example B
+on the phone hotspot) the T1 role-order limitation can stop A's invite;
+T3.4 says what to do then. If a **Windows Defender Firewall** window asks
+about `postqpn-phase3-windows-amd64.exe` on either PC, choose **Allow
+access** (**Permitir acceso**).
 
 ### T3.1 Copy the binaries to B (5 min)
 
@@ -486,7 +496,10 @@ On **B**:
 $code = Read-Host "Paste the PQN1 code"
 .\postqpn-phase3-windows-amd64.exe join --foreground --report T3-B-join.txt "$code"
 ```
-B prints a `PQR1-…` reply code: send it to A and paste it into A's window.
+Paste the first line **exactly as it is**; only when PowerShell shows
+`Paste the PQN1 code:` do you paste the code and press Enter (in T1 the
+code went into the first line and the join got nothing). B prints a
+`PQR1-…` reply code: send it to A and paste it into A's window.
 **Expected on both**, within about a minute:
 ```
 ✔ Direct path found (LAN).
