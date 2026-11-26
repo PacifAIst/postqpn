@@ -11,8 +11,9 @@ and open questions between work sessions. The brief itself
 | 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
-| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). The TTL-based role-order fix was tried and **reverted** (owner, 2026-11-26); the protocol is back at the 62f688b freeze. Waiting on the owner: T3, T4, T5 (T5 ready to send). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
-| 4–6 | Not started. Phase 4 items (mailbox, relay, UPnP/PCP, daemon split, exit node) wait for the Phase 3 STOP | — |
+| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). The TTL-based role-order fix was tried and **reverted** (owner, 2026-11-26); the protocol is back at the 62f688b freeze. T5 dropped (owner, 2026-11-26). **Still outstanding: T3 and T4** (physical Windows PC and Mac). The owner started Phase 4 without waiting for them (2026-11-26). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 4 | **Started 2026-11-26** (owner: do not block Phase 4 on T3/T4; flag them as outstanding in the Phase 4 report). Items: mailbox, IPv6-first, UPnP-IGD/NAT-PMP/PCP, relay, exit node, daemon/client split | — |
+| 5–6 | Not started | — |
 
 ## Waiting on owner
 
@@ -26,7 +27,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
 | T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
 | T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
-| T5 | Send the protocol review request | **Ready to send** (2026-11-26): the TTL change is reverted, PROTOCOL.md is the version frozen at 62f688b, REVIEW_REQUEST.md is back to that version |
+| T5 | Send the protocol review request | **Closed, not pursued** (owner, 2026-11-26): no reviewer will spend serious time on it for free, and the MIT licence ships the code as is. REVIEW_REQUEST.md is a parked artifact, not pending. Removed from OWNER_TASKS.md |
 | T6 | Legal review request — NOT NEEDED | **Not needed**: relicensed to MIT on 2026-11-24, so there is no Wintun exception and no CLA (results filled in) |
 
 ### Phase 3 gate items
@@ -38,7 +39,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Race detector green in CI | CI (job `race`, Linux amd64 and arm64, macOS arm64) | **Passed**. It found two real startup races this session, both fixed (see the session log) |
 | x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | Recorded; **switch on or after 2026-11-25, not before** (owner: no silent bump) |
 | Binary sizes per OS/arch (brief section 9) | Claude | Below |
-| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol **frozen at commit `62f688b`** (row 15 was added in 7c7f3b9 and reverted on 2026-11-26; PROTOCOL.md is identical to 62f688b again); request ready |
+| External review of PROTOCOL.md before the STOP (decision #9) | Owner | **Closed as won't do** (owner, 2026-11-26). PROTOCOL.md stays at the 62f688b freeze |
 
 ### Phase 3 acceptance items
 
@@ -74,12 +75,12 @@ MiB): `regexp` for report redaction, the overlay code, and macOS
 | 5 | Licence and SPDX: **MIT** (owner, 2026-11-24: "do all MIT, I don't want legal burden"; was AGPL-3.0-only). The draft Wintun exception is removed |
 | 7 | Exit-node mode: **included in Phase 4** |
 | 8 | macOS: **Homebrew tap only**; Apple Developer account deferred |
-| 9 | External review of PROTOCOL.md: **yes, before Phase 3's STOP** |
+| 9 | External review of PROTOCOL.md: was "yes, before Phase 3's STOP"; **closed as won't do** (owner, 2026-11-26), and so is the brief's Phase 6 "external protocol review before announcing 1.0". PostQPN stays "experimental, unaudited" |
 | 10 | Website: **English only** |
 | 11 | Trademark/name check: **deferred to Phase 6** (reminder kept here) |
 | — | Extra wireguard-go deps x/net, x/time, google/btree, Wintun loader: **approved**. gVisor: **never in the default build** (verified in CI) |
 | — | Protocol changes in PROTOCOL.md section 15, rows 1–14: **all approved**. Row 14 (overlay selection) approved 2026-11-23 with conditions, all met |
-| — | **Protocol frozen after row 14** (2026-11-23). Further changes only when a test forces one, with owner approval and a note to the reviewer. No quiet rows |
+| — | **Protocol frozen after row 14** (2026-11-23). Further changes need the owner's approval and a row in PROTOCOL.md section 15 (the "note to the reviewer" is moot: no review, 2026-11-26). No quiet rows. PROTOCOL.md's own header still says "frozen for external review"; it is left byte-identical to 62f688b on purpose and is corrected with the next approved change |
 | — | Row 12 citation: RFC 8445 section 7.3.1.4 (triggered checks); RFC 7675 is consent freshness, not used |
 | — | Binary sizes accepted |
 | — | No scope creep into Phase 4 (mailbox, relay, UPnP, daemon split) |
@@ -231,8 +232,9 @@ What is known:
 
 ## Outside actions
 
-The protocol reviewer is owner task **T5**. No legal review is needed any
-more (T6): on 2026-11-24 the owner relicensed PostQPN to MIT, which removed
+No external protocol review will be sought (T5 closed, 2026-11-26;
+REVIEW_REQUEST.md is a parked artifact, not pending). No legal review is
+needed either (T6): on 2026-11-24 the owner relicensed PostQPN to MIT, which removed
 the draft Wintun exception and the CLA. The trademark check for "PostQPN" is
 Phase 6 (decision #11).
 

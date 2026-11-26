@@ -363,7 +363,7 @@ owner decides, and only then does the protocol change.
 into commit 7c7f3b9 (protocol row 15), but it failed on the owner's real
 networks (see "Real-network sweep" below). The owner reverted it. The
 Phase 4 relay is the real fix for double NAT, the role-swap hint covers
-the gap meanwhile, and the reviewer gets the protocol frozen at 62f688b.
+the gap meanwhile, and the protocol stays frozen at 62f688b.
 This study and an adaptive-TTL design are parked as a deferred option
 (PROGRESS.md, "T1 first run"). The product has no TTL logic now;
 `NATLAB_PRE_TTL` still models it in the lab. CI shows the T1 topology as

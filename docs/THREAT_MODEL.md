@@ -1,8 +1,8 @@
 # PostQPN threat model
 
-**Status: draft, updated for Phase 3 and sent for external review together
-with the frozen PROTOCOL.md (2026-11-24).** PostQPN is **experimental and
-unaudited. Do not rely on it for life-critical security.**
+**Status: draft, updated for Phase 3 (2026-11-24).** PostQPN is
+**experimental and unaudited, and no external review is planned. Do not
+rely on it for life-critical security.**
 
 ## 1. What PostQPN protects
 
@@ -81,7 +81,8 @@ unaudited. Do not rely on it for life-critical security.**
   down (fail closed). Before that, the current chain key stays post-quantum
   safe; only forward secrecy weakens.
 - **Unaudited glue code.** The key schedule and message formats are
-  PostQPN's own. They need an external review before 1.0 (brief decision #9).
+  PostQPN's own. They have had no external review, and none is planned
+  (owner decision, 2026-11-26; brief decision #9 closed as won't do).
 
 ## 6. Explicit non-goals
 

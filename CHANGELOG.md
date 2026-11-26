@@ -5,6 +5,16 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### No external review; Phase 4 starts (2026-11-26)
+
+- The owner dropped the protocol review request (T5): no external review
+  will be sought, and PostQPN stays "experimental, unaudited". Brief
+  decision #9 and the Phase 6 review item are closed as won't do.
+  REVIEW_REQUEST.md is kept as a parked artifact. README, THREAT_MODEL,
+  CONTRIBUTING and ARCHITECTURE no longer imply a review.
+- Phase 4 started without waiting for the physical-machine tests T3 and
+  T4, which stay outstanding.
+
 ### Pre-contact TTL reverted (2026-11-26)
 
 - The joiner's pre-contact TTL (row 15, below) failed on the owner's real

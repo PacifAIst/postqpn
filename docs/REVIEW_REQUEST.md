@@ -1,5 +1,10 @@
 # Request for an external protocol review: PostQPN v1
 
+> **PARKED, NOT SENT.** The owner decided on 2026-11-26 not to seek an
+> external review (see [owner-results/T5.md](owner-results/T5.md) and
+> PROGRESS.md). This draft is kept only as a record. Nothing here is
+> pending.
+
 *For the owner: a send-ready e-mail (section 2) and where to send it
 (section 1). Step-by-step instructions: [OWNER_TASKS.md, T5](OWNER_TASKS.md#t5--send-the-protocol-review-request).
 Nothing has been sent; Claude does not contact anyone.*

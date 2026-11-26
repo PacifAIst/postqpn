@@ -413,4 +413,4 @@ clean.
 | 3 (owner gate) | `tunnel` (wireguard-go, TUN on Linux, Windows, macOS); `mux` as `conn.Bind`; PSK installation; overlay agreement (row 14); `postqpn down`. Done, with CI on six targets, NAT lab and packet capture in CI. Waiting on the owner: physical Windows and macOS tests, the Namecheap test, the protocol review request (docs/OWNER_TASKS.md) |
 | 4 | Mailbox, IPv6-first, UPnP/NAT-PMP/PCP, relay, daemon + local control socket, exit node (if approved) |
 | 5 | `.deb`/`.rpm`, Microsoft Store Lite (MSIX), website |
-| 6 | External review, reproducible builds, GUI, translations |
+| 6 | Reproducible builds, GUI, translations (no external review: closed as won't do, 2026-11-26) |

@@ -22,12 +22,15 @@ The same list, with the same numbers, is in
 | [T2](#t2--nat-lab-in-wsl-with-iptables--not-needed) | NAT lab in WSL with iptables: **not needed** | CI now runs the full matrix | 0 min | Done by CI |
 | [T3](#t3--real-windows-pc-tunnel-with-wintun-phase3-build) | Real Windows PC: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; a physical PC with your antivirus, firewall and Spanish Windows is the real target | 25 min | **Yes** |
 | [T4](#t4--real-mac-tunnel-with-utun-phase3-build) | Real Mac: tunnel with utun (phase3 build) | Same reason, for macOS | 15 min (done together with T3) | **Yes** |
-| [T5](#t5--send-the-protocol-review-request) | Send the protocol review request: **ready to send** | Brief decision #9: an external review before Phase 3's STOP. The protocol is the version frozen at 62f688b (the TTL change was reverted) | 15 min | **Yes** (sending it; the review itself takes weeks) |
 | [T6](#t6--legal-review-request--not-needed) | Legal review request: **not needed** | PostQPN is MIT-licensed since 2026-11-24: no Wintun exception, no CLA | 0 min | No |
 
 **Order:** T1 first (no administrator rights, no tunnel). T3 and T4 are
 written to run **together in one session** (the Mac invites, the Windows PC
-joins). T5 is an e-mail and can be sent any time.
+joins).
+
+T5 (the protocol review request) was **dropped** on 2026-11-26: no
+external review will be sought (PROGRESS.md, "Owner decisions"). The
+remaining Phase 3 gate items are **T3 and T4**.
 
 **Binaries.** They are already built on this PC in
 `C:\DOWNLOAD\AI projects\PostQPN\dist\` (never committed, never published):
@@ -691,43 +694,6 @@ ifconfig | grep "10.77.0.1 -->" || echo "interface gone"
 
 Fill in [owner-results/T4.md](owner-results/T4.md). Files:
 `T4-mac-invite.txt`, `T4-mac-status.txt`.
-
----
-
-## T5 — Send the protocol review request
-
-**Ready to send (2026-11-26).** The TTL-based role-order fix was reverted, so PROTOCOL.md and REVIEW_REQUEST.md are the versions frozen at commit 62f688b. Attach `docs\PROTOCOL.md` and `docs\THREAT_MODEL.md` from this folder: both are identical to 62f688b.
-
-**Why it matters.** Brief decision #9: an external review of the protocol
-before Phase 3's STOP. The protocol is **frozen** for this review: any later
-change needs your approval and a note to the reviewer.
-
-**Time:** 15 minutes to send. The review itself: the e-mail proposes two
-weeks.
-
-**Steps:**
-
-1. Open [REVIEW_REQUEST.md](REVIEW_REQUEST.md). Section 1 lists the
-   candidates and their public contact routes (checked on 2026-11-24).
-   **Recommended first:** the Rosenpass team, `info@rosenpass.eu`.
-2. Create a new e-mail from your own address. Copy the **Subject** line and
-   the **body** from section 2 of REVIEW_REQUEST.md. Sign it with your name.
-3. Attach these two files (they are plain text; any mail program can attach
-   them):
-   - `C:\DOWNLOAD\AI projects\PostQPN\docs\PROTOCOL.md`
-   - `C:\DOWNLOAD\AI projects\PostQPN\docs\THREAT_MODEL.md`
-4. Send it. If you write to more than one candidate, send separate e-mails,
-   not one e-mail with everyone in copy.
-5. If you have not heard back in 10 days, send the same e-mail to the next
-   candidate.
-
-**Pass:** at least one request sent. **Done** (for the Phase 3 STOP): a
-reviewer's answer or report arrived, or you decide to continue without one.
-
-### T5 checkpoint
-
-Fill in [owner-results/T5.md](owner-results/T5.md): whom you wrote to, the
-date, and any answer (paste it in, or summarise it).
 
 ---
 

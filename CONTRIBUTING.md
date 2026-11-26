@@ -13,7 +13,7 @@ same MIT License. There is no separate agreement to sign.
   not open a public issue for them.
 - **Send code**: for anything larger than a small fix, open an issue first.
   The project is developed in phases ([docs/PROGRESS.md](docs/PROGRESS.md)),
-  and the protocol is frozen until the external review.
+  and the protocol is frozen: changes need the owner's approval.
 
 ## Rules for code
 

@@ -9,7 +9,7 @@
 > post-quantum one about every two minutes. Tested on Linux with real
 > interfaces, in CI on six platforms (including a simulated-NAT lab and a
 > packet capture), and awaiting tests on physical Windows and Mac machines.
-> The protocol is frozen for an external review. See
+> The protocol is frozen; changes need the owner's approval. See
 > [docs/TESTING.md](docs/TESTING.md).
 
 **PostQPN connects your own devices through a private, post-quantum-encrypted
@@ -63,7 +63,8 @@ Details: [architecture](docs/ARCHITECTURE.md) · [protocol](docs/PROTOCOL.md) ·
   servers see IP addresses.
 - **Not a commercial "hide my IP" VPN.** Internet traffic only leaves through a
   device **you** control, and only if you turn that on.
-- **Not audited.** It will say so until an external review has happened.
+- **Not audited, and no audit is planned.** The code is provided as is,
+  without warranty (MIT License).
 
 ## Who sees what
 
@@ -125,9 +126,9 @@ yourself). The full walkthrough, including what each message means, is in
 | 1 | Core modules and an in-process self-test ✔ |
 | 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) ✔ |
 | 3 | The real tunnel on Linux, Windows and macOS (done; awaiting the owner's acceptance tests) |
-| 4 | Automatic invite exchange, relays, IPv6-first, background service |
+| 4 | Automatic invite exchange, relays, IPv6-first, background service (in progress) |
 | 5 | Linux packages, Microsoft Store, website |
-| 6 | External review, simple GUI |
+| 6 | Simple GUI, reproducible builds |
 
 ## Licence and trademarks
 
