@@ -5,7 +5,17 @@ semantic versioning from the first release.
 
 ## Unreleased
 
-### Role-order fix: pre-contact TTL (2026-11-25, protocol row 15)
+### Pre-contact TTL reverted (2026-11-26)
+
+- The joiner's pre-contact TTL (row 15, below) failed on the owner's real
+  networks (TTL 7 exit 5; 6 and 5 connect). No fixed TTL fits every
+  network. The owner reverted it: the Phase 4 relay is the fix, and the
+  role-swap hint covers the gap. PROTOCOL.md is again the version frozen
+  at 62f688b; the TTL code, the test-only `--test-pre-contact-ttl` and
+  the CI gate are removed. The lab tooling and the study stay, and an
+  adaptive-TTL design is parked in PROGRESS.md.
+
+### Role-order fix: pre-contact TTL (2026-11-25, protocol row 15; reverted 2026-11-26)
 
 - Until it has heard from the inviter, the joiner sends its IPv4 probes
   with IP TTL 7, then the normal TTL (PROTOCOL.md 8.4, row 15; approved by

@@ -359,13 +359,15 @@ the joiner's own NATs but expire before reaching the inviter's network.
 Which TTL works, on which topologies? Lab results come first, then the
 owner decides, and only then does the protocol change.
 
-**Implemented (owner's choice, 2026-11-25): TTL 7** (PROTOCOL.md 8.4, row
-15). The product now does this itself. CI's `natlab` job requires two
-topologies to connect with the real binaries: the T1 failure topology
-(t1-like) and the regression check (healthy-inviter). The study below ran
-before the implementation. If `natlab-ttl.yml` runs again now, its "No
-fix" column measures the product with TTL 7 built in, and
-`NATLAB_PRE_TTL` overrides that TTL.
+**Outcome: implemented, then reverted (owner, 2026-11-26).** TTL 7 went
+into commit 7c7f3b9 (protocol row 15), but it failed on the owner's real
+networks (see "Real-network sweep" below). The owner reverted it. The
+Phase 4 relay is the real fix for double NAT, the role-swap hint covers
+the gap meanwhile, and the reviewer gets the protocol frozen at 62f688b.
+This study and an adaptive-TTL design are parked as a deferred option
+(PROGRESS.md, "T1 first run"). The product has no TTL logic now;
+`NATLAB_PRE_TTL` still models it in the lab. CI shows the T1 topology as
+an informational step ("role-order limitation").
 
 **Method.** No product code changed. `natlab.sh` gained routers around the
 carrier NATs (`NATLAB_ACCESS_HOPS_A/B`: between a home router and its
@@ -487,7 +489,8 @@ so the window is 5 to 6.
 **Consequence: no fixed TTL is right everywhere.** 7 fails this real pair
 of networks, while 6 or less fails the lab's joiners whose NAT is at hop 6
 (`deep-joiner`, `healthy-inviter`). A general fix has to measure the path
-rather than guess it (PROGRESS.md, open owner decision).
+rather than guess it. The owner parked this as a deferred option for
+Phase 4 or later (PROGRESS.md), and reverted the TTL change.
 
 ## 5. Reading failures
 
@@ -560,8 +563,10 @@ one.`
 
 ### Known limitation: role order on some double-NAT networks
 
-**Found in T1 (2026-11-25), accepted by the owner. A fix is under study**
-(PROGRESS.md, "T1 first run").
+**Found in T1 (2026-11-25), accepted by the owner.** A fix based on the
+joiner's IP TTL was tried and reverted, because no fixed TTL fits every
+network (section 4, "TTL study"). The relay planned for Phase 4 is the
+fix. Until then, swap the roles (PROGRESS.md, "T1 first run").
 
 Pairing is asymmetric in time. The joiner starts probing as soon as it has
 joined, but the inviter only sends after a person pastes the reply code,

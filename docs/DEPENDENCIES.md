@@ -194,13 +194,6 @@ already approved module at the same pin; no new module entered `go.mod`.
 Linux reads `/proc/net/route` and Windows runs `route print -4`, with the
 standard library only.
 
-**Direct use of x/net/ipv4 (2026-11-25):** `internal/mux` uses
-`golang.org/x/net/ipv4` (`PacketConn.SetTTL`/`TTL`, the `IP_TTL` socket
-option on Linux, macOS and Windows) for the joiner's pre-contact TTL
-(PROTOCOL.md 8.4, row 15). The same module and pin. wireguard-go's `conn`
-package already compiles `x/net/ipv4` in, so the binary gains no new
-package.
-
 ### gVisor stays out of the default build (VERIFIED 2026-11-23)
 
 Checked with a throwaway module that imports exactly what the Phase 3 default

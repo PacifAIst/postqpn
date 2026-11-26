@@ -160,23 +160,3 @@ func TestEarlyWireGuardDatagrams(t *testing.T) {
 		t.Fatalf("wrong order: first delivered #%d", bufs[0][4])
 	}
 }
-
-// TestSetTTL: the joiner's pre-contact TTL (docs/PROTOCOL.md section 8.4)
-// can be set on the IPv4 socket and restored to the system default.
-func TestSetTTL(t *testing.T) {
-	m, err := Listen(Options{Loopback: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer m.Close()
-	ttl0 := m.TTL()
-	if ttl0 <= 0 {
-		t.Fatalf("default TTL %d", ttl0)
-	}
-	if err := m.SetTTL(7); err != nil || m.TTL() != 7 {
-		t.Fatalf("SetTTL(7): %v, TTL now %d", err, m.TTL())
-	}
-	if err := m.SetTTL(0); err != nil || m.TTL() != ttl0 {
-		t.Fatalf("SetTTL(0): %v, TTL now %d, want %d", err, m.TTL(), ttl0)
-	}
-}

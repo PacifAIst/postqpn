@@ -47,7 +47,6 @@ type FlowOptions struct {
 	PrintPings bool
 	NoTunnel   bool         // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
 	Overlay    netip.Prefix // --overlay: force the tunnel's address range
-	PreTTL     int          // --test-pre-contact-ttl (test only); 0: punch.PreContactTTL
 }
 
 func (o FlowOptions) bundleOpts() bundle.Options { return bundle.Options{AllowLoopback: o.Loopback} }
@@ -166,7 +165,7 @@ func closeUnused(t **TunnelOptions) {
 }
 
 func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
-	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay, PreContactTTL: o.PreTTL}
+	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay}
 	if o.ExitAfter > 0 {
 		n := o.ExitAfter
 		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }
@@ -194,9 +193,6 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 		return err
 	}
 	defer m.Close()
-	if o.PreTTL > 0 {
-		o.Out.Warn("--test-pre-contact-ttl has no effect here: only the joiner uses it.")
-	}
 	inv, err := NewInviter(time.Now(), o.TTL, cands, n.Hint(), flags(o), o.bundleOpts())
 	if err != nil {
 		return ui.Internal("creating the invite")
@@ -405,9 +401,6 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 		return err
 	}
 	defer m.Close()
-	if o.PreTTL > 0 {
-		o.Out.Warn("Test option: this joiner's IPv4 probes use TTL %d until the inviter is heard (the protocol's value is %d).", o.PreTTL, punch.PreContactTTL)
-	}
 	j, peer, err := Join(&secret, frame, time.Now(), cands, n.Hint(), flags(o), o.bundleOpts())
 	clear(secret[:])
 	if err != nil {

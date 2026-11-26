@@ -11,7 +11,7 @@ and open questions between work sessions. The brief itself
 | 0: design documents + skeleton | **Accepted** 2026-11-23 | — |
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
-| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). Role-order fix **implemented** (TTL 7, protocol row 15, commit 7c7f3b9, CI green including the lab gate); waiting for the owner's guided re-test in the order that failed (this PC invites, hotspot joins). Waiting on the owner: T3, T4, and T5 (sent only after the protocol update). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
+| 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). The TTL-based role-order fix was tried and **reverted** (owner, 2026-11-26); the protocol is back at the 62f688b freeze. Waiting on the owner: T3, T4, T5 (T5 ready to send). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
 | 4–6 | Not started. Phase 4 items (mailbox, relay, UPnP/PCP, daemon split, exit node) wait for the Phase 3 STOP | — |
 
 ## Waiting on owner
@@ -26,7 +26,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
 | T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
 | T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
-| T5 | Send the protocol review request | **On hold** until the guided re-test of the TTL fix passes; then Claude says "send T5". REVIEW_REQUEST.md is already refrozen at 7c7f3b9 with the note on row 15 |
+| T5 | Send the protocol review request | **Ready to send** (2026-11-26): the TTL change is reverted, PROTOCOL.md is the version frozen at 62f688b, REVIEW_REQUEST.md is back to that version |
 | T6 | Legal review request — NOT NEEDED | **Not needed**: relicensed to MIT on 2026-11-24, so there is no Wintun exception and no CLA (results filled in) |
 
 ### Phase 3 gate items
@@ -38,7 +38,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Race detector green in CI | CI (job `race`, Linux amd64 and arm64, macOS arm64) | **Passed**. It found two real startup races this session, both fixed (see the session log) |
 | x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | Recorded; **switch on or after 2026-11-25, not before** (owner: no silent bump) |
 | Binary sizes per OS/arch (brief section 9) | Claude | Below |
-| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol refrozen at commit `7c7f3b9` after row 15 (the joiner's pre-contact TTL, owner-approved 2026-11-25); the request carries a note to the reviewer. Sent after the re-test |
+| External review of PROTOCOL.md before the STOP (decision #9) | Owner (T5) | Protocol **frozen at commit `62f688b`** (row 15 was added in 7c7f3b9 and reverted on 2026-11-26; PROTOCOL.md is identical to 62f688b again); request ready |
 
 ### Phase 3 acceptance items
 
@@ -190,10 +190,44 @@ A real-network sweep with the test-only `--test-pre-contact-ttl` (build
 section 4, "Real-network sweep"). Both networks belong to one operator, so
 the home router is only 7 hops from the hotspot. The hop rule holds, but
 **no fixed TTL covers both this real pair and the lab's deep joiner-side
-NATs**. The owner pointed this out ("ad hoc for my network"). **Open owner
-decision:** measure the path (adaptive TTL), keep a fixed heuristic, or
-revert row 15 and rely on the role-swap hint plus the Phase 4 relay. T5
-stays on hold, because row 15 may change.
+NATs**. The owner pointed this out ("ad hoc for my network"). The owner was
+offered: measure the path (adaptive TTL), keep a fixed heuristic, or
+revert row 15.
+
+**Owner decision (2026-11-26): revert row 15, send T5 with the protocol
+frozen at 62f688b.** Rationale: the Phase 4 relay is the real fix for
+double NAT. The role-swap hint, already shipped and tested on these
+networks, covers the gap. The reviewer should see the clean frozen
+protocol, not a hop-count-dependent trick still being tuned. Lab time is
+better spent on the relay. Reverted: the TTL code (mux TTL control, the
+joiner's pre-contact TTL, the test-only `--test-pre-contact-ttl`, their
+tests), PROTOCOL.md row 15 (the file equals 62f688b again), and the CI
+gate (now an informational "role-order limitation" step). Kept: the
+diagnostics, the role-swap hint, the NAT-lab tooling (`NATLAB_*_HOPS_*`,
+`NATLAB_PRE_TTL`, `natlab-ttl.yml`) and all results.
+
+**Deferred option, parked for Phase 4 or later: adaptive pre-contact
+TTL.** Revisit only if the relay leaves a gap on a topology that matters.
+What is known:
+
+- **Rule** (fits all 112 lab cells and the real sweep): a pre-contact TTL
+  works exactly when it exceeds the hop number of the joiner's outermost
+  NAT and stays below that of the device on the inviter's side that
+  mishandles unsolicited packets.
+- **Data:** lab sweep run 45595903625 (TESTING.md section 4, "TTL
+  study"). Real networks: TTL 5 and 6 connect, 7 and the normal TTL
+  fail (same operator, home router 7 hops from the hotspot).
+- **Design sketch:** before probing, the joiner measures the path to the
+  inviter's public address with a few TTL-limited ICMP echoes, about 2
+  seconds (Windows: IcmpSendEcho2, unprivileged; Linux and macOS:
+  unprivileged ICMP datagram sockets). It sets the TTL to the last hop
+  that answers before the inviter's network, falls back to a default
+  when nothing answers, and switches to the normal TTL once the inviter
+  is heard. On paper this covers all eight lab topologies and the
+  owner's networks (it would pick 6).
+- **Risks:** routers that do not answer; paths that change; platform
+  differences in receiving ICMP. Needs a lab round, a real-network
+  re-test, a protocol row, and a note to the reviewer.
 
 ## Outside actions
 
