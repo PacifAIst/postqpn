@@ -261,7 +261,7 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
     nsx pq-host-b iptables -t mangle -A OUTPUT -p udp -d 198.18.1.2 \
       -m conntrack ! --ctstatus SEEN_REPLY -j TTL --ttl-set "$NATLAB_PRE_TTL"
   fi
-  local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status)
+  local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status --foreground) # the lab runs sessions in the foreground, never through a daemon
   local fa=() fb=() delay=${NATLAB_PASTE_DELAY:-0} expires=1m
   is_cgnat "$a" && fa=(--port "$(host_port a)")
   is_cgnat "$b" && fb=(--port "$(host_port b)")
@@ -310,7 +310,7 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
 tunnel_test() {
   local secs=${TUNNEL_SECONDS:-60} out_a=$WORK/tun.a out_b=$WORK/tun.b fifo=$WORK/tun.fifo
   setup none none
-  local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status)
+  local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status --foreground) # the lab runs sessions in the foreground, never through a daemon
   local tcpdump_pid=""
   if [ -n "${NATLAB_PCAP:-}" ]; then
     # Capture A's side of the "Internet" link for the whole session
