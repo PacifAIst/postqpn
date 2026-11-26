@@ -5,6 +5,20 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 4: port mapping (2026-11-26)
+
+- `invite` and `join` ask the home router to forward their UDP port: PCP,
+  then NAT-PMP, and in parallel UPnP-IGD. A public mapping becomes a kind 4
+  candidate (PROTOCOL.md 8.3). It is renewed at half its lifetime and
+  removed when the session ends; `--no-port-mapping` turns it off. A
+  mapping behind a carrier-grade NAT is not advertised, and the output
+  says why.
+- New packages `internal/portmap` and `internal/netroute` (the route reader
+  moved out of `internal/tunnel` and now also finds the default gateway).
+- NAT lab: `+pmp` NAT types with a PCP/NAT-PMP test server; CI requires
+  `hard+pmp:hard` and `hard:hard+pmp` to connect. New fuzzer
+  `FuzzPortmapParsers` (30 s in CI).
+
 ### No external review; Phase 4 starts (2026-11-26)
 
 - The owner dropped the protocol review request (T5): no external review

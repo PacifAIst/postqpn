@@ -38,6 +38,11 @@
 # Linux connection tracking filters by address AND port, which is what most
 # home routers do too.
 #
+# Any type but none and cgnat takes the suffix +pmp (for example hard+pmp):
+# the router then answers PCP and NAT-PMP and forwards the ports its host
+# asks for (tools/natlab-pmp, set NATLAB_PMP_BIN), so the host advertises a
+# port-mapping candidate (docs/PHASE4.md item A).
+#
 # NATLAB_PASTE_DELAY=SECONDS waits that long before the reply code is
 # "pasted" into the inviter, so the joiner probes alone first, as with a
 # human copying the code (default 0).
@@ -90,9 +95,11 @@ command -v ip >/dev/null || die "iproute2 (ip) is missing"
 
 if [ -z "${POSTQPN_BIN:-}" ] || [ -z "${NATLAB_STUN_BIN:-}" ]; then
   command -v go >/dev/null || die "no Go toolchain: set POSTQPN_BIN and NATLAB_STUN_BIN to prebuilt linux binaries"
-  (cd "$ROOT" && CGO_ENABLED=0 go build -o "$WORK/postqpn" ./cmd/postqpn && CGO_ENABLED=0 go build -o "$WORK/natlab-stun" ./tools/natlab-stun)
+  (cd "$ROOT" && CGO_ENABLED=0 go build -o "$WORK/postqpn" ./cmd/postqpn && CGO_ENABLED=0 go build -o "$WORK/natlab-stun" ./tools/natlab-stun &&
+    CGO_ENABLED=0 go build -o "$WORK/natlab-pmp" ./tools/natlab-pmp)
   POSTQPN_BIN=$WORK/postqpn
   NATLAB_STUN_BIN=$WORK/natlab-stun
+  NATLAB_PMP_BIN=${NATLAB_PMP_BIN:-$WORK/natlab-pmp}
 fi
 
 cleanup() {
@@ -196,6 +203,8 @@ setup() { # setup NAT_A NAT_B
   for side in a b; do
     local t; [ "$side" = a ] && t=$1 || t=$2
     local i; [ "$side" = a ] && i=1 || i=2
+    local pmp=""
+    case $t in *+pmp) pmp=1; t=${t%+pmp} ;; esac
     if is_cgnat "$t"; then
       command -v iptables >/dev/null || die "iptables is missing (needed for NAT scenarios); try: apt install iptables"
       isp_chain "$side" "$i"
@@ -220,6 +229,11 @@ setup() { # setup NAT_A NAT_B
         # The router's WAN firewall (see the header): dropped in the filter
         # table, so the unsolicited packet's conntrack entry is never confirmed.
         nsx pq-nat-$side iptables -A INPUT -i wan -m conntrack --ctstate NEW -j DROP
+      fi
+      if [ -n "$pmp" ]; then
+        # The router answers PCP/NAT-PMP and forwards mapped ports (tools/natlab-pmp).
+        [ -n "${NATLAB_PMP_BIN:-}" ] || die "set NATLAB_PMP_BIN for the +pmp NAT types"
+        nsx pq-nat-$side "$NATLAB_PMP_BIN" -listen 10.$i.0.1:5351 -external 198.18.$i.2 >"$WORK/pmp-$side.log" 2>&1 &
       fi
     fi
   done

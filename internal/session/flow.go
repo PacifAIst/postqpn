@@ -17,6 +17,7 @@ import (
 	"github.com/PacifAIst/postqpn/internal/bundle"
 	"github.com/PacifAIst/postqpn/internal/localstatus"
 	"github.com/PacifAIst/postqpn/internal/mux"
+	"github.com/PacifAIst/postqpn/internal/portmap"
 	"github.com/PacifAIst/postqpn/internal/punch"
 	"github.com/PacifAIst/postqpn/internal/rendezvous"
 	"github.com/PacifAIst/postqpn/internal/stun"
@@ -47,6 +48,7 @@ type FlowOptions struct {
 	PrintPings bool
 	NoTunnel   bool         // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
 	Overlay    netip.Prefix // --overlay: force the tunnel's address range
+	NoPortMap  bool         // --no-port-mapping: do not ask the router to forward the port
 }
 
 func (o FlowOptions) bundleOpts() bundle.Options { return bundle.Options{AllowLoopback: o.Loopback} }
@@ -90,17 +92,33 @@ func startStatus(o FlowOptions, st *statusText) func() {
 	return srv.Close
 }
 
-// prepare opens the socket, asks STUN, and gathers candidates.
+// prepare opens the socket, asks STUN, asks the router for a port mapping
+// (in parallel), and gathers candidates. The caller closes the mapping
+// (n.PortMap) when the session ends.
 func prepare(ctx context.Context, o FlowOptions) (*mux.Mux, *stun.Client, NetInfo, []bundle.Candidate, error) {
 	m, client, err := OpenMux(o.Port, o.Loopback)
 	if err != nil {
 		return nil, nil, NetInfo{}, nil, ui.Usage("Could not open the UDP port (is it already in use?).")
+	}
+	pmDone := make(chan *portmap.Mapping, 1)
+	if o.NoPortMap || o.Loopback || !m.HasIPv4() {
+		pmDone <- nil
+	} else {
+		go func() {
+			pm, _ := portmap.Map(ctx, portmap.Options{Port: m.Port()})
+			pmDone <- pm
+		}()
 	}
 	var n NetInfo
 	if len(o.STUN) > 0 && !o.Loopback {
 		o.Out.Wait("Checking your network…")
 		n = Discover(ctx, m, client, o.STUN)
 		if ctx.Err() != nil {
+			go func() { // a mapping may still arrive: remove it from the router
+				if pm := <-pmDone; pm != nil {
+					pm.Close()
+				}
+			}()
 			m.Close()
 			return nil, nil, n, nil, ui.Interrupted
 		}
@@ -113,11 +131,22 @@ func prepare(ctx context.Context, o FlowOptions) (*mux.Mux, *stun.Client, NetInf
 			o.Out.Info("Public address seen by the STUN servers: %s", a)
 		}
 	}
+	var mapped netip.AddrPort
+	if pm := <-pmDone; pm != nil {
+		if pm.Public() {
+			n.PortMap, mapped = pm, pm.External
+			o.Out.OK("Your router forwards a port to this device (%s): %s", pm.Method, pm.External)
+		} else {
+			pm.Close()
+			o.Out.Info("Your router opened a port (%s), but your provider puts it behind a second NAT (%s), so it is not reachable from the Internet.", pm.Method, pm.External.Addr())
+		}
+	}
 	cands := punch.Gather(punch.GatherOptions{
 		Port: m.Port(), HasIPv4: m.HasIPv4(), HasIPv6: m.HasIPv6(),
-		NoLAN: o.NoLAN, Loopback: o.Loopback, Srflx: n.Srflx,
+		NoLAN: o.NoLAN, Loopback: o.Loopback, Srflx: n.Srflx, Mapped: mapped,
 	})
 	if len(cands) == 0 {
+		n.closePortMap()
 		m.Close()
 		return nil, nil, n, nil, &ui.Problem{
 			What: "This device has no network address the other side could reach.",
@@ -193,6 +222,7 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 		return err
 	}
 	defer m.Close()
+	defer n.closePortMap()
 	inv, err := NewInviter(time.Now(), o.TTL, cands, n.Hint(), flags(o), o.bundleOpts())
 	if err != nil {
 		return ui.Internal("creating the invite")
@@ -401,6 +431,7 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 		return err
 	}
 	defer m.Close()
+	defer n.closePortMap()
 	j, peer, err := Join(&secret, frame, time.Now(), cands, n.Hint(), flags(o), o.bundleOpts())
 	clear(secret[:])
 	if err != nil {

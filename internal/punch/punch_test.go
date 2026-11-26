@@ -48,6 +48,39 @@ func TestGatherOrderAndLimits(t *testing.T) {
 	_ = key
 }
 
+// TestGatherPortMapping: a public port mapping is a kind 4 candidate after
+// the public IPv4 and before the server-reflexive ones; a mapping behind a
+// carrier-grade NAT (100.64/10) or a private one is never advertised.
+func TestGatherPortMapping(t *testing.T) {
+	local := addrs("192.168.1.5")
+	srflx := []netip.AddrPort{netip.MustParseAddrPort("203.0.113.9:40000")}
+	got := Gather(GatherOptions{Port: 4000, HasIPv4: true, Srflx: srflx, Local: local,
+		Mapped: netip.MustParseAddrPort("198.51.100.4:4000")})
+	if len(got) != 3 || got[1].Kind != bundle.CandMapped || got[1].Addr.String() != "198.51.100.4:4000" || got[2].Kind != bundle.CandSrflx {
+		t.Fatalf("got %v", got)
+	}
+	for _, bad := range []string{"100.72.1.2:4000", "10.1.2.3:4000"} {
+		got := Gather(GatherOptions{Port: 4000, HasIPv4: true, Local: local, Mapped: netip.MustParseAddrPort(bad)})
+		for _, c := range got {
+			if c.Kind == bundle.CandMapped {
+				t.Fatalf("advertised a non-public mapping %s", bad)
+			}
+		}
+	}
+	// The same address from STUN and from the mapping appears once.
+	dup := Gather(GatherOptions{Port: 4000, HasIPv4: true, Local: local, Srflx: srflx, Mapped: srflx[0]})
+	if len(dup) != 2 || dup[1].Kind != bundle.CandMapped {
+		t.Fatalf("duplicate handling: %v", dup)
+	}
+	var key [32]byte
+	inv := &bundle.Invite{Created: time.Unix(1795392000, 0), Expires: time.Unix(1795392600, 0), Candidates: got}
+	inv.WGPublic[0] = 1
+	if _, err := bundle.MarshalInvite(inv, bundle.Options{}); err != nil {
+		t.Fatalf("kind 4 candidate rejected by bundle: %v", err)
+	}
+	_ = key
+}
+
 func TestProberSchedule(t *testing.T) {
 	now := time.Unix(1000, 0)
 	peer := []bundle.Candidate{

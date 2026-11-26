@@ -58,14 +58,15 @@ type GatherOptions struct {
 	NoLAN    bool
 	Loopback bool             // advertise loopback only (selftest, same-machine tests)
 	Srflx    []netip.AddrPort // STUN results
+	Mapped   netip.AddrPort   // port mapping on the router (UPnP/NAT-PMP/PCP), if public
 	Local    []netip.Addr     // nil = LocalAddrs()
 }
 
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 
 // Gather builds the candidate list in specification order, at most 8, no
-// duplicates: LAN (≤3), global IPv6 (≤2), public IPv4 (≤1), server-reflexive
-// (≤2) (docs/PROTOCOL.md section 8.3).
+// duplicates: LAN (≤3), global IPv6 (≤2), public IPv4 (≤1), port mapping
+// (≤1), server-reflexive (≤2) (docs/PROTOCOL.md section 8.3).
 func Gather(o GatherOptions) []bundle.Candidate {
 	if o.Loopback {
 		var out []bundle.Candidate
@@ -110,6 +111,10 @@ func Gather(o GatherOptions) []bundle.Candidate {
 			srflx = append(srflx, bundle.Candidate{Kind: bundle.CandSrflx, Addr: s})
 		}
 	}
+	var mapped []bundle.Candidate
+	if a := o.Mapped.Addr(); o.Mapped.IsValid() && a.Is4() && o.HasIPv4 && a.IsGlobalUnicast() && !a.IsPrivate() && !cgnat.Contains(a) {
+		mapped = append(mapped, bundle.Candidate{Kind: bundle.CandMapped, Addr: o.Mapped})
+	}
 	var out []bundle.Candidate
 	seen := map[netip.AddrPort]bool{}
 	add := func(cs []bundle.Candidate, limit int) {
@@ -126,6 +131,7 @@ func Gather(o GatherOptions) []bundle.Candidate {
 	add(lan, 3)
 	add(v6, 2)
 	add(pub4, 1)
+	add(mapped, 1)
 	add(srflx, 2)
 	return out
 }

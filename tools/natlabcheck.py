@@ -17,6 +17,8 @@ Usage: python tools/natlabcheck.py matrix.md [full|t1]
   t1    the owner's T1 networks: double NAT with a carrier NAT that changes
         the port (cgnat, cgnat-eif), run with NATLAB_PASTE_DELAY; every cell
         must connect
+  pmp   port mapping: a hard NAT whose router forwards the port (PCP or
+        NAT-PMP, tools/natlab-pmp) connects to a plain hard NAT, both ways
 """
 
 import sys
@@ -30,8 +32,9 @@ T1_CONNECT = {
     ("cgnat-eif", "cgnat-eif"),
     ("easy", "easy"),
 }
-MATRICES = {"full": (EXPECT_CONNECT, EXPECT_NO_PATH), "t1": (T1_CONNECT, set())}
-TYPES = ("none", "easy", "hard", "cgnat", "cgnat-eif")
+PMP_CONNECT = {("hard+pmp", "hard"), ("hard", "hard+pmp")}
+MATRICES = {"full": (EXPECT_CONNECT, EXPECT_NO_PATH), "t1": (T1_CONNECT, set()), "pmp": (PMP_CONNECT, set())}
+TYPES = ("none", "easy", "hard", "cgnat", "cgnat-eif", "easy+pmp", "hard+pmp")
 
 
 def main():

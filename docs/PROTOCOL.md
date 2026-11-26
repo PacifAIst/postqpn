@@ -452,9 +452,14 @@ Query two different servers from the same socket:
 ### 8.3 Candidate gathering
 
 At most 8 candidates, in this order, without duplicates: LAN addresses (≤ 3,
-skipped with `--no-lan`), global IPv6 (≤ 2), a public IPv4 bound directly, and
-server-reflexive addresses (≤ 2). All use the mux port except server-reflexive
-candidates, which carry the mapped port.
+skipped with `--no-lan`), global IPv6 (≤ 2), a public IPv4 bound directly, a
+port mapping on the router (≤ 1, kind 4, only when its external address is
+public; from Phase 4, docs/PHASE4.md item A), and server-reflexive addresses
+(≤ 2). All use the mux port except server-reflexive and port-mapping
+candidates, which carry the external port. The port mapping is asked for
+with PCP (RFC 6887), then NAT-PMP (RFC 6886), and in parallel UPnP-IGD. It
+is renewed at half its lifetime and removed when the session ends
+(`--no-port-mapping` turns it off).
 
 ### 8.4 Probing and selection
 

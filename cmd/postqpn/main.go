@@ -62,6 +62,7 @@ Flags for invite and join:
   --stun host:port   STUN server (repeatable; default Google and Cloudflare)
   --no-stun          Do not ask any STUN server (only local and IPv6 addresses work)
   --no-lan           Do not reveal local network addresses to the other side
+  --no-port-mapping  Do not ask the router to forward the port (UPnP, NAT-PMP, PCP)
   --port N           Local UDP port (default: random)
   --no-tunnel        Connect and exchange encrypted pings only: no network interface,
                      no administrator rights needed

@@ -8,15 +8,23 @@ import (
 
 	"github.com/PacifAIst/postqpn/internal/bundle"
 	"github.com/PacifAIst/postqpn/internal/mux"
+	"github.com/PacifAIst/postqpn/internal/portmap"
 	"github.com/PacifAIst/postqpn/internal/punch"
 	"github.com/PacifAIst/postqpn/internal/stun"
 )
 
 // NetInfo is what this device learned about its own network.
 type NetInfo struct {
-	V4, V6 []stun.Observation
-	NAT    stun.NATType
-	Srflx  []netip.AddrPort // distinct server-reflexive addresses
+	V4, V6  []stun.Observation
+	NAT     stun.NATType
+	Srflx   []netip.AddrPort // distinct server-reflexive addresses
+	PortMap *portmap.Mapping // the router's port mapping, if any (public only)
+}
+
+func (n NetInfo) closePortMap() {
+	if n.PortMap != nil {
+		n.PortMap.Close()
+	}
 }
 
 // Hint converts the verdict into the bundle's NAT hint.

@@ -23,6 +23,7 @@ type netFlags struct {
 	stun      listFlag
 	noSTUN    bool
 	noLAN     bool
+	noPortMap bool
 	port      uint
 	loopback  bool   // test only (docs/TESTING.md)
 	exitAfter uint64 // test only
@@ -35,6 +36,7 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.Var(&n.stun, "stun", "STUN server host:port (repeatable)")
 	fs.BoolVar(&n.noSTUN, "no-stun", false, "do not use STUN")
 	fs.BoolVar(&n.noLAN, "no-lan", false, "do not reveal LAN addresses")
+	fs.BoolVar(&n.noPortMap, "no-port-mapping", false, "do not ask the router to forward the port (UPnP, NAT-PMP, PCP)")
 	fs.UintVar(&n.port, "port", 0, "local UDP port")
 	fs.BoolVar(&n.loopback, "loopback", false, "test only: loopback addresses")
 	fs.Uint64Var(&n.exitAfter, "exit-after-pings", 0, "test only: end after N answered pings")
@@ -87,6 +89,7 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 		ExitAfter:  n.exitAfter,
 		PrintPings: true,
 		NoTunnel:   n.noTunnel,
+		NoPortMap:  n.noPortMap,
 	}, nil
 }
 

@@ -92,6 +92,7 @@ jobs:
           go test ./internal/mux -run '^$' -fuzz '^FuzzBindHandover$' -fuzztime 30s
           go test ./internal/punch -run '^$' -fuzz '^FuzzProber$' -fuzztime 30s
           go test ./internal/overlay -run '^$' -fuzz '^FuzzOverlay$' -fuzztime 30s
+          go test ./internal/portmap -run '^$' -fuzz '^FuzzPortmapParsers$' -fuzztime 30s
       - name: binary sizes
         run: |
           for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
@@ -168,6 +169,7 @@ jobs:
           mkdir -p natbin natlab-out
           CGO_ENABLED=0 go build -o natbin/postqpn ./cmd/postqpn
           CGO_ENABLED=0 go build -o natbin/natlab-stun ./tools/natlab-stun
+          CGO_ENABLED=0 go build -o natbin/natlab-pmp ./tools/natlab-pmp
       - name: NAT matrix
         run: |
           sudo NATLAB_KEEP="$PWD/natlab-out" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
@@ -177,6 +179,16 @@ jobs:
           rc=0; python3 -I tools/natlabcheck.py natlab-out/matrix.md > natlab-out/matrix-verdict.md || rc=$?
           cat natlab-out/matrix-verdict.md
           { echo "## NAT lab matrix"; echo; cat natlab-out/matrix.md; echo; echo "### Against theory"; echo; cat natlab-out/matrix-verdict.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: "port mapping (PCP/NAT-PMP, docs/PHASE4.md item A): a hard NAT whose router forwards the port connects to a plain hard NAT"
+        if: always()
+        run: |
+          mkdir -p natlab-out/pmp
+          sudo NATLAB_KEEP="$PWD/natlab-out/pmp" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" NATLAB_PMP_BIN="$PWD/natbin/natlab-pmp" \
+            bash scripts/natlab.sh hard+pmp:hard hard:hard+pmp | tee natlab-out/pmp/matrix.md
+          rc=0; python3 -I tools/natlabcheck.py natlab-out/pmp/matrix.md pmp > natlab-out/pmp/verdict.md || rc=$?
+          cat natlab-out/pmp/verdict.md
+          { echo "## Port mapping (PCP/NAT-PMP)"; echo; cat natlab-out/pmp/matrix.md; echo; echo "### Against theory"; echo; cat natlab-out/pmp/verdict.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - name: easy:easy without the routers' WAN firewall (informational, never fails)
         if: always()

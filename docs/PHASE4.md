@@ -36,6 +36,12 @@ fix for networks where no direct path exists.
 
 ### A. Port mapping (UPnP-IGD, NAT-PMP, PCP)
 
+**Implemented 2026-11-26** (`internal/portmap`, `internal/netroute`).
+Tests: unit tests with a fake PCP/NAT-PMP gateway and a fake UPnP gateway,
+the `FuzzPortmapParsers` fuzzer, and the NAT-lab gate `hard+pmp:hard` and
+`hard:hard+pmp`. The lab uses a PCP/NAT-PMP server (`tools/natlab-pmp`),
+not `miniupnpd`, so UPnP is tested against the fake gateway only.
+
 - **What:** at start, ask the home router to forward our UDP port. Try PCP
   (RFC 6887, `MAP`), then NAT-PMP (RFC 6886), then UPnP-IGD (SSDP discovery,
   the device description over HTTP, SOAP `AddPortMapping` on

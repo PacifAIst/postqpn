@@ -271,6 +271,19 @@ every later run reproduces them):
 No cell needs WSL: all of them run on the CI runner. The earlier WSL run
 (2026-11-23) covered none:none only, because WSL had no iptables.
 
+### Port mapping (`+pmp`, added 2026-11-26)
+
+Any NAT type except `none` and `cgnat` takes the suffix `+pmp`, for
+example `hard+pmp`. The lab router then runs `tools/natlab-pmp`, a minimal
+PCP and NAT-PMP server that turns every mapping into an iptables DNAT rule
+on its WAN side (and removes it on delete), so the host advertises a
+port-mapping candidate (PROTOCOL.md 8.3, kind 4). CI runs `hard+pmp:hard`
+and `hard:hard+pmp` as a gate (`tools/natlabcheck.py … pmp`): both must
+connect, where `hard:hard` cannot. UPnP-IGD is covered by unit tests
+against a fake gateway (SSDP, description, SOAP, the 725 permanent-lease
+fallback, a LOCATION that points elsewhere) and by the
+`FuzzPortmapParsers` fuzzer, not by the lab.
+
 ### The T1 model: double NAT and a late paste (added 2026-11-25)
 
 The owner's first T1 run failed with exit 5 between two networks that STUN

@@ -55,6 +55,8 @@ cross-compiled static binaries are trivial. The cost is a larger binary
 | `internal/punch` | Candidate gathering, probe scheduling, path choice | `stun` | 2 |
 | `internal/rendezvous` | Move bundles: file, HTTP GET, text; mailbox in Phase 4 | — | 2 |
 | `internal/tunnel` | wireguard-go device, TUN, PSK installation, interface addresses, local addresses and route tables (for overlay collisions), the passive side's start-up gate | wireguard-go, x/net/route (macOS) | 3 |
+| `internal/netroute` | IPv4 route table and default gateway (Linux `/proc/net/route`, macOS routing socket, Windows `route print -4`) | stdlib, x/net/route (macOS) | 4 |
+| `internal/portmap` | Port mapping on the router: PCP, NAT-PMP, UPnP-IGD; renewal and removal (docs/PHASE4.md item A) | stdlib | 4 |
 | `internal/overlay` | Overlay range candidates, collision check, OVERLAY message, the deterministic choice (PROTOCOL.md 9.8). Pure: no I/O | stdlib | 3 |
 | `internal/localstatus` | Local status socket for `postqpn status` and `postqpn down` (section 7.2) | — | 2 (down: 3) |
 
