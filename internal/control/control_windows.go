@@ -21,6 +21,10 @@ const DefaultGroup = "PostQPN Users"
 
 const defaultPipe = `\\.\pipe\postqpn`
 
+// IsAdmin reports whether this process runs elevated ("Run as
+// administrator").
+func IsAdmin() bool { return windows.GetCurrentProcessToken().IsElevated() }
+
 // DefaultPath is the daemon's named pipe.
 func DefaultPath() string { return defaultPipe }
 

@@ -59,6 +59,8 @@ cross-compiled static binaries are trivial. The cost is a larger binary
 | `internal/portmap` | Port mapping on the router: PCP, NAT-PMP, UPnP-IGD; renewal and removal (docs/PHASE4.md item A) | stdlib | 4 |
 | `internal/overlay` | Overlay range candidates, collision check, OVERLAY message, the deterministic choice (PROTOCOL.md 9.8). Pure: no I/O | stdlib | 3 |
 | `internal/localstatus` | Local status socket for `postqpn status` and `postqpn down` (section 7.2) | — | 2 (down: 3) |
+| `internal/control` | The daemon's local socket: Unix socket (root and group, 0660) or Windows named pipe (DACL: SYSTEM, Administrators, `PostQPN Users`; no remote clients); no network listener (docs/PHASE4.md item B) | stdlib, x/sys/windows | 4 |
+| `internal/daemon` | `postqpn daemon` and its client: newline-delimited JSON, strict decoding, no paths in the API; holds sessions after the CLI detaches | — | 4 |
 
 **File count.** The brief's layout implies 10 Go files at Phase 0
 (`cmd/postqpn/main.go` plus nine `internal/*` packages). The 11th was
@@ -257,7 +259,8 @@ of a file. Mailbox mode (Phase 4) replaces both human copy steps with
 | `postqpn join "<link or PQN1 code>"` | 2 | Prints the reply code, then connects |
 | `postqpn status` | 2 | State (section 7.1), path, PQ epoch and key age, RTT, bytes, safety number; handshake age from Phase 3. Never secrets |
 | `postqpn down` | 3 | Tear down every session on this device: CLOSE to the peer, interface removed, keys erased. Reaches the sessions through the local status socket (the Phase 4 daemon will take this over) |
-| `postqpn invite --mailbox URL`, `postqpn relay`, `postqpn daemon` | 4 | |
+| `postqpn daemon` | 4 | Holds sessions and tunnels for unprivileged clients (members of `postqpn` / `PostQPN Users`); started by an administrator, never automatically in Phase 4. `invite`/`join` of a tunnel build go through it and return once the tunnel is up; `--foreground` runs the session in the CLI's own process. `status`/`down` reach the daemon's sessions and foreground ones |
+| `postqpn invite --mailbox URL`, `postqpn relay` | 4 | |
 | `postqpn version` | 0 | Works today |
 
 Common flags: `--stun host:port` (repeatable), `--no-stun`, `--no-lan`,
@@ -296,6 +299,7 @@ happened** in plain English, **what you can do**, and an exit code. Examples:
 | 9 | Administrator rights needed (Phase 3) |
 | 10 | A network service could not be reached: no STUN server answered (`postqpn stun`), or the invite link could not be downloaded |
 | 11 | The WireGuard tunnel failed (Phase 3: interface, driver or handshake), as distinct from 6 |
+| 12 | The PostQPN daemon: not running, refuses this account, already running, or its access group is missing (Phase 4) |
 | 130 | Interrupted (Ctrl+C) |
 
 ### 7.1 Session states

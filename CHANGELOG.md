@@ -5,6 +5,28 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 4: daemon and client (2026-11-26)
+
+- `postqpn daemon` (as administrator) holds sessions and tunnels. In tunnel
+  builds, `invite` and `join` are its unprivileged clients: they return once
+  the tunnel is up, and the session runs on in the daemon; `status` and
+  `down` reach it. `--foreground` keeps the old behaviour (the session runs
+  in the CLI's own process); the phase2 build and `--no-tunnel` stay in
+  the foreground. Nothing starts the daemon automatically (Phase 5
+  packaging).
+- Local socket only: a Unix socket owned by root and the `postqpn` group
+  (`admin` on macOS), mode 0660; on Windows the named pipe
+  `\\.\pipe\postqpn` with a DACL for SYSTEM, Administrators and the
+  `PostQPN Users` group (read and write, not instance creation), no remote
+  clients. The daemon refuses to start without its group and prints the
+  setup commands.
+- The daemon never touches files: the CLI reads and downloads invites,
+  writes invite files and `--report` files, and hands the daemon bytes;
+  requests are decoded strictly. Keys stay in the daemon, and `down`
+  erases them.
+- Without a daemon, `invite`, `join`, `status` and `down` print one line
+  and exit with the new code 12.
+
 ### Phase 4: port mapping (2026-11-26)
 
 - `invite` and `join` ask the home router to forward their UDP port: PCP,

@@ -265,10 +265,12 @@ func TestDownCommand(t *testing.T) {
 			t.Fatalf("a session did not end after postqpn down\n%s\n%s", outA.String(), outB.String())
 		}
 	}
+	// Nothing runs any more, and there is no daemon: one plain-English line,
+	// exit code 12.
+	t.Setenv("POSTQPN_CONTROL", noDaemonEndpoint(t))
 	var none bytes.Buffer
-	run([]string{"down"}, nil, &none, io.Discard)
-	if !strings.Contains(none.String(), "No PostQPN session is running") {
-		t.Fatalf("second down: %q", none.String())
+	if c := run([]string{"down"}, nil, io.Discard, &none); c != ui.CodeDaemon || !strings.Contains(none.String(), "daemon isn't running") {
+		t.Fatalf("second down: exit %d, %q", c, none.String())
 	}
 }
 

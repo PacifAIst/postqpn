@@ -20,6 +20,9 @@ import (
 // DefaultGroup is the group whose members may use the daemon.
 var DefaultGroup = map[string]string{"linux": "postqpn", "darwin": "admin"}[runtime.GOOS]
 
+// IsAdmin reports whether this process runs as root.
+func IsAdmin() bool { return os.Geteuid() == 0 }
+
 // DefaultPath is the daemon's socket.
 func DefaultPath() string {
 	if runtime.GOOS == "darwin" {

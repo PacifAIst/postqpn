@@ -54,6 +54,9 @@ Commands:
                                    Join an invite; prints a reply code, then connects
   postqpn status                   Show the sessions running on this device
   postqpn down                     Stop them: close the tunnel and erase the keys
+  postqpn daemon                   Hold sessions in the background (as administrator); invite and
+                                   join then work without administrator rights for members of
+                                   the PostQPN group, and return once the tunnel is up
   postqpn stun                     Show your public address and network type
   postqpn selftest                 Run two peers inside this process (no network, no admin rights)
   postqpn version                  Print the version
@@ -66,6 +69,8 @@ Flags for invite and join:
   --port N           Local UDP port (default: random)
   --no-tunnel        Connect and exchange encrypted pings only: no network interface,
                      no administrator rights needed
+  --foreground       Run the session in this window instead of the daemon (needs
+                     administrator rights for the tunnel)
   --overlay CIDR     Force the tunnel's address range (default: 10.77.0.0/24, or a free
                      alternative both devices agree on), for example 10.123.0.0/24
   --report FILE      Also write a redacted copy of the output to FILE (no codes,
@@ -122,9 +127,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 	case "stun":
 		err = cmdSTUN(ctx, args[1:], out)
 	case "invite":
-		err = cmdInvite(ctx, args[1:], stdin, out)
+		err = cmdInvite(ctx, args[1:], stdin, stdout, out)
 	case "join":
-		err = cmdJoin(ctx, args[1:], out)
+		err = cmdJoin(ctx, args[1:], stdout, out)
+	case "daemon":
+		err = cmdDaemon(args[1:], out)
 	case "status":
 		err = cmdStatus(args[1:], stdout)
 	case "down":

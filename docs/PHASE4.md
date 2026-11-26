@@ -69,6 +69,17 @@ not `miniupnpd`, so UPnP is tested against the fake gateway only.
 
 ### B. Daemon and client (`postqpn daemon`)
 
+**Implemented 2026-11-26** (`internal/control`, `internal/daemon`,
+`postqpn daemon`, `--foreground`). Every property below has its test:
+`internal/control` (full duplex, not running fails fast, second daemon
+refused, two clients, the Windows SDDL, missing group), `internal/daemon`
+(`TestDaemonEndToEnd`: no files in the daemon's folder, status from a
+second client during pairing and after detach, down → session gone and
+interface closed; `TestDaemonRefusesUnknownFields`; `TestNoDaemon`;
+`TestCancelBeforeReady`), and the CLI (`TestNoDaemonOneLine`,
+`TestCLIThroughDaemon`: two CLIs through one daemon, status shows both,
+`down` stops both and closes both interfaces).
+
 - **What:** a background service holds sessions and tunnels. The CLI is
   its unprivileged client, over a local control socket. `--foreground`
   keeps today's behaviour: the session runs inside the CLI's own process.

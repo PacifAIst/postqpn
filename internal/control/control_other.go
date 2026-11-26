@@ -14,6 +14,9 @@ const DefaultGroup = ""
 
 var errUnsupported = errors.New("control: the daemon is not supported on this OS")
 
+// IsAdmin is false: the daemon is not supported here.
+func IsAdmin() bool { return false }
+
 // DefaultPath has no meaning here.
 func DefaultPath() string { return "" }
 

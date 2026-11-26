@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/PacifAIst/postqpn/internal/bundle"
-	"github.com/PacifAIst/postqpn/internal/localstatus"
+	"github.com/PacifAIst/postqpn/internal/daemon"
 	"github.com/PacifAIst/postqpn/internal/overlay"
 	"github.com/PacifAIst/postqpn/internal/session"
 	"github.com/PacifAIst/postqpn/internal/stun"
@@ -20,16 +20,17 @@ import (
 
 // netFlags are shared by invite and join.
 type netFlags struct {
-	stun      listFlag
-	noSTUN    bool
-	noLAN     bool
-	noPortMap bool
-	port      uint
-	loopback  bool   // test only (docs/TESTING.md)
-	exitAfter uint64 // test only
-	noStatus  bool
-	noTunnel  bool
-	overlay   string
+	stun       listFlag
+	noSTUN     bool
+	noLAN      bool
+	noPortMap  bool
+	port       uint
+	loopback   bool   // test only (docs/TESTING.md)
+	exitAfter  uint64 // test only
+	noStatus   bool
+	noTunnel   bool
+	foreground bool
+	overlay    string
 }
 
 func (n *netFlags) register(fs *flag.FlagSet) {
@@ -42,6 +43,7 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.Uint64Var(&n.exitAfter, "exit-after-pings", 0, "test only: end after N answered pings")
 	fs.BoolVar(&n.noStatus, "no-status", false, "do not serve postqpn status")
 	fs.BoolVar(&n.noTunnel, "no-tunnel", false, "connect and exchange encrypted pings only (no admin rights)")
+	fs.BoolVar(&n.foreground, "foreground", false, "run the session in this window instead of the daemon")
 	fs.StringVar(&n.overlay, "overlay", "", "force the tunnel's address range, for example 10.123.0.0/24")
 	fs.String("report", "", "also write a redacted copy of the output to this file")
 }
@@ -93,7 +95,7 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 	}, nil
 }
 
-func cmdInvite(ctx context.Context, args []string, stdin io.Reader, out *ui.Printer) error {
+func cmdInvite(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer, out *ui.Printer) error {
 	fs := newFlags("invite")
 	var nf netFlags
 	nf.register(fs)
@@ -114,11 +116,14 @@ func cmdInvite(ctx context.Context, args []string, stdin io.Reader, out *ui.Prin
 	if err != nil {
 		return err
 	}
+	if nf.useDaemon() {
+		return inviteViaDaemon(ctx, o, daemon.Request{TTL: int(ttl.Seconds()), Text: *text, Folder: *folder}, *dir, stdin, stdout, out)
+	}
 	o.In, o.TTL, o.Folder, o.Text, o.Dir = stdin, *ttl, *folder, *text, *dir
 	return session.RunInvite(ctx, o)
 }
 
-func cmdJoin(ctx context.Context, args []string, out *ui.Printer) error {
+func cmdJoin(ctx context.Context, args []string, stdout io.Writer, out *ui.Printer) error {
 	fs := newFlags("join")
 	var nf netFlags
 	nf.register(fs)
@@ -132,46 +137,8 @@ func cmdJoin(ctx context.Context, args []string, out *ui.Printer) error {
 	if err != nil {
 		return err
 	}
+	if nf.useDaemon() {
+		return joinViaDaemon(ctx, o, fs.Arg(0), stdout, out)
+	}
 	return session.RunJoin(ctx, o, fs.Arg(0))
-}
-
-func cmdStatus(args []string, stdout io.Writer) error {
-	fs := newFlags("status")
-	fs.String("report", "", "also write a redacted copy of the output to this file")
-	if err := parse(fs, args); err != nil {
-		return err
-	}
-	texts, err := localstatus.Query()
-	if err != nil {
-		return ui.Internal("reading local status")
-	}
-	if len(texts) == 0 {
-		fmt.Fprintln(stdout, "No PostQPN session is running on this device.")
-		return nil
-	}
-	for i, t := range texts {
-		if i > 0 {
-			fmt.Fprintln(stdout)
-		}
-		fmt.Fprint(stdout, t)
-	}
-	return nil
-}
-
-func cmdDown(args []string, stdout io.Writer) error {
-	if err := parse(newFlags("down"), args); err != nil {
-		return err
-	}
-	pids, err := localstatus.Down()
-	if err != nil {
-		return ui.Internal("reaching the running sessions")
-	}
-	if len(pids) == 0 {
-		fmt.Fprintln(stdout, "No PostQPN session is running on this device.")
-		return nil
-	}
-	for _, pid := range pids {
-		fmt.Fprintf(stdout, "Stopped the session in process %s: tunnel closed, keys erased.\n", pid)
-	}
-	return nil
 }

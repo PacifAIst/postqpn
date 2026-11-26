@@ -430,6 +430,9 @@ Spanish Windows, with your eyes on the adapter. It also checks that
 
 **Time:** about 25 minutes. Claude can guide you step by step, as in T1.
 
+`--foreground` runs each session in its own window, as in Phase 3. The
+Phase 4 daemon (`postqpn daemon`) is not needed for T3.
+
 **You need:** **A** = this PC (the **inviter**, address `10.77.0.1`) and
 **B** = the laptop (the **joiner**, `10.77.0.2`), both with administrator
 rights. Any networks will do, the same Wi-Fi included: this test is about
@@ -470,7 +473,7 @@ postqpn 0.1.0-phase3+db79855
 
 On **A**:
 ```powershell
-.\postqpn-phase3-windows-amd64.exe invite --text --expires 30m --report "C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T3-A-invite.txt"
+.\postqpn-phase3-windows-amd64.exe invite --foreground --text --expires 30m --report "C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T3-A-invite.txt"
 ```
 **Expected**, first `✔ Tunnel interface PostQPN created (it gets its
 address once the post-quantum key exists).`, then the network lines and a
@@ -481,7 +484,7 @@ long `PQN1-…` code. Send the whole code to B through the messenger.
 On **B**:
 ```powershell
 $code = Read-Host "Paste the PQN1 code"
-.\postqpn-phase3-windows-amd64.exe join --report T3-B-join.txt "$code"
+.\postqpn-phase3-windows-amd64.exe join --foreground --report T3-B-join.txt "$code"
 ```
 B prints a `PQR1-…` reply code: send it to A and paste it into A's window.
 **Expected on both**, within about a minute:
