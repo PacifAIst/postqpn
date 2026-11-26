@@ -77,10 +77,10 @@ glue code from the plan.
 
 | | |
 |---|---|
-| Pinned | **v0.58.0** (published 2026-10-09); `go.sum` `h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=` |
-| Brings in | `golang.org/x/sys` **v0.49.0** (indirect, needed by `chacha20poly1305`'s CPU feature detection); `go.sum` `h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=` |
+| Pinned | **v0.59.0** (published 2026-11-11; pinned 2026-11-26, as decided below); `go.sum` `h1:xS2jhqYbzNrpvkWP2YTDf4TJwBy3ykR03i8vFDxEc7c=`. Before: v0.58.0 (2026-10-09) |
+| Brings in | `golang.org/x/sys` **v0.50.0** (indirect, needed by `chacha20poly1305`'s CPU feature detection); `go.sum` `h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=`; and `golang.org/x/net` **v0.62.0** |
 | Packages used | `chacha20poly1305`: `New` (control channel), `NewX` (bundles). Later `argon2` (Phase 6 passphrase exports) |
-| Why not v0.59.0 | Published 2026-11-11, under two weeks old when Phase 1 started |
+| Why v0.58.0 first | v0.59.0 was under two weeks old when Phase 1 started |
 | Licence | BSD-3-Clause |
 
 **govulncheck (2026-11-23): our code is affected by 0 vulnerabilities**
@@ -99,6 +99,11 @@ on 2026-11-25. The rule's exception (a newer release that fixes a
 vulnerability *affecting us*) does not apply: GO-2026-5932 concerns a package
 PostQPN never imports. Until then, v0.58.0 stays, and govulncheck's one
 module-level note is expected.
+
+**Done 2026-11-26:** x/crypto v0.59.0, with x/net v0.62.0 and x/sys
+v0.50.0 (what v0.59.0 requires). `go mod verify` passes, and `govulncheck
+./...` reports **no vulnerabilities**: the GO-2026-5932 module note is gone.
+`go test ./...`, staticcheck and go vet on the six targets are clean.
 
 ## 4. wireguard-go (planned, Phase 3)
 
@@ -120,9 +125,9 @@ exactly PostQPN's Phase 3 imports (`x/crypto/chacha20poly1305`,
 | Module | Pin | Published | Why this version |
 |---|---|---|---|
 | `golang.zx2c4.com/wireguard` | **`v0.0.0-20261024220952-b3bc704ef0ee`** | 2026-10-24 | Newest commit, re-checked 2026-11-23 |
-| `golang.org/x/crypto` | **v0.59.0** (from 2026-11-25; v0.58.0 until then) | 2026-11-11 | Section 3 |
-| `golang.org/x/sys` | **v0.50.0** with x/crypto v0.59.0 (v0.49.0 with v0.58.0) | 2026-11-06 | Required by x/crypto; wireguard-go itself asks only for v0.32.0 |
-| `golang.org/x/net` | **v0.62.0** with x/crypto v0.59.0 (v0.60.0 with v0.58.0) | 2026-10-27 | Required by x/crypto; wireguard-go itself asks only for v0.39.0 |
+| `golang.org/x/crypto` | **v0.59.0** (since 2026-11-26) | 2026-11-11 | Section 3 |
+| `golang.org/x/sys` | **v0.50.0** | 2026-11-06 | Required by x/crypto; wireguard-go itself asks only for v0.32.0 |
+| `golang.org/x/net` | **v0.62.0** | 2026-10-27 | Required by x/crypto; wireguard-go itself asks only for v0.39.0 |
 | `golang.zx2c4.com/wintun` | `v0.0.0-20230126152724-0fa3db229ce2` | 2023-01-26 | Required by wireguard-go (Windows only) |
 
 `govulncheck` on that module graph: **no vulnerabilities** with x/crypto
@@ -319,6 +324,6 @@ is allowed only in the Store Lite build, behind the `lite` build tag (Phase 5).
 | When | Re-check |
 |---|---|
 | Phase 1 start | ✔ Done 2026-11-23: x/crypto v0.58.0, x/sys v0.49.0; go1.27.4 still the latest patch |
-| Phase 3 start | Re-pin x/crypto to ≥ v0.59.0 (clears GO-2026-5932) |
+| Phase 3 | ✔ Done 2026-11-26: x/crypto v0.59.0, x/net v0.62.0, x/sys v0.50.0; govulncheck clean (GO-2026-5932 gone) |
 | Phase 3 start | wireguard-go commit still current and unchanged `conn.Bind`; owner OK on transitive deps; wintun licence decision; `ecdh` vs wireguard-go public key equality |
 | Every release | `govulncheck`, toolchain patch level, `go mod verify` |

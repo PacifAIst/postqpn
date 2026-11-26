@@ -37,7 +37,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Namecheap test, docs/TESTING.md section 3 | Owner (T1) | **Passed** (owner, 2026-11-25), with the role-order limitation (TESTING.md section 5). TTL fix: lab study first, then owner approval |
 | NAT-lab matrix (easy/hard combinations) | CI (job `natlab`) | **Passed**: all six cells match theory (run 45199874617 onward). Found and fixed a lab-model flaw (routers without a WAN firewall turn easy:easy symmetric; TESTING.md section 4) |
 | Race detector green in CI | CI (job `race`, Linux amd64 and arm64, macOS arm64) | **Passed**. It found two real startup races this session, both fixed (see the session log) |
-| x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | Recorded; **switch on or after 2026-11-25, not before** (owner: no silent bump) |
+| x/crypto → v0.59.0, rationale in DEPENDENCIES.md | Claude | **Done 2026-11-26** (with x/net v0.62.0, x/sys v0.50.0): govulncheck clean, GO-2026-5932 gone; tests, staticcheck and six-target vet clean |
 | Binary sizes per OS/arch (brief section 9) | Claude | Below |
 | External review of PROTOCOL.md before the STOP (decision #9) | Owner | **Closed as won't do** (owner, 2026-11-26). PROTOCOL.md stays at the 62f688b freeze |
 
@@ -250,8 +250,7 @@ contain no licence text).
 - **GO-2026-5932** (module-level govulncheck note on x/crypto's unused
   `openpgp` package): decided, do not re-discuss. See DEPENDENCIES.md
   section 3.
-- **x/crypto v0.59.0**: switch on or after 2026-11-25 (two-week rule), with
-  govulncheck and the full test run. Not before.
+- **x/crypto v0.59.0**: done 2026-11-26 (DEPENDENCIES.md section 3).
 - **Race detector locally**: Windows has no cgo toolchain. For a local
   `-race` run, a checksum-verified portable Go 1.27.4 in WSL `/tmp` works
   (WSL has gcc); nothing needs installing. CI runs `-race` on three targets.
