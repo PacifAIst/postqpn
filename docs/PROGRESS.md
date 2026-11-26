@@ -211,7 +211,7 @@ contain no licence text).
 - **WSL stops when idle and clears `/tmp`**: chain setup and run in one
   `wsl.exe` call.
 - **dist/**: `bash scripts/dist.sh` (refuses to run with uncommitted Go
-  changes). The owner's documents name the build commit (`7c7f3b9`, which is also the review freeze: PROTOCOL.md refrozen after row 15); update
+  changes). The owner's documents name the build commit (`649bc5b`: 7c7f3b9, the review freeze, plus the test-only `--test-pre-contact-ttl` option); update
   OWNER_TASKS.md if the binaries are rebuilt.
 - **Release packages (Phase 5)**: every binary package must carry PostQPN's
   `LICENSE` and the notices of what is compiled in (wireguard-go MIT; Go and
