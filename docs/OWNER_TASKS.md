@@ -22,7 +22,7 @@ The same list, with the same numbers, is in
 | [T2](#t2--nat-lab-in-wsl-with-iptables--not-needed) | NAT lab in WSL with iptables: **not needed** | CI now runs the full matrix | 0 min | Done by CI |
 | [T3](#t3--real-windows-pc-tunnel-with-wintun-phase3-build) | Real Windows PC: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; a physical PC with your antivirus, firewall and Spanish Windows is the real target | 25 min | **Yes** |
 | [T4](#t4--real-mac-tunnel-with-utun-phase3-build) | Real Mac: tunnel with utun (phase3 build) | Same reason, for macOS | 15 min (done together with T3) | **Yes** |
-| [T5](#t5--send-the-protocol-review-request) | Send the protocol review request: **on hold until the re-test of the role-order fix passes** | Brief decision #9: an external review before Phase 3's STOP. The request is updated (refrozen at 649bc5b, row 15 noted); Claude will say when | 15 min | **Yes** (sending it; the review itself takes weeks) |
+| [T5](#t5--send-the-protocol-review-request) | Send the protocol review request: **on hold until the re-test of the role-order fix passes** | Brief decision #9: an external review before Phase 3's STOP. The request is updated (refrozen at 7c7f3b9, row 15 noted); Claude will say when | 15 min | **Yes** (sending it; the review itself takes weeks) |
 | [T6](#t6--legal-review-request--not-needed) | Legal review request: **not needed** | PostQPN is MIT-licensed since 2026-11-24: no Wintun exception, no CLA | 0 min | No |
 
 **Order:** T1 first (no administrator rights, no tunnel). T3 and T4 are
@@ -696,7 +696,7 @@ Fill in [owner-results/T4.md](owner-results/T4.md). Files:
 
 ## T5 — Send the protocol review request
 
-**On hold: do not send yet.** The role-order fix (protocol row 15, TTL 7) is implemented, and PROTOCOL.md and REVIEW_REQUEST.md are updated (refrozen at commit 649bc5b). Send after the guided re-test of the fix has passed; Claude will say "send T5".
+**On hold: do not send yet.** The role-order fix (protocol row 15, TTL 7) is implemented, and PROTOCOL.md and REVIEW_REQUEST.md are updated (refrozen at commit 7c7f3b9). Send after the guided re-test of the fix has passed; Claude will say "send T5".
 
 **Why it matters.** Brief decision #9: an external review of the protocol
 before Phase 3's STOP. The protocol is **frozen** for this review: any later
