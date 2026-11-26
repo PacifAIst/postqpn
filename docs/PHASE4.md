@@ -69,26 +69,57 @@ not `miniupnpd`, so UPnP is tested against the fake gateway only.
 
 ### B. Daemon and client (`postqpn daemon`)
 
-- **What:** a background service holds sessions and tunnels. The CLI talks
-  to it over a local control socket. Without a daemon, the CLI keeps
-  running sessions in the foreground, as today (needed for the phase2 build
-  and tests).
-- **Socket:** Linux `/run/postqpn/control.sock`, mode 0660, group `postqpn`
-  (brief, Phase 5 packages). macOS `/var/run/postqpn/control.sock`, group
-  `admin`. Windows: named pipe `\\.\pipe\postqpn`, with an ACL for
-  Administrators and one local group (decision D1). The existing status
-  socket becomes part of this API.
-- **API:** newline-delimited JSON requests, each with its own stream of
-  events. `invite`, `join`, `paste-reply`, `status`, `down`, `list`. Events
-  carry the same plain-English lines the CLI prints today, so the output
-  does not change.
-- **Rule:** the daemon never reads or writes user files. The CLI writes
-  invite files, reads codes and writes `--report` files, and hands the
-  daemon bytes only. A local user in the group can create tunnels, but
-  cannot make the privileged daemon touch arbitrary paths.
-- **Tests:** API round trips; permission tests (a user outside the group is
-  refused); `status`/`down` against a daemon; the selftest through the
-  daemon.
+- **What:** a background service holds sessions and tunnels. The CLI is
+  its unprivileged client, over a local control socket. `--foreground`
+  keeps today's behaviour: the session runs inside the CLI's own process.
+  Tests use it, and so does the phase2 build, where it is the default.
+- **Socket:** Linux `/run/postqpn/control.sock`, mode 0660, owner root,
+  group `postqpn`, in a 0750 directory (brief, Phase 5a). macOS
+  `/var/run/postqpn/control.sock`, group `admin`. Windows: named pipe
+  `\\.\pipe\postqpn` (D1), whose DACL is written once: SYSTEM and
+  Administrators full control, the local group `PostQPN Users` read and
+  write, nobody else. It is created with `PIPE_REJECT_REMOTE_CLIENTS`.
+- **API:** newline-delimited JSON. Requests are `invite`, `join`, `reply`
+  (the pasted reply code), `status` and `down`; each `invite`/`join` gets
+  its own stream of events back. Events carry the same plain-English lines
+  the CLI prints today, so the output does not change. After the tunnel is
+  up, the CLI detaches: the session keeps running in the daemon, and
+  `status`/`down` reach it.
+
+**Properties that must hold** (owner, 2026-11-26; each has a test, and none
+may be weakened without the owner's approval):
+
+1. **The daemon never touches files.** The API carries no file paths. The
+   CLI reads invite links and codes (and downloads invite files) and writes
+   invite files and `--report` files. The daemon gets and returns bytes
+   only. Requests are decoded strictly: unknown fields are rejected, so no
+   path can be smuggled in. *Test:* an invite through the daemon leaves
+   the daemon's working directory empty and puts the file in the CLI's; a
+   request with an extra field is refused.
+2. **Keys stay in the daemon's memory.** Session keys (`psk_n`, the
+   control keys, WireGuard's keys) never leave the daemon. The pairing
+   secret crosses the socket once, as it already crosses the user's
+   screen. `postqpn down` through the daemon erases the keys and takes the
+   tunnel down. *Test:* `down` via the CLI → the daemon's session keys are
+   erased and its interface is closed.
+3. **Local socket only.** No network listener and no debug port. The
+   socket's permissions (Linux, macOS) or the pipe's DACL (Windows) are the
+   only authentication: membership in `postqpn` / `PostQPN Users` decides
+   who may create and stop tunnels.
+4. **Daemon not running:** `invite`, `join`, `status` and `down` print one
+   plain-English line, `PostQPN daemon isn't running — start it with
+   "postqpn daemon" (as administrator), or use --foreground.`, exit with
+   code 12, and never hang (the connection attempt fails at once). **No
+   auto-start in Phase 4:** starting the daemon automatically belongs to
+   Phase 5 packaging (systemd unit, Windows service).
+5. **Two clients, one daemon:** `status` from one CLI works while another
+   CLI holds a session in the daemon. *Test:* exactly that.
+6. **Missing group:** the daemon refuses to start and prints the setup
+   commands. Windows: `net localgroup "PostQPN Users" /add` and
+   `net localgroup "PostQPN Users" <user> /add`, as administrator. Linux:
+   `groupadd postqpn` and `usermod -aG postqpn <user>`. The group is
+   created once, at install or setup time, by an administrator; from then
+   on, membership is the access control.
 
 ## 3. Proposed protocol rows (owner approval needed)
 

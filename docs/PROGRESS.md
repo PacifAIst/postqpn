@@ -25,8 +25,8 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 |---|---|---|
 | T1 | Namecheap test: pairing across two networks (phase2 build) | **Passed** (owner, 2026-11-25), with the role-order limitation documented. This PC as inviter: exit 5, twice. Roles swapped (T1.5): connected, safety numbers identical (978 612), epoch 5, `status` and `down` OK. The invite download from the web host worked in every run (see "T1 first run") |
 | T2 | NAT lab in WSL with iptables — NOT NEEDED | **Not needed**: CI runs the full matrix (results filled in) |
-| T3 | Real Windows PC: tunnel with Wintun (phase3 build) | Waiting |
-| T4 | Real Mac: tunnel with utun (phase3 build) | Waiting |
+| T3 | Two Windows PCs: tunnel with Wintun (phase3 build) | Waiting (Windows-to-Windows since 2026-11-26, owner: both computers are Windows; guided session when the owner is ready). Does not block Phase 4 |
+| T4 | Real Mac: tunnel with utun | **Skipped** (owner, 2026-11-26): no Mac; physical macOS test in Phase 6. CI covers macOS (`tunnel-os`, `TestRealInterface`) |
 | T5 | Send the protocol review request | **Closed, not pursued** (owner, 2026-11-26): no reviewer will spend serious time on it for free, and the MIT licence ships the code as is. REVIEW_REQUEST.md is a parked artifact, not pending. Removed from OWNER_TASKS.md |
 | T6 | Legal review request — NOT NEEDED | **Not needed**: relicensed to MIT on 2026-11-24, so there is no Wintun exception and no CLA (results filled in) |
 
@@ -54,7 +54,7 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Fuzzers on the new parsers, ≥ 5 min each | Done: FuzzBindHandover 5 min 31 s (3.37 M executions, after the handover fix), FuzzProber 13.9 M, FuzzOverlay 28.1 M (re-run after the private-range rule), FuzzControlParser 10.3 M (with OVERLAY 0x59). 30-second runs in CI on every push |
 | CI on all six targets | Done: `test` and `tunnel-os` on ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel |
 | Real interface in CI on all six | Done (`TestRealInterface`: OS ping through `pqn0` / Wintun `PostQPN` / `utun`) |
-| Physical Windows PC and Mac | Owner (T3, T4) |
+| Physical Windows PC and Mac | Owner: T3 (Windows-to-Windows) waiting; T4 (Mac) skipped until Phase 6 |
 | IPv6 inside the tunnel (ULA) | **Not done**: the ULA prefix is derived (9.8, vectors) but not configured; Phase 3 tunnels carry IPv4 only. Not required by the gate; noted for Phase 4 |
 
 **Binary sizes** (`-trimpath -ldflags "-s -w"`, commit db79855, phase2 and
@@ -259,6 +259,9 @@ contain no licence text).
 - **dist/**: `bash scripts/dist.sh` (refuses to run with uncommitted Go
   changes). The owner's documents name the build commit (`db79855`, with port mapping; the protocol freeze is 62f688b); update
   OWNER_TASKS.md if the binaries are rebuilt.
+- **Daemon autostart is Phase 5** (owner, 2026-11-26): the Phase 4 daemon is
+  started by hand (`postqpn daemon`); a systemd unit and a Windows service
+  that start it automatically come with the Phase 5 packages.
 - **Release packages (Phase 5)**: every binary package must carry PostQPN's
   `LICENSE` and the notices of what is compiled in (wireguard-go MIT; Go and
   `golang.org/x/*` BSD-3-Clause; Wintun Go loader MIT), plus

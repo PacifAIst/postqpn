@@ -20,13 +20,11 @@ The same list, with the same numbers, is in
 |---|---|---|---|---|
 | [T1](#t1--namecheap-test-pairing-across-two-networks-phase2-build) | Namecheap test: pairing across two networks (phase2 build) | The only test of the invite file on real web hosting and of NAT traversal on real home networks | 45 min | **Yes** |
 | [T2](#t2--nat-lab-in-wsl-with-iptables--not-needed) | NAT lab in WSL with iptables: **not needed** | CI now runs the full matrix | 0 min | Done by CI |
-| [T3](#t3--real-windows-pc-tunnel-with-wintun-phase3-build) | Real Windows PC: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; a physical PC with your antivirus, firewall and Spanish Windows is the real target | 25 min | **Yes** |
-| [T4](#t4--real-mac-tunnel-with-utun-phase3-build) | Real Mac: tunnel with utun (phase3 build) | Same reason, for macOS | 15 min (done together with T3) | **Yes** |
+| [T3](#t3--two-windows-pcs-tunnel-with-wintun-phase3-build) | Two Windows PCs: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; real PCs with your antivirus, firewall and Spanish Windows are the real target | 25 min | **Yes** (does not block Phase 4) |
+| [T4](#t4--real-mac-tunnel-with-utun--skipped) | Real Mac: tunnel with utun — **skipped** | No Mac available (owner, 2026-11-26); physical macOS test in Phase 6. CI covers macOS meanwhile | — | Skipped |
 | [T6](#t6--legal-review-request--not-needed) | Legal review request: **not needed** | PostQPN is MIT-licensed since 2026-11-24: no Wintun exception, no CLA | 0 min | No |
 
-**Order:** T1 first (no administrator rights, no tunnel). T3 and T4 are
-written to run **together in one session** (the Mac invites, the Windows PC
-joins).
+**Order:** T1 first (done). T3 is a Windows-to-Windows session (A invites, B joins). T4 is skipped.
 
 T5 (the protocol review request) was **dropped** on 2026-11-26: no
 external review will be sought (PROGRESS.md, "Owner decisions"). The
@@ -418,282 +416,175 @@ table.
 
 ---
 
-## T3 — Real Windows PC: tunnel with Wintun (phase3 build)
+## T3 — Two Windows PCs: tunnel with Wintun (phase3 build)
+
+**Changed by the owner on 2026-11-26:** both available computers run
+Windows, so T3 is a Windows-to-Windows tunnel. The Mac test (T4) is skipped
+until Phase 6. T3 does not block Phase 4.
 
 **Why it matters.** The tunnel interface is the part of PostQPN that
 differs most between operating systems. CI tests it on virtual machines;
-this test runs it on a real PC with its own antivirus, firewall and Spanish
-Windows, with your eyes on the adapter. It also checks that `wintun.dll`
-loads from next to the `.exe`.
+this test runs it on real PCs with their own antivirus, firewall and
+Spanish Windows, with your eyes on the adapter. It also checks that
+`wintun.dll` loads from next to the `.exe`.
 
-**Time:** about 25 minutes for T3 and T4 together.
+**Time:** about 25 minutes. Claude can guide you step by step, as in T1.
 
-**You need:** this Windows PC (it is the **joiner**, address `10.77.0.2`)
-and the Mac from T4 (the **inviter**, `10.77.0.1`). Both may be on the same
-Wi-Fi: this test is about the tunnel, not about NATs. Start with T4.1 on the
-Mac, then come back here.
+**You need:** **A** = this PC (the **inviter**, address `10.77.0.1`) and
+**B** = the laptop (the **joiner**, `10.77.0.2`), both with administrator
+rights. Any networks will do, the same Wi-Fi included: this test is about
+the tunnel, not about NATs.
 
-### T3.1 Open an administrator PowerShell and check the folder
+### T3.1 Copy the binaries to B (5 min)
 
-Start menu → type `PowerShell` → right-click **Windows PowerShell** → **Run
-as administrator** (Spanish Windows: **Ejecutar como administrador**) →
-**Yes** (**Sí**). Then:
+With a USB stick, copy the whole folder
+`C:\DOWNLOAD\AI projects\PostQPN\dist\phase3` from A to B, for example to
+`C:\postqpn\phase3`. Keep its layout: `SHA256SUMS` in `phase3`, and the
+`.exe` together with `wintun.dll` in `phase3\windows-amd64`.
+
+### T3.2 An administrator PowerShell on each PC, and a file check
+
+On **each** PC: Start menu → type `PowerShell` → right-click **Windows
+PowerShell** → **Run as administrator** (Spanish Windows: **Ejecutar como
+administrador**) → **Yes** (**Sí**). Then, on A:
 ```powershell
 cd "C:\DOWNLOAD\AI projects\PostQPN\dist\phase3\windows-amd64"
+```
+and on B (the folder you copied to):
+```powershell
+cd "C:\postqpn\phase3\windows-amd64"
+```
+Then on both:
+```powershell
 Get-ChildItem postqpn-*, wintun.dll | ForEach-Object { $h = (Get-FileHash $_.FullName).Hash.ToLower(); if (Select-String -Path ..\SHA256SUMS -SimpleMatch $h -Quiet) { "OK        $($_.Name)" } else { "MISMATCH  $($_.Name)" } }
 .\postqpn-phase3-windows-amd64.exe version
 ```
-**Expected**, exactly:
+**Expected** on both, exactly:
 ```
 OK        postqpn-phase3-windows-amd64.exe
 OK        wintun.dll
 postqpn 0.1.0-phase3+db79855
 ```
-`wintun.dll` must stay in this folder, next to the `.exe`.
 
-### T3.2 Join the Mac's invite
+### T3.3 A invites
 
-When the Mac (T4.2) shows its `PQN1-…` code, send it to this PC (for
-example through Signal or WhatsApp on both computers, or the messenger's web
-version) and copy it. Then, in the administrator window:
+On **A**:
 ```powershell
-$code = Read-Host "Paste the PQN1 code from the Mac"
-.\postqpn-phase3-windows-amd64.exe join --report "C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T3-windows-join.txt" "$code"
+.\postqpn-phase3-windows-amd64.exe invite --text --expires 30m --report "C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T3-A-invite.txt"
 ```
-It prints a `PQR1-…` reply code: send it back to the Mac (T4.3). **Expected
-on this PC**, after the Mac accepts the reply:
+**Expected**, first `✔ Tunnel interface PostQPN created (it gets its
+address once the post-quantum key exists).`, then the network lines and a
+long `PQN1-…` code. Send the whole code to B through the messenger.
+
+### T3.4 B joins
+
+On **B**:
+```powershell
+$code = Read-Host "Paste the PQN1 code"
+.\postqpn-phase3-windows-amd64.exe join --report T3-B-join.txt "$code"
+```
+B prints a `PQR1-…` reply code: send it to A and paste it into A's window.
+**Expected on both**, within about a minute:
 ```
 ✔ Direct path found (LAN).
 … Path found. Waiting for post-quantum key exchange…
 ✔ Post-quantum key established (ML-KEM-768 + X25519).
 ✔ Safety number: 123 456. Compare it with your peer by phone: it must be the same on both screens.
-✔ Using overlay 10.77.0.2/24.
-✔ Tunnel up on PostQPN: this device is 10.77.0.2, your peer is 10.77.0.1.
+✔ Using overlay 10.77.0.1/24.
+✔ Tunnel up on PostQPN: this device is 10.77.0.1, your peer is 10.77.0.2.
 ```
-The path may also be `(UDP, IPv4)`. If the overlay line has a note in
-brackets, for example `(10.77.0.0/24 was in use on this machine)`, the tunnel
-uses another range: **use the two addresses from the `Tunnel up` line instead
-of 10.77.0.2 and 10.77.0.1 in every command below.**
+(on B: `10.77.0.2/24`, and `this device is 10.77.0.2, your peer is
+10.77.0.1`). The path may also be `(UDP, IPv4)`. **The safety numbers must
+be identical.** If the overlay line has a note in brackets, for example
+`(10.77.0.0/24 was in use on this machine)`, the tunnel uses another range:
+**use the two addresses from the `Tunnel up` line in every command below.**
+If A ends with `No direct path` and the role-swap hint, swap the roles (B
+invites, A joins): that is the known limitation from T1.
 
-### T3.3 Check the adapter (second administrator PowerShell)
+### T3.5 Adapter and ping (a second administrator PowerShell on each PC)
 
-Open a **second** PowerShell **as administrator** (as in T3.1):
+On **each** PC, open a **second** PowerShell **as administrator**:
 ```powershell
 Get-NetIPAddress -InterfaceAlias PostQPN -AddressFamily IPv4 | Format-List InterfaceAlias, IPAddress, PrefixLength
 New-NetFirewallRule -DisplayName "PostQPN test ping" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -InterfaceAlias PostQPN -Action Allow | Out-Null
-ping -n 4 10.77.0.1
 ```
-**Expected:**
-```
-InterfaceAlias : PostQPN
-IPAddress      : 10.77.0.2
-PrefixLength   : 24
-```
-then four replies, in English or Spanish:
-```
-Reply from 10.77.0.1: bytes=32 time=3ms TTL=64
-Respuesta desde 10.77.0.1: bytes=32 tiempo=3ms TTL=64
-```
-and the summary `Received = 4` / `recibidos = 4`, `(0% loss)` /
-`(0% perdidos)`. The firewall rule lets the Mac ping this PC in T4.4
+**Expected:** `InterfaceAlias : PostQPN`, the PC's own tunnel address, and
+`PrefixLength : 24`. The firewall rule lets the other PC ping this one
 (Windows blocks incoming ping on new networks by default); it is removed in
-T3.5.
+T3.7. Then on A run `ping -n 4 10.77.0.2`, and on B run `ping -n 4 10.77.0.1`.
+**Expected** on each: four replies (`Reply from …` / `Respuesta desde …`)
+and `Received = 4` / `recibidos = 4`, `(0% loss)` / `(0% perdidos)`.
 
-### T3.4 The three status fields (after T4.4)
+### T3.6 The three status fields (after 2 minutes)
 
-In the second window:
+In A's second window:
 ```powershell
 cd "C:\DOWNLOAD\AI projects\PostQPN\dist\phase3\windows-amd64"
-.\postqpn-phase3-windows-amd64.exe status --report "C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T3-windows-status.txt"
+.\postqpn-phase3-windows-amd64.exe status --report "C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T3-A-status.txt"
 ```
-**Expected**, these three lines (numbers differ):
+**Expected**, these three lines (the numbers differ):
 ```
-Tunnel:         up on PostQPN: this device 10.77.0.2, peer 10.77.0.1
+Tunnel:         up on PostQPN: this device 10.77.0.1, peer 10.77.0.2
 Post-quantum:   epoch 2, key age 37s
 WireGuard:      last handshake 52s ago; 10520 bytes in, 9940 bytes out
 ```
-The report file holds them as text, so no screenshot is needed. Wait until
-the epoch is at least 2 (2 minutes after the tunnel came up) before running
-it.
+Wait until the epoch is at least 2 (2 minutes after the tunnel came up).
 
-### T3.5 Stop, erase, clean up
+### T3.7 Stop, erase, clean up
 
-In the second window:
+In A's second window:
 ```powershell
 .\postqpn-phase3-windows-amd64.exe down
 Remove-NetFirewallRule -DisplayName "PostQPN test ping"
 Get-NetAdapter -Name PostQPN
 ```
 **Expected:** `Stopped the session in process 1234: tunnel closed, keys
-erased.`; the first window shows `✔ Stopped by postqpn down. The tunnel is
-closed and the keys were erased from memory.`; and the last command prints a
-red error (`No MSFT_NetAdapter objects found with property 'Name' equal to
-'PostQPN'`, or the Spanish equivalent): the adapter is gone.
+erased.`; A's first window shows `✔ Stopped by postqpn down. The tunnel is
+closed and the keys were erased from memory.`; and the last command prints
+a red error (`No MSFT_NetAdapter objects found with property 'Name' equal to
+'PostQPN'`, or the Spanish equivalent): the adapter is gone. B's first
+window shows `✖ Your peer ended the session.` and `(exit code 7)`. Then in
+B's second window run the same `Remove-NetFirewallRule …` and
+`Get-NetAdapter -Name PostQPN` lines: the adapter is gone there too.
 
 ### T3 failure messages (exact text)
 
 | You see | Exit | Meaning |
 |---|---|---|
-| `✖ Creating the tunnel needs administrator rights.` | 9 | The window is not "Run as administrator": redo T3.1 |
+| `✖ Creating the tunnel needs administrator rights.` | 9 | The window is not "Run as administrator": redo T3.2 |
 | `✖ The tunnel driver is missing: on Windows, wintun.dll must sit next to postqpn.exe; on Linux, /dev/net/tun must exist.` | 11 | `wintun.dll` is not in the same folder as the `.exe`, or is the wrong architecture |
 | `✖ The WireGuard tunnel could not be started, although the post-quantum key exchange worked.` | 11 | **A real finding.** Also run `Get-NetAdapter \| Format-Table Name, InterfaceDescription, Status` and paste its output into T3.md |
 | `✖ No free private address range for the tunnel: 10.77.0.0/24 and all 7 alternatives are already used on one of the two devices` | 11 | Another VPN uses all candidates; write down which VPN |
 | `✖ The other device runs without a tunnel (--no-tunnel, or a phase 2 build), so there is no tunnel to connect to.` | 11 | One side used a phase2 binary |
-| `✖ Your peer stopped the session because its tunnel could not start.` | 7 | Read the Mac's window: the error is there |
+| `✖ Your peer stopped the session because its tunnel could not start.` | 7 | Read the other PC's window: the error is there |
 
-If Windows Security or your antivirus shows a warning about `wintun.dll` or
-the new adapter, write down its exact text in T3.md.
+If Windows Security or an antivirus shows a warning about `wintun.dll` or
+the new adapter on either PC, write down its exact text in T3.md.
 
 ### T3 pass/fail
 
-- [ ] T3.1: two `OK` lines and the exact version line
-- [ ] `✔ Tunnel up on PostQPN: this device is 10.77.0.2, your peer is 10.77.0.1.` (or another range, with the note)
-- [ ] `Get-NetIPAddress` shows the address with `PrefixLength : 24`
-- [ ] `ping -n 4 10.77.0.1`: 4 of 4 received
-- [ ] The Mac's ping to this PC (T4.4): 4 of 4 received
-- [ ] Status report has the `Tunnel:`, `Post-quantum:` (epoch ≥ 2) and `WireGuard:` lines
-- [ ] `down` printed the erasure line and the adapter is gone afterwards
+- [ ] T3.2 on both PCs: two `OK` lines and the exact version line
+- [ ] `✔ Tunnel up on PostQPN` on both, with identical safety numbers
+- [ ] `Get-NetIPAddress` shows each PC's address with `PrefixLength : 24`
+- [ ] Ping A → B and B → A: 4 of 4 received each
+- [ ] A's status report has the `Tunnel:`, `Post-quantum:` (epoch ≥ 2) and `WireGuard:` lines
+- [ ] `down` printed the erasure line, B ended with exit code 7, and the adapter is gone on both PCs
 - [ ] No antivirus or Windows Security warning (or: its text is recorded)
 
 ### T3 checkpoint
 
 Fill in [owner-results/T3.md](owner-results/T3.md). Files:
-`T3-windows-join.txt`, `T3-windows-status.txt`.
+`T3-A-invite.txt`, `T3-A-status.txt`, and `T3-B-join.txt` copied from B.
 
 ---
 
-## T4 — Real Mac: tunnel with utun (phase3 build)
+## T4 — Real Mac: tunnel with utun — SKIPPED
 
-**Why it matters.** Same as T3, for macOS: a real `utun` interface, its
-point-to-point address, and `sudo`.
-
-**Time:** included in T3's 25 minutes.
-
-**You need:** a Mac with **macOS 13 (Ventura) or later** (the Go 1.27
-toolchain does not support older versions), your Mac password for `sudo`,
-and the Windows PC from T3.
-
-### T4.1 Copy and check the binaries
-
-Copy the folder `C:\DOWNLOAD\AI projects\PostQPN\dist\phase3` to the USB
-stick and onto the **Mac's Desktop** (folder `phase3`). In Terminal:
-```sh
-sw_vers -productVersion
-cd ~/Desktop/phase3
-P=./postqpn-phase3-darwin-$(uname -m | sed 's/x86_64/amd64/')
-chmod +x postqpn-phase3-darwin-*; xattr -d com.apple.quarantine postqpn-phase3-darwin-* 2>/dev/null
-shasum -a 256 -c SHA256SUMS
-$P version
-```
-**Expected:** a version of `13` or higher (for example `14.6.1`), eight
-lines ending in `: OK`, and exactly `postqpn 0.1.0-phase3+db79855`.
-
-### T4.2 Invite (the Mac is the inviter)
-
-```sh
-sudo $P invite --text --expires 30m --report T4-mac-invite.txt
-```
-Type your Mac password when `sudo` asks (nothing is shown while you type).
-If macOS asks whether Terminal may find devices on your local network, click
-**Allow**. **Expected:**
-```
-✔ Invite created. Send this whole text to your friend through an end-to-end encrypted messenger (Signal, WhatsApp):
-
-  PQN1-…
-
-  It works once and expires in 30 minutes. Anyone who sees it can use it, so do not post it publicly.
-… Waiting for your friend's reply code… Paste it here and press Enter:
-```
-Send the whole `PQN1-…` code to the Windows PC and do T3.2 there.
-
-### T4.3 Paste the reply
-
-Paste the `PQR1-…` code from the Windows PC into this window and press
-Enter. **Expected:**
-```
-✔ Reply code accepted. The invite can no longer be used.
-… Looking for a direct path…
-✔ Direct path found (LAN).
-… Path found. Waiting for post-quantum key exchange…
-✔ Post-quantum key established (ML-KEM-768 + X25519).
-✔ Safety number: 123 456. Compare it with your peer by phone: it must be the same on both screens.
-✔ Using overlay 10.77.0.1/24.
-✔ Tunnel up on utun4: this device is 10.77.0.1, your peer is 10.77.0.2.
-```
-`utun4` may be another number (`utun3`, `utun6`, …): macOS numbers them in
-order of creation. **The safety number must be the same as on the Windows
-PC.** If the overlay line has a note, use the addresses from the `Tunnel up`
-line below, as in T3.2.
-
-### T4.4 Check the interface and ping (second Terminal window)
-
-Open a second Terminal window (⌘N):
-```sh
-cd ~/Desktop/phase3
-P=./postqpn-phase3-darwin-$(uname -m | sed 's/x86_64/amd64/')
-ifconfig | grep "10.77.0.1 -->"
-ping -c 4 10.77.0.2
-```
-**Expected:**
-```
-	inet 10.77.0.1 --> 10.77.0.2 netmask 0xffffffff
-```
-then four lines `64 bytes from 10.77.0.2: icmp_seq=0 ttl=128 time=3.1 ms`
-(`ttl=128` because Windows answers) and
-`4 packets transmitted, 4 packets received, 0.0% packet loss`. If no reply
-comes back, check that the Windows firewall rule of T3.3 was created; then
-check the Mac's stealth mode with
-`/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode` (stealth
-mode only affects pings **to** the Mac).
-
-### T4.5 Status fields (after 2 minutes)
-
-```sh
-sudo $P status --report T4-mac-status.txt
-```
-**Expected**, these three lines (numbers differ):
-```
-Tunnel:         up on utun4: this device 10.77.0.1, peer 10.77.0.2
-Post-quantum:   epoch 2, key age 15s
-WireGuard:      last handshake 1m23s ago; 9876 bytes in, 10520 bytes out
-```
-`status` needs `sudo` here because the session runs as root.
-
-### T4.6 Stop
-
-Do T3.5 on the Windows PC first (it stops both sides: the Mac shows
-`✖ Your peer ended the session.` and `(exit code 7)`). Then check that the
-interface is gone:
-```sh
-ifconfig | grep "10.77.0.1 -->" || echo "interface gone"
-```
-**Expected:** `interface gone`. Finally copy `T4-mac-invite.txt` and
-`T4-mac-status.txt` from the Mac's `phase3` folder to this PC's
-`C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\`.
-
-### T4 failure messages (exact text)
-
-| You see | Exit | Meaning |
-|---|---|---|
-| `✖ Creating the tunnel needs administrator rights.` | 9 | `sudo` was left out |
-| `✖ The WireGuard tunnel could not be started, although the post-quantum key exchange worked.` | 11 | **A real finding**: also run `ifconfig -l` and paste its output into T4.md |
-| `zsh: bad CPU type in executable` | — | Wrong file: re-run the `P=…` line in the same window |
-| A dialog: `"postqpn-phase3-darwin-arm64" cannot be opened because the developer cannot be verified` | — | The `xattr` line of T4.1 was skipped: click **Cancel** and run that line again |
-
-### T4 pass/fail
-
-- [ ] macOS 13 or later; eight `OK` lines; the exact version line
-- [ ] `✔ Tunnel up on utunN: this device is 10.77.0.1, your peer is 10.77.0.2.`
-- [ ] Same safety number as the Windows PC
-- [ ] `ifconfig` shows `inet 10.77.0.1 --> 10.77.0.2 netmask 0xffffffff`
-- [ ] `ping -c 4 10.77.0.2`: 4 packets received
-- [ ] Status report has the `Tunnel:`, `Post-quantum:` (epoch ≥ 2) and `WireGuard:` lines
-- [ ] The session ended with exit code 7 after T3.5, and the interface is gone
-
-### T4 checkpoint
-
-Fill in [owner-results/T4.md](owner-results/T4.md). Files:
-`T4-mac-invite.txt`, `T4-mac-status.txt`.
+**Skipped by the owner on 2026-11-26:** no Mac is available. macOS will be
+tested on a physical machine in Phase 6. Until then, macOS is covered by CI
+only: the `tunnel-os` job creates a real `utun` interface and pings through
+it on `macos-latest` (Apple silicon) and `macos-15-intel`
+(`TestRealInterface`).
 
 ---
 
