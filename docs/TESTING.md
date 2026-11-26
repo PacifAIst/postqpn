@@ -37,6 +37,7 @@ go test ./internal/mux    -run '^$' -fuzz '^FuzzClassify$'      -fuzztime 5m
 go test ./internal/mux    -run '^$' -fuzz '^FuzzBindHandover$'  -fuzztime 5m
 go test ./internal/punch  -run '^$' -fuzz '^FuzzProber$'        -fuzztime 5m
 go test ./internal/overlay -run '^$' -fuzz '^FuzzOverlay$'      -fuzztime 5m
+go test ./internal/portmap -run '^$' -fuzz '^FuzzPortmapParsers$' -fuzztime 5m
 ```
 
 CI runs every target for 30 seconds on each push.
@@ -58,6 +59,7 @@ Results so far (16-core Windows PC, go1.27.4):
 | FuzzBindHandover (early-datagram buffer and bind, after the hand-over fix) | 5 min 31 s | 3.37 million | no crash |
 | FuzzProber (triggered checks, probe replies) | 5 min 30 s | 13.9 million | no crash |
 | FuzzOverlay (OVERLAY parser and choice; symmetric; never a used or non-private range) | 5 min 30 s | 28.1 million (re-run after the private-range rule) | no crash |
+| FuzzPortmapParsers (PCP, NAT-PMP, SSDP, UPnP description, SOAP; control URL never leaves the answering device) | 5 min | 20.6 million | no crash |
 
 ## 2. Local tests (one computer, no hosting)
 
