@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -49,18 +50,41 @@ type FlowOptions struct {
 	NoTunnel   bool         // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
 	Overlay    netip.Prefix // --overlay: force the tunnel's address range
 	NoPortMap  bool         // --no-port-mapping: do not ask the router to forward the port
+
+	// Set by the daemon (docs/PHASE4.md item B); nil in the foreground.
+	Status        *Status                                         // status and down for this flow; no local status socket then
+	DeliverInvite func(name string, frame []byte) (string, error) // the CLI writes the invite file; returns its path
+	Preloaded     *Preloaded                                      // join: the invite the CLI already read or downloaded
+	OnReady       func()                                          // the session is up: the client may detach
+}
+
+// Preloaded is an invite the CLI has already loaded (the daemon never
+// downloads or reads files).
+type Preloaded struct {
+	Frame  []byte
+	Secret [32]byte
 }
 
 func (o FlowOptions) bundleOpts() bundle.Options { return bundle.Options{AllowLoopback: o.Loopback} }
 
-// statusText serves `postqpn status` for whatever phase the flow is in.
-type statusText struct {
+// Status serves `postqpn status` and `postqpn down` for one flow, whatever
+// phase it is in. The daemon keeps one per flow; a foreground flow serves
+// its own through the local status socket.
+type Status struct {
+	mu     sync.Mutex
 	cancel context.CancelFunc // ends the flow before a session exists
 	pre    atomic.Value       // string shown before the session exists
 	sess   atomic.Pointer[Session]
 }
 
-func (s *statusText) text() string {
+func (s *Status) setCancel(c context.CancelFunc) {
+	s.mu.Lock()
+	s.cancel = c
+	s.mu.Unlock()
+}
+
+// Text is the flow's `postqpn status` text.
+func (s *Status) Text() string {
 	if sess := s.sess.Load(); sess != nil {
 		return sess.Snapshot().Format()
 	}
@@ -70,26 +94,37 @@ func (s *statusText) text() string {
 	return "State:          starting\n"
 }
 
-// down is `postqpn down`: stop the session, or end the flow if it is still
-// pairing.
-func (s *statusText) down() {
+// Down is `postqpn down`: stop the session (keys erased, tunnel closed), or
+// end the flow if it is still pairing.
+func (s *Status) Down() {
 	if sess := s.sess.Load(); sess != nil {
 		sess.Stop()
-	} else if s.cancel != nil {
-		s.cancel()
+		return
+	}
+	s.mu.Lock()
+	c := s.cancel
+	s.mu.Unlock()
+	if c != nil {
+		c()
 	}
 }
 
-func startStatus(o FlowOptions, st *statusText) func() {
-	if o.NoStatus {
-		return func() {}
+// startStatus returns st (or a new Status) and, in the foreground, serves
+// it on the local status socket until the returned stop is called.
+func startStatus(o FlowOptions) (*Status, func()) {
+	if o.Status != nil {
+		return o.Status, func() {}
 	}
-	srv, err := localstatus.Serve(st.text, st.down)
+	st := &Status{}
+	if o.NoStatus {
+		return st, func() {}
+	}
+	srv, err := localstatus.Serve(st.Text, st.Down)
 	if err != nil {
 		o.Out.Warn("`postqpn status` will not work for this session (could not open its local status socket).")
-		return func() {}
+		return st, func() {}
 	}
-	return srv.Close
+	return st, srv.Close
 }
 
 // prepare opens the socket, asks STUN, asks the router for a port mapping
@@ -194,7 +229,7 @@ func closeUnused(t **TunnelOptions) {
 }
 
 func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
-	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay}
+	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay, OnReady: o.OnReady}
 	if o.ExitAfter > 0 {
 		n := o.ExitAfter
 		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }
@@ -204,13 +239,12 @@ func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
 
 // RunInvite is `postqpn invite`.
 func RunInvite(ctx context.Context, o FlowOptions) error {
-	st := &statusText{}
+	st, stop := startStatus(o)
+	defer stop()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	st.cancel = cancel
+	st.setCancel(cancel)
 	st.pre.Store("State:          " + StatePairing.Describe() + " (" + StatePairing.String() + ")\n")
-	stop := startStatus(o, st)
-	defer stop()
 
 	tunOpts, err := openTunnel(o)
 	if err != nil {
@@ -244,7 +278,12 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 		if err != nil {
 			return ui.Internal("naming the invite file")
 		}
-		path, err := rendezvous.WriteInvite(o.Dir, name, inv.Frame)
+		var path string
+		if o.DeliverInvite != nil {
+			path, err = o.DeliverInvite(name, inv.Frame) // the CLI writes it; the daemon never touches files
+		} else {
+			path, err = rendezvous.WriteInvite(o.Dir, name, inv.Frame)
+		}
 		if err != nil {
 			return &ui.Problem{What: "Could not write the invite file in " + o.Dir + ".", Do: "Run postqpn from a folder you can write to, or use --dir.", Code: ui.CodeUsage}
 		}
@@ -408,17 +447,23 @@ func waitForReply(ctx context.Context, o FlowOptions, inv *Inviter, client *stun
 
 // RunJoin is `postqpn join <link or PQN1 code>`.
 func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
-	st := &statusText{}
+	st, stop := startStatus(o)
+	defer stop()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	st.cancel = cancel
+	st.setCancel(cancel)
 	st.pre.Store("State:          joining\n")
-	stop := startStatus(o, st)
-	defer stop()
 
-	frame, secret, err := loadInvite(ctx, o, invite)
-	if err != nil {
-		return err
+	var frame []byte
+	var secret [32]byte
+	if o.Preloaded != nil {
+		frame, secret = o.Preloaded.Frame, o.Preloaded.Secret // read by the CLI
+		clear(o.Preloaded.Secret[:])
+	} else {
+		var err error
+		if frame, secret, err = LoadInvite(ctx, o, invite); err != nil {
+			return err
+		}
 	}
 	defer clear(secret[:])
 	tunOpts, err := openTunnel(o)
@@ -457,8 +502,9 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 	return err
 }
 
-// loadInvite accepts a link (downloaded) or a PQN1 text invite.
-func loadInvite(ctx context.Context, o FlowOptions, s string) ([]byte, [32]byte, error) {
+// LoadInvite accepts a link (downloaded) or a PQN1 text invite. The CLI
+// calls it in daemon mode, so the daemon never downloads anything itself.
+func LoadInvite(ctx context.Context, o FlowOptions, s string) ([]byte, [32]byte, error) {
 	var zero [32]byte
 	switch {
 	case bundle.IsLink(s):

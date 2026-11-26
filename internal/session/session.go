@@ -116,6 +116,7 @@ type Config struct {
 	PrintPings bool                // one line per encrypted ping (Phase 2 demo)
 	Until      func(Snapshot) bool // end successfully once true (selftest)
 	OnState    func(Snapshot)      // called on every state change (tests)
+	OnReady    func()              // once, when the session is up (the tunnel too, if any): the daemon's client may detach
 	Tunnel     *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
 	Overlay    netip.Prefix        // --overlay: force this range (docs/PROTOCOL.md 9.8)
 
@@ -271,6 +272,7 @@ type Session struct {
 	nextStats      time.Time
 	fatal          error // set by apply (which cannot return an error)
 	announceTunnel bool
+	readySent      bool
 	tunStart       time.Time
 	curWG          pqkex.Key // wgpsk of the installed epoch
 	haveCurWG      bool
@@ -673,10 +675,14 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 		s.out.OK("Safety number: %s. Compare it with your peer by phone: it must be the same on both screens.", s.sn)
 		s.nextPing = now
 		s.startOverlay(now)
+		if s.cfg.Tunnel == nil {
+			s.ready()
+		}
 	}
 	if s.announceTunnel {
 		s.announceTunnel = false
 		s.out.OK("Tunnel up on %s: this device is %s, your peer is %s.", s.cfg.Tunnel.Name, s.ownIP, s.peerIP)
+		s.ready()
 	}
 	if s.pump.Role() == pqkex.Initiator {
 		jitter := time.Duration(0)
@@ -799,6 +805,17 @@ func (s *Session) noPath() *ui.Problem {
 		return ui.NoPathSwapRoles(s.peer.Inviter)
 	}
 	return ui.NoPath(false)
+}
+
+// ready tells the daemon once that the session is up (OnReady).
+func (s *Session) ready() {
+	if s.readySent {
+		return
+	}
+	s.readySent = true
+	if s.cfg.OnReady != nil {
+		s.cfg.OnReady()
+	}
 }
 
 func targetKind(t punch.Target) string {
