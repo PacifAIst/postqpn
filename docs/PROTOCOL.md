@@ -1,13 +1,14 @@
 # PostQPN protocol, version 1 (draft)
 
-**Status: v1 draft, FROZEN for external review on 2026-11-23** (owner's
-decision, after row 14 of section 15). Design approved by the owner. **Not
-audited.** Concrete test vectors are in section 14 and `testdata/vectors/`.
+**Status: v1 draft, frozen on 2026-11-23** (owner's decision, after row 14
+of section 15). No external review is planned (owner, 2026-11-26). Design
+approved by the owner. **Not audited.** Concrete test vectors are in
+section 14 and `testdata/vectors/`.
 
 **Change rule while frozen:** no protocol change without the owner's approval
-*and* a note to the reviewer saying what changed and why. A change is only
-proposed when a test forces it. Section 15 lists every change from the brief;
-there are no unlisted ones.
+and a row in section 15 saying what changed and why. Phase 4's additions
+are proposed and approved in docs/PHASE4.md before they enter this document.
+Section 15 lists every change from the brief; there are no unlisted ones.
 
 Where the brief's sections went: brief §4.3 key schedule → section 4 here;
 §4.4 control channel → 7; §4.5 pump and key switch → **9**; §4.6 safety
@@ -1102,7 +1103,7 @@ it.
 needs a test that forces it, the owner's approval, and a note to the
 reviewer.
 
-## 16. Questions for the reviewer
+## 16. Open questions (no external review planned; kept for any future reader)
 
 1. Is the HPKE exporter (base mode, ExportOnly AEAD, `info` binding `th_n`)
    an acceptable way to take the pump secret from X-Wing, versus the raw KEM

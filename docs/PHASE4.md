@@ -1,6 +1,6 @@
 # Phase 4 plan and design proposals
 
-**Status: proposal, waiting for the owner (2026-11-26).** Phase 4 started on
+**Status: approved by the owner (2026-11-26), with the notes in section 4.** Phase 4 started on
 the owner's go-ahead of 2026-11-26. **Phase 3's physical-machine tests T3
 (Windows PC) and T4 (Mac) are still outstanding**; Phase 4 does not wait
 for them, and every Phase 4 report repeats this until they are done.
@@ -212,7 +212,48 @@ messages above suffice.
   and macOS `pf` are fiddly). The exit side refuses `--offer-exit` with a
   plain message where it is not supported.
 
-## 4. Decisions for the owner
+## 4. Owner decisions (2026-11-26)
+
+- **D1. Windows pipe access: Administrators plus a local group
+  `PostQPN Users`**, matching the Linux `postqpn` group (brief, Phase 5a).
+  An administrator creates the group once, at install or setup time; after
+  that, membership is the access control. Administrators-only would make the
+  split pointless, since its purpose is an unprivileged CLI talking to a
+  privileged daemon. Decided before the daemon work starts, so the pipe ACL
+  is written once.
+- **D2. P1–P4 approved as written**, with these notes:
+  - **P1:** state in PROTOCOL.md whether configuring the ULA changes the wire
+    format or only the local interface configuration. (Analysis: no byte on
+    the wire changes. The prefix is derived from `th_1`, which both sides
+    have, and both sides must only agree on the host addresses, inviter
+    `::1` and joiner `::2`, as with IPv4 `.1`/`.2`.)
+  - **P2:** before it ships, a NAT-lab test of the T1-like topology must show
+    the opposite-order retry connecting (the TTL study's reproduction).
+    Documented explicitly: **static-file and text modes keep the role-swap
+    hint and get no automatic retry; mailbox mode is the only path that
+    removes the manual workaround.**
+  - **P3:** the relay must stay unable to decrypt. The ticket must be bound
+    to the pairing, and anyone who merely knows the relay's address must be
+    refused. Tests for no ticket, a wrong ticket and an expired ticket.
+  - **P4:** Linux first. Both sides opt in, with the legal warning at the
+    moment of consent and in docs/RELAY.md.
+- **D3. Relay key: printed once**, and the user copies it to the devices
+  that mint tickets. A passphrase-derived key would make a weak passphrase
+  the weak link in what keeps the relay from being an open relay. An
+  optional passphrase-wrapped export can come with Phase 6's
+  passphrase-encrypted peer profiles; not now.
+- **D4. Exit node on Linux only** in Phase 4; macOS and Windows exits later.
+
+**Order of work (owner):** port mapping → daemon split (with D1) → **P2 →
+P3 → P1 → P4**.
+
+**Coverage after P2 ships (honest statement):** only mailbox mode gets the
+automatic probe-order retry. Static-file pairings (any web space without
+PHP) and text-code pairings still rely on the role-swap hint for the T1
+case. Users on PHP-less hosting will still see "try again with the roles
+swapped" on networks like the owner's.
+
+### The questions as they were asked
 
 - **D1. Windows pipe access:** Administrators plus a local group
   `PostQPN Users` (created by the installer in Phase 5), or Administrators
