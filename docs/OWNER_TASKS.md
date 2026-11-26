@@ -32,10 +32,10 @@ joins). T5 is an e-mail and can be sent any time.
 **Binaries.** They are already built on this PC in
 `C:\DOWNLOAD\AI projects\PostQPN\dist\` (never committed, never published):
 `dist\phase2\` for T1 and `dist\phase3\` for T3 and T4. Each folder has a
-`README.txt` and a `SHA256SUMS` file. They were built from commit `649bc5b`;
-`version` prints `postqpn 0.1.0-phase2+649bc5b (test build without the
+`README.txt` and a `SHA256SUMS` file. They were built from commit `ccd494c`;
+`version` prints `postqpn 0.1.0-phase2+ccd494c (test build without the
 tunnel: pairing, NAT traversal and post-quantum keys only)` or
-`postqpn 0.1.0-phase3+649bc5b`. If the folder is ever lost, rebuild it in
+`postqpn 0.1.0-phase3+ccd494c`. If the folder is ever lost, rebuild it in
 Git Bash with:
 
 ```bash
@@ -114,7 +114,7 @@ from T1.1 (B needs the new binary), with the reports, and do T1.5 if step
    **Expected:** six lines with `OK` (Windows: `OK        postqpn-…`; Mac and
    Linux: `postqpn-phase2-…: OK`), no `MISMATCH` or `FAILED`, then exactly:
    ```
-   postqpn 0.1.0-phase2+649bc5b (test build without the tunnel: pairing, NAT traversal and post-quantum keys only)
+   postqpn 0.1.0-phase2+ccd494c (test build without the tunnel: pairing, NAT traversal and post-quantum keys only)
    ```
 
 ### T1.2 Prepare the web folder (once, 5 min)
@@ -444,7 +444,7 @@ Get-ChildItem postqpn-*, wintun.dll | ForEach-Object { $h = (Get-FileHash $_.Ful
 ```
 OK        postqpn-phase3-windows-amd64.exe
 OK        wintun.dll
-postqpn 0.1.0-phase3+649bc5b
+postqpn 0.1.0-phase3+ccd494c
 ```
 `wintun.dll` must stay in this folder, next to the `.exe`.
 
@@ -583,7 +583,7 @@ shasum -a 256 -c SHA256SUMS
 $P version
 ```
 **Expected:** a version of `13` or higher (for example `14.6.1`), eight
-lines ending in `: OK`, and exactly `postqpn 0.1.0-phase3+649bc5b`.
+lines ending in `: OK`, and exactly `postqpn 0.1.0-phase3+ccd494c`.
 
 ### T4.2 Invite (the Mac is the inviter)
 
