@@ -2,17 +2,15 @@
 
 //go:build linux
 
-package tunnel
+package netroute
 
 import (
 	"bufio"
-	"net/netip"
 	"os"
 )
 
-// LocalRoutes reads the IPv4 routing table (/proc/net/route). Destination
-// and mask are little-endian hex.
-func LocalRoutes() ([]netip.Prefix, error) {
+// Table reads the IPv4 routing table (/proc/net/route).
+func Table() ([]Route, error) {
 	f, err := os.Open("/proc/net/route")
 	if err != nil {
 		return nil, err

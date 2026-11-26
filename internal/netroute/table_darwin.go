@@ -2,7 +2,7 @@
 
 //go:build darwin
 
-package tunnel
+package netroute
 
 import (
 	"math/bits"
@@ -12,8 +12,8 @@ import (
 	"golang.org/x/net/route"
 )
 
-// LocalRoutes reads the IPv4 routing table through the routing socket.
-func LocalRoutes() ([]netip.Prefix, error) {
+// Table reads the IPv4 routing table through the routing socket.
+func Table() ([]Route, error) {
 	rib, err := route.FetchRIB(syscall.AF_INET, route.RIBTypeRoute, 0)
 	if err != nil {
 		return nil, err
@@ -22,7 +22,7 @@ func LocalRoutes() ([]netip.Prefix, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []netip.Prefix
+	var out []Route
 	for _, m := range msgs {
 		rm, ok := m.(*route.RouteMessage)
 		if !ok || len(rm.Addrs) <= syscall.RTAX_NETMASK {
@@ -39,9 +39,17 @@ func LocalRoutes() ([]netip.Prefix, error) {
 				ones += bits.OnesCount8(b)
 			}
 		}
-		if p, err := netip.AddrFrom4(dst.IP).Prefix(ones); err == nil {
-			out = append(out, p)
+		p, err := netip.AddrFrom4(dst.IP).Prefix(ones)
+		if err != nil {
+			continue
 		}
+		r := Route{Dst: p}
+		if rm.Flags&syscall.RTF_GATEWAY != 0 {
+			if gw, ok := rm.Addrs[syscall.RTAX_GATEWAY].(*route.Inet4Addr); ok {
+				r.Gateway = netip.AddrFrom4(gw.IP)
+			}
+		}
+		out = append(out, r)
 	}
 	return out, nil
 }
