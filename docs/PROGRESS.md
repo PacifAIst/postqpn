@@ -94,7 +94,7 @@ MiB): `regexp` for report redaction, the overlay code, and macOS
 | 11 | Trademark/name check: **deferred to Phase 6** (reminder kept here) |
 | — | Extra wireguard-go deps x/net, x/time, google/btree, Wintun loader: **approved**. gVisor: **never in the default build** (verified in CI) |
 | — | Protocol changes in PROTOCOL.md section 15, rows 1–14: **all approved**. Row 14 (overlay selection) approved 2026-11-23 with conditions, all met |
-| — | **Protocol frozen after row 14** (2026-11-23). Further changes need the owner's approval and a row in PROTOCOL.md section 15 (the "note to the reviewer" is moot: no review, 2026-11-26). No quiet rows. PROTOCOL.md's own header still says "frozen for external review"; it is left byte-identical to 62f688b on purpose and is corrected with the next approved change |
+| — | **Protocol frozen after row 14** (2026-11-23). Further changes need the owner's approval and a row in PROTOCOL.md section 15 (the "note to the reviewer" is moot: no review, 2026-11-26). No quiet rows. PROTOCOL.md's header was corrected on 2026-11-26 (6bb36c8: "frozen … No external review is planned"; section 16 retitled). Since 62f688b it has changed only there and in section 8.3 (the port-mapping candidate, 294496a); no wire change |
 | — | Row 12 citation: RFC 8445 section 7.3.1.4 (triggered checks); RFC 7675 is consent freshness, not used |
 | — | Binary sizes accepted |
 | — | No scope creep into Phase 4 (mailbox, relay, UPnP, daemon split) |
@@ -394,8 +394,9 @@ Implementation-level choices:
     (8 topologies × TTL 2–14) chose 7, which was implemented as protocol
     row 15 (7c7f3b9). On the owner's real networks, 7 failed while 6 and
     5 connected (same operator, home router 7 hops away). The owner
-    reverted it (ccd494c); PROTOCOL.md is byte-identical to 62f688b
-    except the header. **Parked:** the adaptive-TTL design ("T1 first
+    reverted it (ccd494c). Since 62f688b, PROTOCOL.md has changed only
+    in its header and section 16 title (6bb36c8) and in section 8.3's
+    port-mapping sentence (294496a); no wire change. **Parked:** the adaptive-TTL design ("T1 first
     run", deferred option). Lab tooling (`NATLAB_*_HOPS_*`,
     `NATLAB_PRE_TTL`, `natlab-ttl.yml`) kept.
   - T5 dropped: no external review, ever (decision #9 and the Phase 6
