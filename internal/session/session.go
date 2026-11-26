@@ -118,6 +118,9 @@ type Config struct {
 	OnState    func(Snapshot)      // called on every state change (tests)
 	Tunnel     *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
 	Overlay    netip.Prefix        // --overlay: force this range (docs/PROTOCOL.md 9.8)
+	// PreContactTTL overrides punch.PreContactTTL (--test-pre-contact-ttl,
+	// test only); 0 keeps the protocol's value.
+	PreContactTTL int
 
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
@@ -793,8 +796,17 @@ func (s *Session) explainPath() {
 	s.out.Info("  Received from the other device: %d probes and %d replies; %d unreadable packets.",
 		s.probes.In, s.probes.Replies, s.probes.Unreadable)
 	if s.lowTTL {
-		s.out.Info("  This device (the joiner) sent its IPv4 probes with TTL %d, because nothing came back.", punch.PreContactTTL)
+		s.out.Info("  This device (the joiner) sent its IPv4 probes with TTL %d, because nothing came back.", s.preTTL())
 	}
+}
+
+// preTTL is the joiner's pre-contact TTL: the protocol's value unless a
+// test overrides it.
+func (s *Session) preTTL() int {
+	if s.cfg.PreContactTTL > 0 {
+		return s.cfg.PreContactTTL
+	}
+	return punch.PreContactTTL
 }
 
 // preContact turns the joiner's short pre-contact TTL on or off
@@ -806,7 +818,7 @@ func (s *Session) preContact(on bool) {
 	}
 	ttl := 0
 	if on {
-		ttl = punch.PreContactTTL
+		ttl = s.preTTL()
 	}
 	if err := s.cfg.Mux.SetTTL(ttl); err != nil && on {
 		return

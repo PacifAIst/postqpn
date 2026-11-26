@@ -1,0 +1,29 @@
+PostQPN report (redacted: no codes, secrets, domain or public IPs)
+Version: postqpn 0.1.0-phase2+7c7f3b9 (test build without the tunnel: pairing, NAT traversal and post-quantum keys only), windows/amd64
+Time (UTC): 2026-11-25 11:30:21
+Command: postqpn invite --text --expires 30m --report C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\T1-A-invite-ttl.txt
+
+… Checking your network…
+✔ Your network allows direct connections (easy NAT).
+  Public address seen by the STUN servers: [public IPv4]:47995
+✔ Invite created. Send this whole text to your friend through an end-to-end encrypted messenger (Signal, WhatsApp):
+  
+  PQN1-[redacted invite code]
+  
+  It works once and expires in 30 minutes. Anyone who sees it can use it, so do not post it publicly.
+… Waiting for your friend's reply code… Paste it here and press Enter:
+✔ Reply code accepted. The invite can no longer be used.
+… Looking for a direct path…
+  What the search for a direct path did (compare with the other device's output):
+    Sent 492 probes to the other device's addresses:
+      192.168.88.1:57315 (its local network address): 123
+      192.168.153.1:57315 (its local network address): 123
+      192.168.237.89:57315 (its local network address): 123
+      [public IPv4]:2715 (its public address, as its STUN servers saw it): 123
+    Received from the other device: 0 probes and 0 replies; 0 unreadable packets.
+    Your public address did not change during the attempt: [public IPv4]:47995
+✖ No direct path to the other device was found.
+  What you can do: Nothing from the other device arrived here. Try again with the roles swapped: run `postqpn join` on this device and `postqpn invite` on the other one. Some networks only work in one direction. If that fails too, try another network or IPv6.
+  (exit code 5)
+
+(report ends)

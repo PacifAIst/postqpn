@@ -691,3 +691,19 @@ func TestJoinerTTLRestoredWhenNothingHeard(t *testing.T) {
 		t.Fatalf("explanation:\n%s", out.String())
 	}
 }
+
+// TestPreContactTTLOverride: --test-pre-contact-ttl replaces the protocol's
+// value for the joiner (real-network TTL sweeps only).
+func TestPreContactTTLOverride(t *testing.T) {
+	var mu sync.Mutex
+	var seq []int
+	done := func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= 1 }
+	sa, sb := pairInProcess(t, SelftestTiming(), Config{Until: done},
+		Config{PreContactTTL: 5, onTTL: func(ttl int) { mu.Lock(); seq = append(seq, ttl); mu.Unlock() }})
+	runBoth(sa, sb)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seq) != 2 || seq[0] != 5 || seq[1] != 0 {
+		t.Fatalf("joiner TTL changes %v, want [5 0]", seq)
+	}
+}

@@ -26,6 +26,7 @@ type netFlags struct {
 	port      uint
 	loopback  bool   // test only (docs/TESTING.md)
 	exitAfter uint64 // test only
+	preTTL    uint   // test only: the joiner's pre-contact TTL (0: the protocol's value)
 	noStatus  bool
 	noTunnel  bool
 	overlay   string
@@ -38,6 +39,7 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.UintVar(&n.port, "port", 0, "local UDP port")
 	fs.BoolVar(&n.loopback, "loopback", false, "test only: loopback addresses")
 	fs.Uint64Var(&n.exitAfter, "exit-after-pings", 0, "test only: end after N answered pings")
+	fs.UintVar(&n.preTTL, "test-pre-contact-ttl", 0, "test only: IPv4 TTL of the joiner's probes before it hears from the inviter (default: the protocol's 7)")
 	fs.BoolVar(&n.noStatus, "no-status", false, "do not serve postqpn status")
 	fs.BoolVar(&n.noTunnel, "no-tunnel", false, "connect and exchange encrypted pings only (no admin rights)")
 	fs.StringVar(&n.overlay, "overlay", "", "force the tunnel's address range, for example 10.123.0.0/24")
@@ -45,6 +47,9 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 }
 
 func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
+	if n.preTTL > 255 {
+		return session.FlowOptions{}, ui.Usage("--test-pre-contact-ttl must be between 1 and 255.")
+	}
 	if n.port > 65535 {
 		return session.FlowOptions{}, ui.Usage("--port must be between 0 and 65535.")
 	}
@@ -87,6 +92,7 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 		ExitAfter:  n.exitAfter,
 		PrintPings: true,
 		NoTunnel:   n.noTunnel,
+		PreTTL:     int(n.preTTL),
 	}, nil
 }
 
