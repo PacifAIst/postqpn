@@ -15,6 +15,20 @@ and open questions between work sessions. The brief itself
 | 4 | **Started 2026-11-26** (owner: do not block Phase 4 on T3/T4; flag them as outstanding in every Phase 4 report). Plan and design proposals: [PHASE4.md](PHASE4.md). Port mapping and the daemon/client split fit the frozen protocol; mailbox (with automatic probe-order retry), relay, exit node and IPv6 in the tunnel need rows P1–P4, **approved 2026-11-26** (D1 Administrators + `PostQPN Users` group; D2 P1–P4 approved with notes; D3 relay key printed once; D4 exit node Linux only). Order: port mapping → daemon split → P2 → P3 → P1 → P4. **Port mapping done** (2026-11-26). **Daemon split done** (2026-11-26; all six properties tested, PHASE4.md item B). **Coverage after P2: only mailbox mode gets the automatic probe-order retry; static-file and text modes keep the role-swap hint.** | — |
 | 5–6 | Not started | — |
 
+### Phase 4 items (order fixed by the owner, 2026-11-26)
+
+| # | Item | Status |
+|---|---|---|
+| A | Port mapping (PCP, NAT-PMP, UPnP-IGD) | ✅ **Done** 2026-11-26 (commit 294496a). Lab gate `hard+pmp:hard`, fuzzer 5 min; checked on the owner's real router (UPnP mapping made, correctly not offered behind the ISP's carrier NAT) |
+| B | Daemon and client (`postqpn daemon`, `--foreground`) | ✅ **Done** 2026-11-26 (commits 0eb26c3 … 9aeb358). All six properties in PHASE4.md item B are tested. CI: see the session log |
+| P2 | Mailbox, with automatic probe-order retry | **Next.** It fixes the owner's T1 failure in mailbox mode. Before it ships: a NAT-lab test of the T1-like topology with the opposite-order retry. Static-file and text modes keep the role-swap hint |
+| P3 | Relay (`postqpn relay`, HMAC tickets) | After P2. Tests: no ticket, wrong ticket, expired ticket refused; the relay cannot decrypt |
+| P1 | IPv6 inside the tunnel (configure the ULA) | After P3; **must not jump ahead of P2** (owner). PROTOCOL.md must state whether it changes the wire (analysis: it does not) |
+| P4 | Exit node (Linux exit first, both sides opt in, legal warning at consent and in docs/RELAY.md) | Last |
+
+T3 (Windows-to-Windows) and T4 (Mac, skipped until Phase 6) do not block
+Phase 4.
+
 ## Waiting on owner
 
 Same numbering and titles as [OWNER_TASKS.md](OWNER_TASKS.md), which has
@@ -57,10 +71,10 @@ the steps. Results go to [owner-results/](owner-results/). Resume phrase:
 | Physical Windows PC and Mac | Owner: T3 (Windows-to-Windows) waiting; T4 (Mac) skipped until Phase 6 |
 | IPv6 inside the tunnel (ULA) | **Not done**: the ULA prefix is derived (9.8, vectors) but not configured; Phase 3 tunnels carry IPv4 only. Not required by the gate; noted for Phase 4 |
 
-**Binary sizes** (`-trimpath -ldflags "-s -w"`, commit db79855, phase2 and
-phase3 builds differ only in two linker strings): windows/amd64 7.39 MiB,
-windows/arm64 6.69, linux/amd64 7.22, linux/arm64 6.63, darwin/amd64 7.30,
-darwin/arm64 6.74 (+0.15 to 0.18 MiB for port mapping: `net/http`, `encoding/xml`). Plus `wintun.dll` 0.41 MiB (amd64) / 0.21 MiB (arm64)
+**Binary sizes** (`-trimpath -ldflags "-s -w"`, commit 9aeb358, phase2 and
+phase3 builds differ only in two linker strings): windows/amd64 8.19 MiB,
+windows/arm64 7.40, linux/amd64 7.99, linux/arm64 7.38, darwin/amd64 8.08,
+darwin/arm64 7.45 (+0.15 to 0.18 MiB for port mapping: `net/http`, `encoding/xml`; then +0.7 to 0.8 MiB for the daemon: `encoding/json`, `internal/control`, `internal/daemon`). Plus `wintun.dll` 0.41 MiB (amd64) / 0.21 MiB (arm64)
 next to the Windows binaries. Growth since the first Phase 3 build (6.2–6.9
 MiB): `regexp` for report redaction, the overlay code, and macOS
 `x/net/route`.
@@ -257,7 +271,7 @@ contain no licence text).
 - **WSL stops when idle and clears `/tmp`**: chain setup and run in one
   `wsl.exe` call.
 - **dist/**: `bash scripts/dist.sh` (refuses to run with uncommitted Go
-  changes). The owner's documents name the build commit (`db79855`, with port mapping; the protocol freeze is 62f688b); update
+  changes). The owner's documents name the build commit (`9aeb358`, with port mapping and the daemon; the protocol freeze is 62f688b); update
   OWNER_TASKS.md if the binaries are rebuilt.
 - **Daemon autostart is Phase 5** (owner, 2026-11-26): the Phase 4 daemon is
   started by hand (`postqpn daemon`); a systemd unit and a Windows service
@@ -373,3 +387,29 @@ Implementation-level choices:
   that accepts the joiner's early probes behind a "full cone" carrier NAT.
   OWNER_TASKS T1 updated (re-run, Ctrl+C on B after a failure, T1.5 swap);
   dist/ rebuilt.
+- **2026-11-25/26, role order, TTL, T5, start of Phase 4**:
+  - T1 passed (owner) with the role-order limitation; role-swap hint
+    shipped (45c4009).
+  - **Tried, then reverted:** the joiner's pre-contact TTL. A lab study
+    (8 topologies × TTL 2–14) chose 7, which was implemented as protocol
+    row 15 (7c7f3b9). On the owner's real networks, 7 failed while 6 and
+    5 connected (same operator, home router 7 hops away). The owner
+    reverted it (ccd494c); PROTOCOL.md is byte-identical to 62f688b
+    except the header. **Parked:** the adaptive-TTL design ("T1 first
+    run", deferred option). Lab tooling (`NATLAB_*_HOPS_*`,
+    `NATLAB_PRE_TTL`, `natlab-ttl.yml`) kept.
+  - T5 dropped: no external review, ever (decision #9 and the Phase 6
+    review closed as won't do); REVIEW_REQUEST.md parked. PROTOCOL.md
+    header now "frozen … No external review is planned" (6bb36c8).
+  - x/crypto v0.59.0 (daa059c), as decided on 2026-11-23.
+  - Phase 4 plan approved (D1–D4; order A, B, P2, P3, P1, P4). **A, port
+    mapping, done** (294496a). **B, daemon split, done** (0eb26c3,
+    d6fba13, cf5e95d, f178156); the lab then needed `--foreground` (9aeb358),
+    because tunnel-build invite/join go through the daemon by default.
+  - T3 became Windows-to-Windows (both PCs are Windows); T4 skipped (no
+    Mac, Phase 6). Neither blocks Phase 4.
+  - **Lesson for this machine:** bash heredocs here turn `\\` into `\`.
+    It hit three times today (a CI YAML line continuation, the pipe name
+    `\\.\pipe\postqpn` in two docs, a test file). Write anything with
+    backslashes (Windows paths, pipe names) with the Write or Edit tool.
+  - **Next session starts with P2 (mailbox).** P1 must not jump ahead.
