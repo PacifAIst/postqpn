@@ -461,7 +461,33 @@ the latest" is the safe reading.
   clears it; B's side has no upper bound. TTL 7 keeps this order working.
 
 TTL 7 is the one value that covers both orders on these networks, as it
-covered all eight lab topologies.
+covered all eight lab topologies. **That prediction was wrong; see the
+next paragraph.**
+
+**Real-network sweep (2026-11-26, build 649bc5b, `--test-pre-contact-ttl`).**
+The owner's PC invites and the hotspot laptop joins, which is the order
+that failed:
+
+| Joiner's TTL | Result |
+|---|---|
+| normal (no fix) | exit 5 (twice, 2026-11-25) |
+| 7 (protocol value, build 7c7f3b9) | exit 5: the inviter received nothing |
+| 6 | **connected**, identical safety numbers, post-quantum key |
+| 5 | **connected**, identical safety numbers, post-quantum key |
+
+Why 7 fails here: `tracert` towards the other side's public address
+showed that the home ISP and the mobile carrier are one operator, with the
+two networks joined by a single private link. From the hotspot laptop,
+the router serving the home line (and, from the evidence, doing its
+carrier NAT) is hop 6, and the home router is hop 7. That path is shorter
+than every lab topology. The rule above still holds exactly: the joiner's
+NAT is at hop 4 or earlier, and the device that mishandles is at hop 7,
+so the window is 5 to 6.
+
+**Consequence: no fixed TTL is right everywhere.** 7 fails this real pair
+of networks, while 6 or less fails the lab's joiners whose NAT is at hop 6
+(`deep-joiner`, `healthy-inviter`). A general fix has to measure the path
+rather than guess it (PROGRESS.md, open owner decision).
 
 ## 5. Reading failures
 

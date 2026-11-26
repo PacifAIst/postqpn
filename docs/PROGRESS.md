@@ -184,6 +184,17 @@ now requires the T1 failure topology and the healthy regression topology
 to connect with the real binaries (run 45601153014: both connected). Next:
 the owner's guided re-test in the order that failed, then T5.
 
+**Re-test result (2026-11-25/26): TTL 7 did NOT fix the owner's networks.**
+A real-network sweep with the test-only `--test-pre-contact-ttl` (build
+649bc5b) gave: TTL 7 exit 5, TTL 6 connected, TTL 5 connected (TESTING.md
+section 4, "Real-network sweep"). Both networks belong to one operator, so
+the home router is only 7 hops from the hotspot. The hop rule holds, but
+**no fixed TTL covers both this real pair and the lab's deep joiner-side
+NATs**. The owner pointed this out ("ad hoc for my network"). **Open owner
+decision:** measure the path (adaptive TTL), keep a fixed heuristic, or
+revert row 15 and rely on the role-swap hint plus the Phase 4 relay. T5
+stays on hold, because row 15 may change.
+
 ## Outside actions
 
 The protocol reviewer is owner task **T5**. No legal review is needed any
