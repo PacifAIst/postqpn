@@ -168,6 +168,7 @@ func (s *Session) agreeOverlay() error {
 	if s.announceTunnel {
 		s.announceTunnel = false
 		s.out.OK("Tunnel up on %s: this device is %s, your peer is %s.", s.cfg.Tunnel.Name, s.ownIP, s.peerIP)
+		s.ready()
 	}
 	return nil
 }

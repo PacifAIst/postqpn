@@ -27,6 +27,7 @@ const (
 	CodeAdmin       Code = 9
 	CodeUnreachable Code = 10
 	CodeTunnel      Code = 11
+	CodeDaemon      Code = 12 // the daemon is not running, refuses this user, or cannot start
 	CodeInterrupted Code = 130
 )
 
@@ -51,8 +52,16 @@ type Printer struct {
 
 // NewPrinter writes to w. Set POSTQPN_ASCII=1 for consoles without UTF-8.
 func NewPrinter(w io.Writer) *Printer {
-	return &Printer{w: w, ascii: os.Getenv("POSTQPN_ASCII") == "1"}
+	return &Printer{w: w, ascii: ASCIIConsole()}
 }
+
+// ASCIIConsole reports whether this process prints ASCII symbols only
+// (POSTQPN_ASCII=1). The CLI passes it to the daemon, which has no console.
+func ASCIIConsole() bool { return os.Getenv("POSTQPN_ASCII") == "1" }
+
+// NewPrinterMode writes to w with the given symbol set (the daemon prints
+// for a CLI whose console it cannot see).
+func NewPrinterMode(w io.Writer, ascii bool) *Printer { return &Printer{w: w, ascii: ascii} }
 
 // WithPrefix returns a printer that starts every line with prefix (used by
 // selftest to tell the two in-process peers apart).
@@ -216,6 +225,25 @@ var (
 		Do:   "Check your internet connection. On a strict network (office, hotel), try another one. You can name a different server with --stun host:port.",
 		Code: CodeUnreachable,
 	}
+	DaemonNotRunning = &Problem{
+		What: `PostQPN daemon isn't running — start it with "postqpn daemon" (as administrator), or use --foreground.`,
+		Code: CodeDaemon,
+	}
+	DaemonDenied = &Problem{
+		What: "This account may not use the PostQPN daemon.",
+		Do:   `Ask an administrator to add your account to the "PostQPN Users" group (Windows) or the postqpn group (Linux), then sign out and in again.`,
+		Code: CodeDaemon,
+	}
+	DaemonAlreadyRunning = &Problem{
+		What: "A PostQPN daemon is already running on this device.",
+		Do:   `Use it ("postqpn status" shows its sessions), or stop it first.`,
+		Code: CodeDaemon,
+	}
+	DaemonNeedsAdmin = &Problem{
+		What: "The PostQPN daemon needs administrator rights (it creates the tunnel interfaces).",
+		Do:   `On Linux or macOS start it with sudo; on Windows open the terminal with "Run as administrator".`,
+		Code: CodeAdmin,
+	}
 	NeedAdmin = &Problem{
 		What: "Creating the tunnel needs administrator rights.",
 		Do:   "On Linux or macOS run it with sudo; on Windows open the terminal with \"Run as administrator\". To test the connection without a tunnel, add --no-tunnel.",
@@ -306,6 +334,15 @@ func DownloadFailed(host, detail string) *Problem {
 		What: fmt.Sprintf("The invite could not be downloaded from %s (%s).", host, detail),
 		Do:   "Check the link. Open it in a browser WITHOUT the #k=… part: a small file should download. If you see a web page or an error, the file is not where the link says.",
 		Code: CodeUnreachable,
+	}
+}
+
+// DaemonGroupMissing explains how to create the daemon's access group.
+func DaemonGroupMissing(group, how string) *Problem {
+	return &Problem{
+		What: fmt.Sprintf("The %q group does not exist yet, so nobody could use the daemon.", group),
+		Do:   how,
+		Code: CodeDaemon,
 	}
 }
 

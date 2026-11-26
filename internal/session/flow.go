@@ -56,6 +56,7 @@ type FlowOptions struct {
 	DeliverInvite func(name string, frame []byte) (string, error) // the CLI writes the invite file; returns its path
 	Preloaded     *Preloaded                                      // join: the invite the CLI already read or downloaded
 	OnReady       func()                                          // the session is up: the client may detach
+	NewTunnel     func() (*TunnelOptions, error)                  // tests only: instead of a real interface (MemTunnel)
 }
 
 // Preloaded is an invite the CLI has already loaded (the daemon never
@@ -203,6 +204,9 @@ func flags(o FlowOptions) uint8 {
 // administrator rights are reported at once and not after the invite
 // exchange. It returns nil options for --no-tunnel (and for loopback tests).
 func openTunnel(o FlowOptions) (*TunnelOptions, error) {
+	if o.NewTunnel != nil && !o.NoTunnel {
+		return o.NewTunnel() // tests: an in-memory interface (MemTunnel)
+	}
 	if o.NoTunnel || o.Loopback {
 		return nil, nil
 	}
@@ -285,7 +289,11 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 			path, err = rendezvous.WriteInvite(o.Dir, name, inv.Frame)
 		}
 		if err != nil {
-			return &ui.Problem{What: "Could not write the invite file in " + o.Dir + ".", Do: "Run postqpn from a folder you can write to, or use --dir.", Code: ui.CodeUsage}
+			where := o.Dir
+			if o.DeliverInvite != nil {
+				where = "your folder" // the CLI wrote (or failed to write) it; the daemon has no path
+			}
+			return &ui.Problem{What: "Could not write the invite file in " + where + ".", Do: "Run postqpn from a folder you can write to, or use --dir.", Code: ui.CodeUsage}
 		}
 		o.Out.OK("Invite file written: %s (%d bytes, encrypted; safe to upload).", path, len(inv.Frame))
 		secret := bundle.EncodeSecret(inv.Secret())

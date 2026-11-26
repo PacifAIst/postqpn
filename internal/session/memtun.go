@@ -64,6 +64,22 @@ func (t *memTUN) Name() (string, error)    { return "selftest", nil }
 func (t *memTUN) Events() <-chan tun.Event { return t.events }
 func (t *memTUN) BatchSize() int           { return 1 }
 
+// MemTunnel returns an in-memory tunnel interface for tests (no OS
+// interface, no privileges) and a function reporting whether the session
+// has closed it.
+func MemTunnel(name string) (*TunnelOptions, func() bool) {
+	t := newMemTUN()
+	closed := func() bool {
+		select {
+		case <-t.closed:
+			return true
+		default:
+			return false
+		}
+	}
+	return &TunnelOptions{Dev: t, Name: name}, closed
+}
+
 func (t *memTUN) Close() error {
 	t.once.Do(func() {
 		close(t.closed)
