@@ -12,7 +12,7 @@ and open questions between work sessions. The brief itself
 | 1: core modules, selftest | **Accepted** 2026-11-23 | — |
 | 2: invite/join over the Internet | **Accepted** 2026-11-23 | — |
 | 3: data plane (wireguard-go, TUN) | T1 **passed** 2026-11-25 (role-order limitation). The TTL-based role-order fix was tried and **reverted** (owner, 2026-11-26); the protocol is back at the 62f688b freeze. T5 dropped (owner, 2026-11-26). **Still outstanding: T3 and T4** (physical Windows PC and Mac). The owner started Phase 4 without waiting for them (2026-11-26). Approved 2026-11-23 *on condition* of the gate items; if a gate item fails, **stop Phase 3 at once and report** | **STOP** at the end of Phase 3 |
-| 4 | **Started 2026-11-26** (owner: do not block Phase 4 on T3/T4; flag them as outstanding in the Phase 4 report). Items: mailbox, IPv6-first, UPnP-IGD/NAT-PMP/PCP, relay, exit node, daemon/client split | — |
+| 4 | **Started 2026-11-26** (owner: do not block Phase 4 on T3/T4; flag them as outstanding in every Phase 4 report). Plan and design proposals: [PHASE4.md](PHASE4.md). Port mapping and the daemon/client split fit the frozen protocol; mailbox (with automatic probe-order retry), relay, exit node and IPv6 in the tunnel need rows P1–P4, **waiting for the owner's approval** (decisions D1–D4) | — |
 | 5–6 | Not started | — |
 
 ## Waiting on owner

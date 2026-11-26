@@ -1,0 +1,257 @@
+# Phase 4 plan and design proposals
+
+**Status: proposal, waiting for the owner (2026-11-26).** Phase 4 started on
+the owner's go-ahead of 2026-11-26. **Phase 3's physical-machine tests T3
+(Windows PC) and T4 (Mac) are still outstanding**; Phase 4 does not wait
+for them, and every Phase 4 report repeats this until they are done.
+
+The brief's Phase 4: the mailbox, IPv6-first candidates, UPnP-IGD /
+NAT-PMP / PCP port mapping, `postqpn relay` for a VPS, exit-node mode (owner
+decision #7: included), and the split into a background service and a
+client. The brief gives no acceptance criteria for Phase 4; section 7
+proposes some.
+
+PROTOCOL.md stays byte-identical to the 62f688b freeze until the owner
+approves the rows proposed here. Each approved row then goes into PROTOCOL.md
+section 15 together with the change itself. With no external review planned,
+there is no reviewer note to send.
+
+## 1. Two groups of work
+
+| Item | Wire protocol | Needs the owner's approval first |
+|---|---|---|
+| A. Port mapping (UPnP-IGD, NAT-PMP, PCP) | Already specified: candidate kind `4` (PROTOCOL.md 5.4) | No |
+| B. Daemon and client | None (local control socket only) | No (but see decision D1) |
+| C. IPv6-first | Path priority already IPv6-first (5.4); **configuring the ULA** needs a small row | Row **P1** |
+| D. Mailbox, with automatic probe-order retry | Flag `MAILBOX` reserved (5.6); its fields and the HTTP API are new | Row **P2** |
+| E. Relay | Candidate kind `5` reserved (5.4); the relay protocol is new (docs/RELAY.md) | Row **P3** |
+| F. Exit node | New OVERLAY flags | Row **P4** |
+
+Proposed order: **A, then B** (no approval needed, so they can start
+now), **then D, E, F, C** once rows P1–P4 are approved. D comes first among
+them because it also fixes the role-order limitation, and E is the general
+fix for networks where no direct path exists.
+
+## 2. Items that fit the frozen protocol
+
+### A. Port mapping (UPnP-IGD, NAT-PMP, PCP)
+
+- **What:** at start, ask the home router to forward our UDP port. Try PCP
+  (RFC 6887, `MAP`), then NAT-PMP (RFC 6886), then UPnP-IGD (SSDP discovery,
+  the device description over HTTP, SOAP `AddPortMapping` on
+  `WANIPConnection` or `WANPPPConnection`). Request the external port equal
+  to our port, a lifetime of 1 hour, and renew at half-life. Delete the
+  mapping when the session ends.
+- **Candidate:** the mapped external address as kind `4`, but only if it is
+  public. A mapping on a home router that sits behind a carrier-grade NAT
+  gives a private or 100.64/10 external address, which is useless to the
+  peer, so it is not advertised.
+- **Why it helps:** a forwarded port accepts unsolicited packets and hands
+  them to this device. That makes "hard NAT" pairs connect, and the peer's
+  early probes reach the device instead of being absorbed by the router
+  (the role-order problem), on networks without a carrier NAT.
+- **Safety:** discovery answers come from the LAN and are parsed with strict
+  size limits (fuzzed). Only our own port is ever mapped, only for the
+  session's lifetime. `--no-port-mapping` turns it off. Standard library
+  only (`net`, `net/http`, `encoding/xml`): no new dependency.
+- **Gateway address:** from the default route; the route readers of
+  `internal/tunnel` move to a shared package.
+- **Tests:** unit and fuzz tests for the three protocols' parsers. NAT lab:
+  `miniupnpd` in the router namespace (a new `easy+upnp` and `hard+upnp`
+  NAT type). Expected: `hard+upnp:hard` connects, where `hard:hard` does
+  not.
+
+### B. Daemon and client (`postqpn daemon`)
+
+- **What:** a background service holds sessions and tunnels. The CLI talks
+  to it over a local control socket. Without a daemon, the CLI keeps
+  running sessions in the foreground, as today (needed for the phase2 build
+  and tests).
+- **Socket:** Linux `/run/postqpn/control.sock`, mode 0660, group `postqpn`
+  (brief, Phase 5 packages). macOS `/var/run/postqpn/control.sock`, group
+  `admin`. Windows: named pipe `\\.\pipe\postqpn`, with an ACL for
+  Administrators and one local group (decision D1). The existing status
+  socket becomes part of this API.
+- **API:** newline-delimited JSON requests, each with its own stream of
+  events. `invite`, `join`, `paste-reply`, `status`, `down`, `list`. Events
+  carry the same plain-English lines the CLI prints today, so the output
+  does not change.
+- **Rule:** the daemon never reads or writes user files. The CLI writes
+  invite files, reads codes and writes `--report` files, and hands the
+  daemon bytes only. A local user in the group can create tunnels, but
+  cannot make the privileged daemon touch arbitrary paths.
+- **Tests:** API round trips; permission tests (a user outside the group is
+  refused); `status`/`down` against a daemon; the selftest through the
+  daemon.
+
+## 3. Proposed protocol rows (owner approval needed)
+
+### P1. IPv6 inside the tunnel (configure the ULA)
+
+PROTOCOL.md 9.8 derives a ULA `/64` per pairing but says "Phase 3
+configures IPv4 only". Proposal: the inviter takes `<ULA>::1/64` and the
+joiner `<ULA>::2/64`. WireGuard's allowed IPs gain the peer's `/128`. Each
+side checks locally for a collision (an interface address or route
+overlapping the `/64`). A side that finds one configures no IPv6 for this
+session and says so; the other side's IPv6 packets are then dropped, which
+is harmless. There is no wire change and no negotiation. "IPv6-first"
+otherwise already holds: global IPv6 candidates come before IPv4 ones, and
+an IPv6 path outranks IPv4 (5.4).
+
+### P2. Mailbox (`extras/mailbox.php`), with automatic probe-order retry
+
+**Server.** One PHP file (about 150 lines) on the inviter's own shared
+hosting, storing files in a directory next to it.
+
+- **Rooms:** 128-bit random IDs, chosen by the server. A room lives at most
+  15 minutes, and expired rooms are deleted on every request.
+- **Slots:** each room has four write-once slots, at most 2 KB each:
+  `invite`, `reply`, `go1` and `go2`.
+- **Who may write:** creating a room needs the **owner key**. `mailbox.php`
+  stores only its SHA-256; the inviter's PostQPN holds the key itself
+  (`--mailbox-key-file`). So only the owner can create rooms, and the
+  mailbox is not free storage for strangers. The `invite`, `go1` and `go2`
+  slots are written with the owner key. The `reply` slot is written with a
+  reply token (see the next point).
+- **Reply token:** `t_reply = Expand(prk_p, "postqpn v1 mailbox reply", 32)`,
+  where `prk_p` is the pairing PRK (PROTOCOL.md 4.1). The inviter registers its SHA-256
+  when it creates the room. The joiner can compute the token because it has
+  the secret; the server never sees the secret.
+- **Reads:** anyone with the room ID. Every slot holds ciphertext or an
+  empty marker, and the room ID is only in the link.
+
+**Link.** `https://host/pq/mailbox.php?r=<room>#k=<secret>`. The joiner
+downloads `invite` (an ordinary 558-byte invite frame, unchanged, with flag
+`MAILBOX` set) and uploads its 270-byte reply frame to `reply` with
+`t_reply`. There is no copy-paste in either direction.
+
+**Invite fields (flag `MAILBOX`).** After the candidates come the mailbox
+URL length (`u8`) and the mailbox URL (at most 160 bytes, `https` only), so
+that a joiner given only a text code still finds the mailbox. This fits in
+the existing 512-byte plaintext.
+
+**Synchronised start, and the probe-order retry.** This replaces the human
+paste as the signal.
+
+1. The inviter polls `reply` every 2 s. When the reply arrives, it starts
+   probing and writes `go1`.
+2. The joiner sends **nothing** to the inviter before it sees `go1`. It
+   polls `go1` every 1 s, then starts probing. The inviter's packets are
+   therefore always first, by 1 to 2 s.
+3. If attempt 1 finds no path within 30 s, both sides go quiet for 60 s.
+   That is long enough for the stale state of the T1 problem to expire on
+   routers that keep unanswered UDP state for up to about 60 s (Linux keeps
+   it for 30 s). Then the order flips: the **joiner** probes first and
+   writes `go2`, and the inviter starts when it sees `go2`.
+4. Because one of the two orders works whenever at most one of the two
+   networks mishandles early packets, this covers the T1 case without any
+   TTL guessing. It works only in mailbox mode, since static mode has no
+   signal channel; there the role-swap hint stays. Exit 5 comes only after
+   both orders have failed.
+
+### P3. Relay (`postqpn relay`, docs/RELAY.md)
+
+**Use.** On a VPS: `postqpn relay --listen :3478`. On first start it creates
+a relay key `K_r` (32 B) and prints it. The relay owner gives `K_r` to their
+own devices (`postqpn invite --relay host:port --relay-key-file …`). The
+relay forwards only ciphertext: WireGuard and PostQPN control packets,
+which are already end-to-end encrypted.
+
+**Tickets, so that it is not an open relay.**
+
+- The inviter mints `ticket = expiry u64 ‖ HMAC-SHA256(K_r, "postqpn v1 relay" ‖ session_id ‖ expiry)[0..16]`
+  for this invite's `session_id`, valid for the invite lifetime plus 24
+  hours.
+- The invite carries a kind `5` candidate (the relay's address) and, under
+  a new flag bit 2 `RELAY` after the candidates, the 24-byte ticket. The
+  joiner learns both from the invite.
+
+**Messages, peer to relay.** Type byte `0x5F`, which sits inside the
+control range, so the mux delivers it, and it never reaches a session.
+
+- `BIND`: `0x5F ‖ 0x01 ‖ session_id 16 ‖ ticket 24 ‖ role 1`. The relay
+  records the sender's address for that role and answers `BOUND` (`0x5F ‖ 0x02`).
+- `DATA`: `0x5F ‖ 0x03 ‖ session_id 16 ‖ role 1 ‖ inner datagram`.
+- `BIND` is repeated every 25 s as a keepalive and on roaming.
+
+**Relay to peer.** The relay strips the header and sends the inner datagram
+to the other role's address. The peer sees an ordinary WireGuard or control
+datagram whose source is the relay. The relay path has priority 4, and
+probes are also sent through the relay, so a relay path forms only when no
+direct path answers first. The relay is never needed for the keys.
+
+**Limits.** Per-session rate and byte caps (relay flags), idle expiry after
+5 minutes, and at most 64 sessions by default.
+
+**Threat model additions.** The relay sees both peers' public addresses,
+timing and volume, never content. A ticket is a bearer token: someone
+on-path who copies a `BIND` could rebind a role and black-hole the session
+(denial of service only). The paths stay end-to-end authenticated, and the
+peers notice and rebind.
+
+**Why not TURN (RFC 8656):** a full TURN server or client library is a large
+dependency and attack surface for one fixed pair of peers. The three
+messages above suffice.
+
+### P4. Exit node
+
+- **Opt-in on both ends.** The exit side runs with `--offer-exit`, after a
+  legal warning: "Traffic exits with this device's IP address; you are
+  responsible for it." The other side runs with `--exit-via-peer`.
+- **Wire.** OVERLAY (9.8) gains flag `0x08` (exit offered) and flag `0x10`
+  (exit wanted). The exit is active only when the wanting side received the
+  offer.
+- **Client side.** Routes `0.0.0.0/1` and `128.0.0.0/1` via the tunnel, with
+  a host route for the peer's endpoint (and the relay) via the original
+  gateway. WireGuard allows `0.0.0.0/0` from the peer. DNS follows the
+  routes.
+- **Exit side.** IP forwarding plus masquerading of the overlay `/24` onto
+  its default interface.
+- **Platforms.** First Linux as the exit (nftables or iptables); any OS as
+  the client. Windows and macOS as exits come later (Windows ICS/WinNAT
+  and macOS `pf` are fiddly). The exit side refuses `--offer-exit` with a
+  plain message where it is not supported.
+
+## 4. Decisions for the owner
+
+- **D1. Windows pipe access:** Administrators plus a local group
+  `PostQPN Users` (created by the installer in Phase 5), or Administrators
+  only until then?
+- **D2. Approve rows P1–P4** as written, or with changes.
+- **D3. Relay key handling:** the relay prints `K_r` once and the owner
+  copies it to their devices, or the key derives from a passphrase?
+- **D4. Exit node on Linux only** in Phase 4 (others later)?
+
+## 5. NAT lab and CI additions
+
+- **Port mapping:** `miniupnpd` in the router namespace; `hard+upnp:hard`
+  must connect.
+- **Relay:** a relay namespace on the lab's Internet; `hard:hard` through
+  the relay must connect, and so must the T1 topology.
+- **Mailbox:** `php -S` serves `extras/mailbox.php` in CI. Mailbox mode on
+  the T1 topology must connect through the automatic order retry, with no
+  role swap and no TTL.
+- **Exit node:** a lab host behind the client reaches an "Internet" address
+  through the exit peer.
+
+## 6. Not in Phase 4
+
+TCP/443 fallback for networks without UDP (THREAT_MODEL "later"), port
+prediction ("birthday") punching, packages, the Store build, and the
+website (Phase 5).
+
+## 7. Proposed Phase 4 acceptance
+
+- Port mapping on a UPnP router; the lab's `hard+upnp:hard` connects.
+- The daemon on Linux, Windows and macOS (CI), with `status` and `down`
+  through it.
+- Mailbox mode end to end on the owner's Namecheap hosting, with no
+  copy-paste. **The owner's T1 networks connect in the order that failed
+  (this PC invites), with no role swap.**
+- The relay on a VPS (owner's choice of provider; any small Linux VM):
+  `hard:hard` connects in the lab, and two real hard-NAT networks connect.
+- Exit node: a Linux exit, with the client's public IP equal to the exit's.
+- IPv6 inside the tunnel: `ping` to the peer's ULA.
+- vet, staticcheck, govulncheck clean; fuzzers ≥ 5 minutes on every new
+  parser (PCP, NAT-PMP, UPnP XML, mailbox responses, relay messages).
+- **Outstanding from Phase 3: T3 and T4** (until done).
