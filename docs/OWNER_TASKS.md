@@ -34,10 +34,11 @@ gate item remains open.
 **Binaries.** They are already built on this PC in
 `C:\DOWNLOAD\AI projects\PostQPN\dist\` (never committed, never published):
 `dist\phase2\` for T1 and `dist\phase3\` for T3 and T4. Each folder has a
-`README.txt` and a `SHA256SUMS` file. They were built from commit `9aeb358`;
-`version` prints `postqpn 0.1.0-phase2+9aeb358 (test build without the
+`README.txt` and a `SHA256SUMS` file. They were rebuilt from commit
+`9124f22` on 2026-11-27 for V1 (the relay; T1 and T3 ran on `9aeb358`);
+`version` prints `postqpn 0.1.0-phase2+9124f22 (test build without the
 tunnel: pairing, NAT traversal and post-quantum keys only)` or
-`postqpn 0.1.0-phase3+9aeb358`. If the folder is ever lost, rebuild it in
+`postqpn 0.1.0-phase3+9124f22`. If the folder is ever lost, rebuild it in
 Git Bash with:
 
 ```bash
