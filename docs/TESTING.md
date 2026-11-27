@@ -375,6 +375,20 @@ T1 with the diagnostics, and T1.5, will show it. (They did: T1 failed again
 with this PC as inviter and connected with the roles swapped; see section
 5, "Known limitation: role order".)
 
+### Relay (P3, added 2026-11-27)
+
+`NATLAB_RELAY=1` runs `postqpn relay` in the lab's Internet core
+(198.18.100.20:3478) and gives the inviter `--relay` and the relay's key
+file; the joiner learns the relay from the invite. A row says
+`connected (relay)` when the path goes through it. CI (job `natlab`)
+requires two cells to connect through the relay: `hard:hard`, where no
+direct path is possible, and the T1 failure topology in plain text mode.
+Unit tests: `internal/relay` (tickets; no, wrong and expired tickets get no
+answer; forwarding byte for byte; limits; roaming; a UDP round trip),
+`TestRelayPathConnects` and `TestRelayWrongTicketNoPath` (two in-process
+sessions with dead direct candidates and a real relay on loopback),
+`TestRelayKeyPrintedOnce`, `TestInviteRelayFlags`, `TestRelayOptions`.
+
 ### Probe order: the P2 lab test (added 2026-11-27)
 
 The mailbox (docs/PHASE4.md, P2) decides who probes first: the inviter,

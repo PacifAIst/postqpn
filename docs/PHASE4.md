@@ -314,6 +314,15 @@ peers notice and rebind.
 dependency and attack surface for one fixed pair of peers. The three
 messages above suffice.
 
+**Built 2026-11-27** (PROTOCOL.md 8.6, row P3; docs/RELAY.md). Two
+deviations from the text above, both in row P3: (1) "0x5F sits inside the
+control range, so the mux delivers it" was not true for BOUND, which is 2
+bytes while control packets need 28; the mux now delivers `0x5F`
+datagrams from 2 bytes (PROTOCOL.md 6). (2) Peers repeat BIND every 1 s
+until BOUND arrives, then every 25 s, so that a lost first BIND does not
+leave the relay unusable for 25 s; they stop once a direct path is locked.
+Open: the owner's VPS test (PROGRESS.md, V1).
+
 ### P4. Exit node
 
 - **Opt-in on both ends.** The exit side runs with `--offer-exit`, after a

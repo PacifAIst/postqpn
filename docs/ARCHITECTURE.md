@@ -61,6 +61,7 @@ cross-compiled static binaries are trivial. The cost is a larger binary
 | `internal/localstatus` | Local status socket for `postqpn status` and `postqpn down` (section 7.2) | — | 2 (down: 3) |
 | `internal/control` | The daemon's local socket: Unix socket (root and group, 0660) or Windows named pipe (DACL: SYSTEM, Administrators, `PostQPN Users`; no remote clients); no network listener (docs/PHASE4.md item B) | stdlib, x/sys/windows | 4 |
 | `internal/daemon` | `postqpn daemon` and its client: newline-delimited JSON, strict decoding, no paths in the API; holds sessions after the CLI detaches | — | 4 |
+| `internal/relay` | The relay (PROTOCOL 8.6): tickets (HMAC-SHA256 under `K_r`), the `0x5F` messages, and the server that forwards ciphertext between the two bound roles of a pairing; it holds no session key | stdlib | 4 |
 
 **File count.** The brief's layout implies 10 Go files at Phase 0
 (`cmd/postqpn/main.go` plus nine `internal/*` packages). The 11th was
@@ -260,7 +261,8 @@ of a file. Mailbox mode (Phase 4) replaces both human copy steps with
 | `postqpn status` | 2 | State (section 7.1), path, PQ epoch and key age, RTT, bytes, safety number; handshake age from Phase 3. Never secrets |
 | `postqpn down` | 3 | Tear down every session on this device: CLOSE to the peer, interface removed, keys erased. Reaches the sessions through the local status socket (the Phase 4 daemon will take this over) |
 | `postqpn daemon` | 4 | Holds sessions and tunnels for unprivileged clients (members of `postqpn` / `PostQPN Users`); started by an administrator, never automatically in Phase 4. `invite`/`join` of a tunnel build go through it and return once the tunnel is up; `--foreground` runs the session in the CLI's own process. `status`/`down` reach the daemon's sessions and foreground ones |
-| `postqpn invite --mailbox URL`, `postqpn relay` | 4 | |
+| `postqpn relay` | 4 | Runs a relay on a server both devices can reach (docs/RELAY.md): creates its key on the first start and prints it once; forwards only end-to-end encrypted packets of pairings with a valid ticket. Devices offer it with `invite --relay HOST:PORT --relay-key-file FILE` |
+| `postqpn invite --mailbox URL` | 4 | (P2, not built yet) |
 | `postqpn version` | 0 | Works today |
 
 Common flags: `--stun host:port` (repeatable), `--no-stun`, `--no-lan`,

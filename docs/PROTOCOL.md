@@ -8,8 +8,9 @@ section 14 and `testdata/vectors/`.
 **Change rule while frozen:** no protocol change without the owner's approval
 and a row in section 15 saying what changed and why. Phase 4's additions
 are proposed and approved in docs/PHASE4.md before they enter this document.
-Phase 4 so far: section 8.3's port-mapping candidate (no wire change) and
-section 8.5, the probe order of row P2 (in progress, not shipped).
+Phase 4 so far: section 8.3's port-mapping candidate (no wire change);
+section 8.5, the probe order of row P2 (in progress, not shipped); and
+section 8.6, the relay of row P3.
 Section 15 lists every change from the brief; there are no unlisted ones.
 
 Where the brief's sections went: brief §4.3 key schedule → section 4 here;
@@ -202,7 +203,9 @@ other way round.
 
 At most 220 bytes are used; the rest is padding, so the file size never
 reveals how many addresses the inviter has. Phase 4 places the mailbox fields
-after the candidates (flag `MAILBOX`).
+after the candidates (flag `MAILBOX`). With flag `RELAY` the 24-byte relay
+ticket (8.6) follows the candidates (and the mailbox fields, when both
+flags are set); the padding after it must still be zero.
 
 ### 5.3 Reply plaintext (exactly 224 B)
 
@@ -257,7 +260,8 @@ The hint only shapes messages and timeouts; it never disables a candidate.
 |---|---|---|
 | 0 | `MAILBOX` | Phase 4 mailbox fields follow the candidates. A parser that does not implement Phase 4 rejects the bundle ("made by a newer PostQPN") |
 | 1 | `NO_LAN` | Sender withheld LAN candidates (`--no-lan`); informational |
-| 2–7 | reserved | Must be 0, otherwise reject |
+| 2 | `RELAY` | Invites only (row P3): exactly one relay candidate (kind 5) and a non-zero 24-byte relay ticket after the candidates (8.6). Without the flag, no relay candidate is allowed. A reply with this bit or a relay candidate is rejected. A parser from before Phase 4 rejects the bundle as "made by a newer PostQPN" |
+| 3–7 | reserved | Must be 0, otherwise reject |
 
 ### 5.7 Validation (in this order; first failure rejects)
 
@@ -306,7 +310,7 @@ datagram `d` of length `L` is classified in this order:
 |---|---|---|---|
 | 1 | STUN | `L ≥ 20`, `d[0..1]` ∈ {`01 01`, `01 11`} (Binding success or error response), `d[4..7]` = `21 12 A4 42` | STUN client |
 | 2 | WireGuard | `L ≥ 4`, `d[0]` ∈ {1, 2, 3, 4}, `d[1..3]` = `00 00 00` | wireguard-go (held briefly while the tunnel does not exist yet, section 9.7) |
-| 3 | Control | `L ≥ 28`, `0x50 ≤ d[0] ≤ 0x5F` | control channel |
+| 3 | Control | `L ≥ 28`, `0x50 ≤ d[0] ≤ 0x5F`; or `L ≥ 2`, `d[0]` = `0x5F` (relay messages, 8.6: BOUND is only 2 bytes) | control channel (relay messages are handled before decryption) |
 | 4 | Other | anything else | dropped silently |
 
 The STUN test is the brief's rule (top two bits `00` plus the magic cookie)
@@ -536,6 +540,67 @@ network takes early packets) in only 7 of 20 runs, so it is not part of
 the protocol. Until a retry is proven, the mirror order relies on the
 role-swap suggestion in every pairing mode, and the Phase 4 relay is the
 general fix.
+
+### 8.6 Relay (row P3)
+
+A relay (`postqpn relay`, on a server both devices can reach) forwards
+datagrams for two peers that find no direct path. It forwards only
+WireGuard and control packets, which are already end-to-end encrypted and
+authenticated, and it holds no key that could open them. It is not an open
+relay: nothing is forwarded without a ticket made with the relay key.
+
+**Relay key and ticket.** The relay creates `K_r` (32 random bytes) on its
+first start and prints it once; the relay owner copies it to the devices
+that offer this relay. The inviter mints, for its invite's `session_id`:
+
+```
+ticket = expiry (u64le, Unix seconds) ‖ HMAC-SHA256(K_r, "postqpn v1 relay" ‖ session_id ‖ expiry)[0..16]
+```
+
+with `expiry` = the invite's `expires_at` + `RELAY_TICKET_GRACE`. The
+invite carries the relay as a kind 5 candidate and the ticket (flag
+`RELAY`, 5.6), so the joiner learns both from the invite. The relay checks
+a ticket in constant time; a ticket is a bearer token for one pairing.
+
+**Messages** (type byte `0x5F`, never encrypted, classified as in section 6):
+
+| Message | Direction | Bytes |
+|---|---|---|
+| `BIND` | peer → relay | `0x5F ‖ 0x01 ‖ session_id 16 ‖ ticket 24 ‖ role 1` (43 B; role 1 inviter, 2 joiner) |
+| `BOUND` | relay → peer | `0x5F ‖ 0x02` |
+| `DATA` | peer → relay | `0x5F ‖ 0x03 ‖ session_id 16 ‖ role 1 ‖ inner datagram` |
+
+Parsers are strict: exact lengths, a known operation, role 1 or 2, and
+`DATA` with a non-empty inner datagram.
+
+**The relay.** A `BIND` whose ticket verifies for that `session_id` and has
+not expired records the sender's address for that role and is answered
+with `BOUND`; a later valid `BIND` moves the role (roaming). **Anything
+else gets no answer at all**: no ticket, a wrong ticket, an expired ticket,
+or a session over the limit. A `DATA` is forwarded only if its sender is the
+address that bound its own role, the other role is bound, the ticket has
+not expired and the caps allow it; the relay then strips the header and
+sends the inner datagram, unchanged and unread, to the other role's
+address. Limits: at most `RELAY_MAX_SESSIONS` sessions, a session idle
+for `RELAY_IDLE` is dropped, and optional per-session byte and rate caps.
+
+**The peers.** A session whose pairing has a relay:
+
+- sends `BIND` when it starts, again every `RELAY_BIND_RETRY` until `BOUND`
+  arrives, then every `RELAY_BIND_INTERVAL` (keepalive and roaming); once a
+  direct path is locked, it stops, so the relay hears nothing more;
+- wraps every datagram it sends to the relay's address (control and
+  WireGuard alike) in `DATA` with its `session_id` and role; datagrams the
+  relay forwards arrive as ordinary datagrams whose source is the relay;
+- probes the relay candidate like any other (8.4). A path through the
+  relay has priority 4, the lowest, so a direct path that answers within
+  `PATH_SETTLE` wins. The inviter adds its relay to its own probe targets
+  (its peer's reply carries no relay).
+
+Everything through the relay is the same end-to-end protocol as on a direct
+path: post-quantum pump, WireGuard and control packets are authenticated
+by the peers, and the relay can drop or delay them but not read or change
+them undetected.
 
 ## 9. Post-quantum PSK pump
 
@@ -922,6 +987,9 @@ attempt, and each new attempt needs a new, human-visible invite.
 | Inviter probe deadline after reply | 60 s |
 | `ORDER_ATTEMPT` (mailbox mode, section 8.5) | 30 s (`ORDER_QUIET` 60 s belongs to the parked retry) |
 | `PATH_SETTLE` | 300 ms |
+| `RELAY_BIND_RETRY` / `RELAY_BIND_INTERVAL` (8.6) | 1 s until `BOUND` / 25 s |
+| `RELAY_TICKET_GRACE` (ticket validity after the invite expires) | 24 h |
+| `RELAY_IDLE` / `RELAY_MAX_SESSIONS` (relay defaults) | 5 min / 64 |
 | STUN retransmissions | 0, 0.5, 1.5, 3.5 s; give up at 7.5 s |
 | STUN mapping refresh while waiting | 20 s |
 | Keepalive after lock | 25 s |
@@ -1152,6 +1220,7 @@ number 15 is not reused: it was the pre-contact TTL row, reverted on
 | # | Before | Change | Why |
 |---|---|---|---|
 | P2 (part 1, probe order) | Section 8.4 only: the joiner probes from the start, so the order depends on when a person pastes the reply | Section 8.5, mailbox mode only: **the inviter goes first; causal order: it sends its first PROBE, then posts `go1`**; the joiner waits for `go1` or the inviter's PROBE. One attempt of `ORDER_ATTEMPT`; exit 5 with the role-swap suggestion when nothing came back, as in static and text pairing. The opposite-order retry is **parked** (2026-11-27; design kept in 8.5). No wire-format change | T1: some networks mishandle the joiner's early probes, so the order decides (docs/TESTING.md section 5). NAT lab: the T1 order connected 20 of 20 runs with the inviter-first, causal order (on 69d0131, whose first attempt is the one kept; the `natlab-order` gate repeats it on every push). The retry connected the mirror case in only 7 of 20 runs even with the causal order, so the owner parked it; the relay (P3) is the general fix. **In progress, not shipped:** behind a test-only signal until the mailbox exists |
+| P3 (relay) | Kind 5 (relay) candidates reserved and skipped; no relay | Section 8.6: `postqpn relay`; ticket = expiry ‖ HMAC-SHA256(K_r, "postqpn v1 relay" ‖ session_id ‖ expiry)[0..16]; invite flag `RELAY` (5.6) with one relay candidate and the ticket after the candidates; messages `0x5F` BIND / BOUND / DATA; the relay answers only a valid BIND and forwards DATA unchanged between the two bound roles; peers wrap what they send to the relay in DATA and probe the relay candidate at priority 4. Section 6: `0x5F` datagrams from 2 bytes are classified as control (2026-11-27: the approved design assumed the 28-byte control minimum let BOUND through; it does not). Peers repeat BIND every 1 s until BOUND (a refinement of the design's 25 s, so that a lost first BIND costs one second) | Pairs that find no direct path (two hard NATs; the T1 and mirror orders) still connect. Approved as P3 (owner, 2026-11-26, PHASE4.md D2: the relay cannot decrypt, tickets bound to the pairing, refusal of no, wrong and expired tickets tested; D3: the key is printed once). Tests: `internal/relay` (no / wrong / expired ticket refused with no answer, FuzzRelay), `TestRelayPathConnects`, `TestRelayWrongTicketNoPath`, NAT lab `hard:hard` and the T1 topology through the relay (CI gate) |
 
 ## 16. Open questions (no external review planned; kept for any future reader)
 

@@ -23,12 +23,20 @@ and open questions between work sessions. The brief itself
 | B | Daemon and client (`postqpn daemon`, `--foreground`) | ✅ **Done** 2026-11-26 (commits 0eb26c3 … 9aeb358). All six properties in PHASE4.md item B are tested. CI: see the session log |
 | — | T3 (Phase 3 gate, not a Phase 4 item) | ✅ **Passed** 2026-11-27 (owner-results/T3.md). Found a usability bug (a reply code pasted with messenger backticks waits silently), fixed before P2 |
 | P2 | Mailbox (inviter-first probe order; retry parked) | **Status (2026-11-27): T1-like mailbox: works. Retry: parked.** Probe order done and tested: the inviter goes first, causally (it sends its first PROBE, then posts `go1`); the joiner waits for `go1` or the inviter's PROBE (`internal/session/order.go`, PROTOCOL.md 8.5, row P2). NAT lab: the T1 order connected 20 of 20 runs. **Retry parked, causal-order design kept in §8.5 for whoever picks it up:** even with the causal order it connected the mirror case only 7 of 20 runs (owner's scope bound, 2026-11-27). The mirror order relies on the role-swap hint in every mode; the relay (P3) is the general fix. **The mailbox is not blocked by the retry: an attempt-1-only mailbox is a shippable state.** Open: the mailbox itself (`extras/mailbox.php`, its client, the MAILBOX fields), which replaces the test-only file signal. **The file signal is a scaffold:** P2 is not done until the real mailbox drives the order and no shipped path depends on `--test-order-signal`. Gate: `natlab-order.yml` on every push (six cells, plus the T1-order mailbox cell 20 times). Next is P3 (owner: on the fallback, straight to P3); the mailbox comes after it, and P1 still waits for P2 |
-| P3 | Relay (`postqpn relay`, HMAC tickets) | After P2. Tests: no ticket, wrong ticket, expired ticket refused; the relay cannot decrypt |
+| P3 | Relay (`postqpn relay`, HMAC tickets) | ✅ **Built 2026-11-27** (commits 9c38b4a … fe9ac0e; PROTOCOL.md 8.6 and row P3; docs/RELAY.md). Owner's conditions met and tested: the relay holds no session key and forwards only end-to-end encrypted packets; tickets are bound to the pairing's `session_id`; no, wrong and expired tickets get no answer; the key is printed once (D3). **NAT lab (CI gate, run 45987721771): `hard:hard` connected through the relay, and so did the T1 failure topology in text mode.** Open: **V1, the owner's VPS test** (below). Deviations in row P3: BOUND needed a mux rule (2 bytes); BIND repeats every 1 s until answered |
 | P1 | IPv6 inside the tunnel (configure the ULA) | After P3; **must not jump ahead of P2** (owner). PROTOCOL.md must state whether it changes the wire (analysis: it does not) |
 | P4 | Exit node (Linux exit first, both sides opt in, legal warning at consent and in docs/RELAY.md) | Last |
 
 T3 (Windows-to-Windows) **passed** on 2026-11-27, before P2 as the owner
 asked, so the Phase 3 STOP is closed. T4 (Mac) is skipped until Phase 6.
+
+**Phase 4 owner task V1 — the relay on a VPS** (owner, 2026-11-27: "I'm
+getting a VPS for tests later"). The Phase 4 acceptance asks for the relay
+on a VPS with two real networks connecting through it. Guided session
+when the VPS is ready: `postqpn relay` on the VPS (docs/RELAY.md), this PC
+invites with `--relay`, the laptop joins from the phone hotspot (the T1
+networks, which also exercises the role order). Steps go into
+OWNER_TASKS.md once the VPS exists.
 
 ## Waiting on owner
 
@@ -596,3 +604,19 @@ Implementation-level choices:
   relay (owner). Gate on 3d723c8 (natlab-order 45974403173): six cells
   pass, the T1-order mailbox cell 20 of 20 with the trimmed code, the
   mirror mailbox cell exit 5 with the role-swap hint; CI 17/17.
+- **2026-11-27, P3 relay built** (9c38b4a relay core and invite field,
+  efd72ea sessions use the relay, 7f104a9 commands, fe9ac0e lab and CI
+  gate, then the docs). `internal/relay` (tickets, `0x5F` messages, the
+  server), the invite's `RELAY` flag and ticket, mux wrapping, the relay
+  candidate probed at priority 4, BIND keepalive, `postqpn relay`,
+  `invite --relay … --relay-key-file …`, daemon support (the CLI reads the
+  key file). Tests: no, wrong and expired tickets refused with no answer;
+  two in-process sessions with dead direct candidates connect through a
+  real relay (and do not with a ticket from another key); FuzzRelay 5 min,
+  89.1 M executions. **CI 45987721771 17/17: the NAT lab connected
+  `hard:hard` and the T1 failure topology through the relay**; natlab-order
+  gate green. Two deviations from the approved text, in row P3: BOUND (2
+  bytes) needed a mux classification rule, and BIND repeats every 1 s
+  until answered. Owner (2026-11-27): getting a VPS for tests later, so
+  V1 (the relay on a VPS, two real networks) is the open P3 item. Next by
+  the owner's order: P2's mailbox (attempt 1 only), then P1, then P4.

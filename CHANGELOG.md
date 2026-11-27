@@ -5,6 +5,23 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 4, P3: your own relay (2026-11-27)
+
+- `postqpn relay` runs a relay on a server both devices can reach
+  (docs/RELAY.md). It creates its key on the first start and prints it
+  once. `postqpn invite --relay HOST:PORT --relay-key-file FILE` offers it
+  in the invite; the joiner needs nothing.
+- Used only when no direct path answers. The relay forwards only
+  end-to-end encrypted packets and holds no key to open them; it forwards
+  nothing for anyone without a ticket made with its key and bound to the
+  pairing (no, wrong and expired tickets get no answer).
+- Protocol: PROTOCOL.md section 8.6 and row P3 (invite flag `RELAY` with a
+  relay candidate and a 24-byte ticket; messages `0x5F` BIND / BOUND /
+  DATA). Invites with a relay are rejected by builds from before this
+  change ("made by a newer PostQPN").
+- NAT lab: `NATLAB_RELAY=1`; CI requires `hard:hard` and the T1 failure
+  topology to connect through the relay. New fuzzer `FuzzRelay`.
+
 ### Phase 4, P2: probe order for the mailbox (2026-11-27, not shipped yet)
 
 - With a signal channel (the coming mailbox; today a test-only file
