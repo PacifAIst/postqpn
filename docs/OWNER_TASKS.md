@@ -1,8 +1,8 @@
 # Owner tasks for the Phase 3 gate
 
-**When all tasks are done (or you want to stop early), reply "Phase 3 gate
-results ready" and Claude will read docs/owner-results/ and either declare
-Phase 3 STOP passed or list what's blocking.**
+**All done (2026-11-27):** T1 passed, T3 passed, T4 skipped until Phase 6,
+T2 and T6 not needed, T5 dropped. The Phase 3 STOP is closed. This file
+stays as the record of what was tested and how.
 
 Every task ends with a checkpoint file in [owner-results/](owner-results/):
 fill in that file (it already has the checklist), and copy the report files
@@ -20,16 +20,16 @@ The same list, with the same numbers, is in
 |---|---|---|---|---|
 | [T1](#t1--namecheap-test-pairing-across-two-networks-phase2-build) | Namecheap test: pairing across two networks (phase2 build) | The only test of the invite file on real web hosting and of NAT traversal on real home networks | 45 min | **Yes** |
 | [T2](#t2--nat-lab-in-wsl-with-iptables--not-needed) | NAT lab in WSL with iptables: **not needed** | CI now runs the full matrix | 0 min | Done by CI |
-| [T3](#t3--two-windows-pcs-tunnel-with-wintun-phase3-build) | Two Windows PCs: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; real PCs with your antivirus, firewall and Spanish Windows are the real target | 15 min | **Yes**, **ready — owner has hardware** (2026-11-26); runs before P2. Does not block Phase 4 |
+| [T3](#t3--two-windows-pcs-tunnel-with-wintun-phase3-build) | Two Windows PCs: tunnel with Wintun (phase3 build) | CI's Windows runners are virtual machines; real PCs with your antivirus, firewall and Spanish Windows are the real target | 15 min | **Yes**: **passed** 2026-11-27 ([T3.md](owner-results/T3.md)) |
 | [T4](#t4--real-mac-tunnel-with-utun--skipped) | Real Mac: tunnel with utun — **skipped** | No Mac available (owner, 2026-11-26); physical macOS test in Phase 6. CI covers macOS meanwhile | — | Skipped |
 | [T6](#t6--legal-review-request--not-needed) | Legal review request: **not needed** | PostQPN is MIT-licensed since 2026-11-24: no Wintun exception, no CLA | 0 min | No |
 
-**Order:** T1 first (done). T3 is a Windows-to-Windows session (A invites, B joins). T4 is skipped.
+**Order:** T1 (passed 2026-11-25), then T3, a Windows-to-Windows session
+(A invites, B joins; passed 2026-11-27). T4 is skipped.
 
 T5 (the protocol review request) was **dropped** on 2026-11-26: no
-external review will be sought (PROGRESS.md, "Owner decisions"). The
-remaining Phase 3 gate items are **T3** (ready, guided session before P2)
-**and T4** (skipped until Phase 6).
+external review will be sought (PROGRESS.md, "Owner decisions"). No Phase 3
+gate item remains open.
 
 **Binaries.** They are already built on this PC in
 `C:\DOWNLOAD\AI projects\PostQPN\dist\` (never committed, never published):
@@ -429,9 +429,12 @@ this test runs it on real PCs with their own antivirus, firewall and
 Spanish Windows, with your eyes on the adapter. It also checks that
 `wintun.dll` loads from next to the `.exe`.
 
-**Status (2026-11-26): ready — owner has hardware.** Both PCs are on the
-desk with administrator rights; T3 runs before Phase 4's mailbox (P2), so
-that the Phase 3 STOP closes fully.
+**Status: passed (owner, 2026-11-27).** Result and findings:
+[owner-results/T3.md](owner-results/T3.md). Lessons for the next guided
+session on two PCs: the laptop opens cmd by default (these commands need
+PowerShell); the messenger drops `_` outside code blocks; and pasting a
+code with its ```` ``` ```` used to make PostQPN wait silently (fixed after
+T3).
 
 **Time:** about 15 minutes once B has the files (25 with the copy). Claude
 guides you step by step, as in T1.

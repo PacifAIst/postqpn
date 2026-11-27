@@ -2,10 +2,8 @@
 
 **Status: approved by the owner (2026-11-26), with the notes in section 4.** Phase 4 started on
 the owner's go-ahead of 2026-11-26. **Phase 3's physical-machine tests:
-T3 (Windows-to-Windows) is ready — owner has hardware**, and runs before
-P2 so that the Phase 3 STOP closes fully; **T4 (Mac) is skipped** until
-Phase 6. Phase 4 does not wait for them, and every Phase 4 report repeats
-their state until they are done.
+T3 (Windows-to-Windows) passed on 2026-11-27**, before P2, so the Phase 3
+STOP is closed; **T4 (Mac) is skipped** until Phase 6.
 
 The brief's Phase 4: the mailbox, IPv6-first candidates, UPnP-IGD /
 NAT-PMP / PCP port mapping, `postqpn relay` for a VPS, exit-node mode (owner
@@ -200,23 +198,45 @@ paste as the signal.
    both orders have failed.
 
 **Lab test, before any mailbox code ships (owner, 2026-11-26).** The T1-like
-topology from the TTL study (the inviter's home router accepts the
-joiner's early probes into conntrack, behind a full-cone carrier NAT;
-realistic hop counts) runs with the real binaries. It must show **both
-outcomes**:
+topology from the TTL study (a home router that accepts early packets from
+the other device into conntrack, behind a full-cone carrier NAT; realistic
+hop counts; CI's `cgnat-eif:cgnat` with `NATLAB_NO_WAN_FIREWALL=a`) runs
+with the real binaries. It must show **both outcomes**.
 
-| Mode on the T1-like topology, inviter on the failing side | Required result |
-|---|---|
-| Mailbox, no role swap, no TTL change | Connects, through the opposite-order retry (attempt 2) |
-| Static file (invite downloaded from a plain web folder) | Exit 5, and the output contains the role-swap hint |
-| Text codes (`--text`) | Exit 5, and the output contains the role-swap hint |
+Which attempt connects depends on which side the failing network is on.
+Attempt 1 is inviter-first, so it already fixes the T1 order (the failing
+network on the inviter's side). The retry, attempt 2 (joiner first), is
+what saves the mirror case, where the failing network is on the joiner's
+side. Static-file and text modes probe joiner-first by nature: they work
+in the mirror case and fail in the T1 order. So the test runs both
+assignments (corrected on 2026-11-27; the first version of this table
+credited the T1 order to attempt 2):
+
+| Topology | Mode | Required result |
+|---|---|---|
+| T1 order: failing network on the **inviter's** side | Mailbox, no role swap, no TTL change | Connects in attempt 1 (inviter first) |
+| | Static file (invite downloaded from a plain web folder) | Exit 5, and the output contains the role-swap hint |
+| | Text codes (`--text`) | Exit 5, and the output contains the role-swap hint |
+| Mirror: failing network on the **joiner's** side | Mailbox | Attempt 1 fails, then connects in **attempt 2** (the opposite-order retry, after the 60 s quiet pause) |
+| | Static file, text codes | Connect (joiner first is their own order) |
 
 The two exit-5 rows are asserted, not just observed: a later change that
 silently gives static-file or text mode a retry, or drops the hint, fails
 the test, and the coverage statement below must then be revised on
-purpose. The test's own comment states the same coverage, so the claim
-"only mailbox mode removes the manual workaround" lives in the code that
-checks it. CI runs it in the `natlab` job as a gate.
+purpose. The mailbox's attempt number is asserted as well, so the retry
+is shown to do the work in the mirror case. The test's own comment states
+the same coverage, so the claim "only mailbox mode removes the manual
+workaround" lives in the code that checks it. CI runs it in the `natlab`
+job as a gate.
+
+**Order of work.** The probe-order logic comes first: attempt 1
+inviter-first, 60 s quiet, attempt 2 joiner-first, all within one session
+on the same ports. It is driven in the lab by a test-only signal channel,
+files in a folder both lab namespaces share, standing in for the
+mailbox's `go1`/`go2` slots. The table's runs with that harness come
+before any of the mailbox itself is written (`mailbox.php`, its HTTP
+client, the MAILBOX fields). The same table then runs again with the real
+mailbox, served by `php -S`.
 
 ### P3. Relay (`postqpn relay`, docs/RELAY.md)
 
@@ -368,4 +388,4 @@ website (Phase 5).
 - IPv6 inside the tunnel: `ping` to the peer's ULA.
 - vet, staticcheck, govulncheck clean; fuzzers ≥ 5 minutes on every new
   parser (PCP, NAT-PMP, UPnP XML, mailbox responses, relay messages).
-- **Outstanding from Phase 3: T3 and T4** (until done).
+- From Phase 3: T3 passed (2026-11-27); T4 (Mac) is skipped until Phase 6.

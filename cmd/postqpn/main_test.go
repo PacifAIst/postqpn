@@ -86,7 +86,9 @@ func isolateStatusDir(t *testing.T) {
 
 // pairProcesses runs the inviter and the joiner like two terminals would,
 // carrying the codes between them, and returns both outputs and exit codes.
-func pairProcesses(t *testing.T, common, inviteArgs []string, joinArg func(inviterOut string) string) (string, string, ui.Code, ui.Code) {
+// pasteReply, if given, turns the reply code into what is typed into the
+// inviter (by default: a stray line, then the code wrapped over two lines).
+func pairProcesses(t *testing.T, common, inviteArgs []string, joinArg func(inviterOut string) string, pasteReply ...func(reply string) string) (string, string, ui.Code, ui.Code) {
 	t.Helper()
 	inR, inW := io.Pipe()
 	var outA, outB, errA, errB syncBuffer
@@ -100,7 +102,11 @@ func pairProcesses(t *testing.T, common, inviteArgs []string, joinArg func(invit
 
 	reply := waitFor(t, &outB, reReply)
 	// Paste the reply code the way a chat app might deliver it: wrapped.
-	io.WriteString(inW, "hello?\n"+reply[:100]+"\n"+reply[100:]+"\n")
+	paste := "hello?\n" + reply[:100] + "\n" + reply[100:] + "\n"
+	if len(pasteReply) > 0 {
+		paste = pasteReply[0](reply)
+	}
+	io.WriteString(inW, paste)
 
 	waitFor(t, &outA, regexp.MustCompile(`Post-quantum key established`))
 	var st bytes.Buffer
@@ -154,6 +160,25 @@ func TestInviteJoinText(t *testing.T) {
 		return s
 	})
 	checkPair(t, a, b, ca, cb)
+}
+
+// TestInviteJoinMessengerCodes: owner test T3. Codes sent through a
+// messenger as code arrive with ``` around them: the invite on the join
+// command line, and the reply pasted into the inviter, here wrapped over
+// two lines. A complete but damaged reply is reported at once (it used to
+// make the inviter wait silently), and the good paste after it still pairs.
+func TestInviteJoinMessengerCodes(t *testing.T) {
+	isolateStatusDir(t)
+	a, b, ca, cb := pairProcesses(t, loopbackArgs, []string{"--text"}, func(s string) string {
+		return "```" + s + "```"
+	}, func(reply string) string {
+		damaged := reply[:100] + "!" + reply[101:]
+		return "hello?\n" + damaged + "\n```" + reply[:100] + "\n" + reply[100:] + "```\n"
+	})
+	checkPair(t, a, b, ca, cb)
+	if !strings.Contains(a, "That reply code could not be read") {
+		t.Fatalf("the damaged reply code was not reported:\n%s", a)
+	}
 }
 
 func TestInviteJoinFileOverHTTP(t *testing.T) {

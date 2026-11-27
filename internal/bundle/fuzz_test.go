@@ -53,13 +53,30 @@ func FuzzBundleParser(f *testing.F) {
 					t.Fatalf("reply does not round-trip")
 				}
 			}
+		// Modes 2-4 also check FindCode: its result is part of the input, and
+		// a code or link that parses on its own parses the same after it.
 		case 2:
-			_, _, _ = bundle.ParseInviteText(string(in))
+			found := bundle.FindCode(string(in))
+			f1, s1, err1 := bundle.ParseInviteText(string(in))
+			f2, s2, err2 := bundle.ParseInviteText(found)
+			if !bytes.Contains(in, []byte(found)) || err1 == nil && (err2 != nil || !bytes.Equal(f1, f2) || s1 != s2) {
+				t.Fatalf("FindCode changed a valid invite code: %q", found)
+			}
 		case 3:
-			_, _ = bundle.ParseReplyText(string(in))
+			found := bundle.FindCode(string(in))
+			r1, err1 := bundle.ParseReplyText(string(in))
+			r2, err2 := bundle.ParseReplyText(found)
+			if !bytes.Contains(in, []byte(found)) || err1 == nil && (err2 != nil || !bytes.Equal(r1, r2)) {
+				t.Fatalf("FindCode changed a valid reply code: %q", found)
+			}
 		case 4:
-			if u, _, err := bundle.ParseLink(string(in)); err == nil && bytes.ContainsRune([]byte(u), '#') {
+			found := bundle.FindCode(string(in))
+			u, s1, err := bundle.ParseLink(string(in))
+			if err == nil && bytes.ContainsRune([]byte(u), '#') {
 				t.Fatalf("fetch URL keeps a fragment: %q", u)
+			}
+			if u2, s2, err2 := bundle.ParseLink(found); !bytes.Contains(in, []byte(found)) || err == nil && (err2 != nil || u2 != u || s2 != s1) {
+				t.Fatalf("FindCode changed a valid link: %q", found)
 			}
 		case 5:
 			_, _, _ = bundle.OpenInvite(&key, in, now, opts)

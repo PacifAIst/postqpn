@@ -60,6 +60,7 @@ Results so far (16-core Windows PC, go1.27.4):
 | FuzzProber (triggered checks, probe replies) | 5 min 30 s | 13.9 million | no crash |
 | FuzzOverlay (OVERLAY parser and choice; symmetric; never a used or non-private range) | 5 min 30 s | 28.1 million (re-run after the private-range rule) | no crash |
 | FuzzPortmapParsers (PCP, NAT-PMP, SSDP, UPnP description, SOAP; control URL never leaves the answering device) | 5 min | 20.6 million | no crash |
+| FuzzBundleParser with `FindCode` (2026-11-27; its result is part of the input, and a valid code or link parses the same after it) | 5 min 1 s | 46.1 million | no crash |
 
 ## 2. Local tests (one computer, no hosting)
 
@@ -705,7 +706,7 @@ post-quantum failures (6).
 | 37.6 minutes with continuous ping (`TUNNEL_SECONDS=2100`) | WSL2 namespaces, 2026-11-23 | **19 post-quantum epochs** (18 PSK switches, one about every 2 min); continuous ping through the tunnel **1012/1012, 0 % loss**; no warnings; clean end (exit 0). The 100 MB transfer at the start: 0.59 s, SHA-256 match |
 | Real interface in CI on all six targets | ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel | 4/4 on each (every run since 45199874617) |
 | Tunnel through the NAT lab with packet capture (CI run 45199874617) | GitHub `ubuntu-latest`, namespaces | Ping 5/5 both ways; 100 MB in 1.5 s (~540 Mbit/s), SHA-256 match; capture: **90 418 WireGuard, 282 PostQPN control, 4 STUN packets**, plus 10 ARP, 15 IPv6 ND/MLD and 2 ICMP port-unreachable; nothing else. 0 packets dropped by the kernel |
-| Two physical Windows PCs (T3); a physical Mac (T4) | Owner (OWNER_TASKS.md T3, T4) | T3 ready (owner has the hardware, 2026-11-26); T4 skipped until Phase 6 |
+| Two physical Windows PCs (T3); a physical Mac (T4) | Owner (OWNER_TASKS.md T3, T4) | **T3 passed** 2026-11-27: direct LAN path, identical safety numbers, ping 4/4 both ways through Wintun, post-quantum epoch 4, `down` removed both adapters (owner-results/T3.md). T4 skipped until Phase 6 |
 
 **Startup delays found and fixed in Phase 3.** The first CI runs of the
 real-interface test showed the first packets 4–5 s late on all three

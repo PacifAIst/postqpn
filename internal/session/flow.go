@@ -420,21 +420,26 @@ func waitForReply(ctx context.Context, o FlowOptions, inv *Inviter, client *stun
 			line = strings.TrimSpace(line)
 			if i := strings.Index(line, bundle.ReplyTextPrefix); i >= 0 {
 				buf.Reset()
-				line = line[i:]
+				line = bundle.FindCode(line[i:]) // drops ``` and quotes a messenger adds
 			} else if buf.Len() == 0 {
 				if line != "" {
 					o.Out.Warn("That does not look like a reply code. It starts with %s. Paste the whole code:", bundle.ReplyTextPrefix)
 				}
 				continue
+			} else {
+				line = bundle.TrimDecoration(line) // continuation of a wrapped code
 			}
 			buf.WriteString(line)
 			frame, err := bundle.ParseReplyText(buf.String())
 			if err != nil {
-				if len(buf.String()) > 2*len(bundle.ReplyText(make([]byte, bundle.ReplyFrameSize))) {
+				// A wrapped code continues on the next line. Once the pasted
+				// text is as long as a whole code and still unreadable, say
+				// so at once instead of waiting quietly (owner test T3).
+				if len(strings.Join(strings.Fields(buf.String()), "")) >= len(bundle.ReplyText(make([]byte, bundle.ReplyFrameSize))) {
 					buf.Reset()
 					o.Out.Warn("That reply code could not be read. Paste it again, complete:")
 				}
-				continue // a wrapped code may continue on the next line
+				continue
 			}
 			buf.Reset()
 			peer, err := inv.AcceptReply(frame, time.Now())
@@ -514,6 +519,7 @@ func RunJoin(ctx context.Context, o FlowOptions, invite string) error {
 // calls it in daemon mode, so the daemon never downloads anything itself.
 func LoadInvite(ctx context.Context, o FlowOptions, s string) ([]byte, [32]byte, error) {
 	var zero [32]byte
+	s = bundle.FindCode(s) // drops ``` and quotes a messenger adds
 	switch {
 	case bundle.IsLink(s):
 		fetchURL, secret, err := bundle.ParseLink(s)

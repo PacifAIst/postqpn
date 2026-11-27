@@ -5,6 +5,20 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### T3 passed; codes pasted from a messenger (2026-11-27)
+
+- Owner test T3 passed: two physical Windows PCs, a tunnel through Wintun
+  (first install on one of them), direct LAN path, identical safety numbers,
+  ping both ways, post-quantum epochs 1 to 4, `down` removed both adapters.
+  Every Phase 3 gate item is now passed or closed by an owner decision.
+- `join` and the inviter's reply prompt find a code inside the decoration a
+  messenger or a sentence adds (```` ```code``` ````, quotes, a full stop).
+  In T3 a reply code pasted with its backticks made the inviter wait
+  silently. The parsers themselves are unchanged (PROTOCOL.md 5.8): a wrong
+  character inside a code is still an error.
+- The reply prompt says `That reply code could not be read` as soon as a
+  whole code's length has been pasted, instead of waiting for more lines.
+
 ### Phase 4: daemon and client (2026-11-26)
 
 - `postqpn daemon` (as administrator) holds sessions and tunnels. In tunnel

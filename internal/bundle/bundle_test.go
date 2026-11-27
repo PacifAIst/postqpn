@@ -123,6 +123,45 @@ func TestTextFormsTolerateWrapping(t *testing.T) {
 	}
 }
 
+// TestFindCodeDropsDecoration: owner test T3 pasted codes with the three
+// backticks a messenger uses for code; FindCode finds the code inside such
+// decoration, and the parsers stay strict about the code itself.
+func TestFindCodeDropsDecoration(t *testing.T) {
+	var key, secret [32]byte
+	secret[7] = 3
+	inv := testInvite()
+	frame, _, _ := bundle.SealInvite(&key, inv, rand.Reader, bundle.Options{})
+	invite := bundle.InviteText(frame, &secret)
+	reply := bundle.ReplyText(make([]byte, bundle.ReplyFrameSize))
+	link := "https://example.org/pq/invite-abcdefghij.pqn#k=" + bundle.EncodeSecret(&secret)
+	for _, code := range []string{invite, reply, link} {
+		for _, deco := range []string{"", "```%s```", "``` %s ```", "'%s'", "\"%s\"", "“%s”", "<%s>", "*%s*", "Here it is: %s.", "%s)"} {
+			in := code
+			if deco != "" {
+				in = strings.Replace(deco, "%s", code, 1)
+			}
+			if got := bundle.FindCode(in); got != code {
+				t.Errorf("FindCode(%q) = %q", in, got)
+			}
+		}
+	}
+	if f, s, err := bundle.ParseInviteText(bundle.FindCode("```" + invite + "```")); err != nil || s != secret || string(f) != string(frame) {
+		t.Fatalf("decorated invite: %v", err)
+	}
+	// A wrong character inside a code is still an error.
+	bad := invite[:200] + "`" + invite[201:]
+	if _, _, err := bundle.ParseInviteText(bundle.FindCode(bad)); err == nil {
+		t.Fatal("a backtick inside the code was accepted")
+	}
+	// Continuation lines of a wrapped code: decoration at both ends goes.
+	if got := bundle.TrimDecoration("  " + reply[100:] + "```"); got != reply[100:] {
+		t.Fatalf("TrimDecoration = %q", got)
+	}
+	if got := bundle.TrimDecoration("```"); got != "" {
+		t.Fatalf("TrimDecoration(```) = %q", got)
+	}
+}
+
 func TestLinkRules(t *testing.T) {
 	var s [32]byte
 	if _, err := bundle.Link("ftp://x/pq/", "invite-a.pqn", &s); err == nil {

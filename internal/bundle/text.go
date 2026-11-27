@@ -40,6 +40,39 @@ func stripSpace(s string) string {
 	}, s)
 }
 
+// isCodeChar reports whether r is in the base64url alphabet, which contains
+// the base32 alphabet of the secret: every code and every link ends with one.
+func isCodeChar(r rune) bool {
+	return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_'
+}
+
+// FindCode returns the invite code, reply code or invite link inside pasted
+// text: from its prefix (PQN1-, PQR1-, https://, http://) to its last code
+// character. Messengers add decoration around codes (```code``` to keep
+// them intact, quotes, a full stop at the end of a sentence; owner test T3).
+// It only finds where the code starts and ends: the parsers stay strict
+// (PROTOCOL.md 5.8), so a wrong character inside a code is still an error.
+// Text without a known prefix comes back with the decoration at both ends
+// removed, as TrimDecoration does.
+func FindCode(s string) string {
+	start := -1
+	for _, p := range []string{InviteTextPrefix, ReplyTextPrefix, "https://", "http://"} {
+		if i := strings.Index(s, p); i >= 0 && (start < 0 || i < start) {
+			start = i
+		}
+	}
+	if start < 0 {
+		return TrimDecoration(s)
+	}
+	return strings.TrimRightFunc(s[start:], func(r rune) bool { return !isCodeChar(r) })
+}
+
+// TrimDecoration removes everything that cannot belong to a code from both
+// ends of s: for the continuation lines of a code a chat app wrapped.
+func TrimDecoration(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return !isCodeChar(r) })
+}
+
 // EncodeSecret prints the pairing secret as 52 upper-case base32 characters.
 func EncodeSecret(s *[32]byte) string { return b32.EncodeToString(s[:]) }
 
