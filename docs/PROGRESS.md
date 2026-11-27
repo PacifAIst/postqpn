@@ -545,3 +545,29 @@ Implementation-level choices:
     and B's flow leaves through 40002 → 50002 and attempt 2 still fails,
     the hypothesis is refuted** for attempt 2. M4 after attempt 2: 50002 if
     attempt 2 used port 40002. A 50002 at M1 would refute it for attempt 1.
+  - **Diagnostic run 45967101446 (9a27754, the one run): conclusive.** The
+    mirror cell **connected in attempt 2** (safety 924 881). Fresh STUN
+    from B's port: M0 50002, **M1 64222**, M4 50002. B's home-router
+    table: M1 has the unreplied entry 198.18.1.2:50001 → 100.64.2.2:40002
+    (A's packets taken into the router's own stack) and B's flow to A
+    remapped to router port 20006; M2 is empty (kernel UDP timeout 30 s);
+    M3 shows B's flow to A on port 40002, answered. Every prediction
+    recorded before the run holds. By the owner's literal criterion (the
+    STUN port changed at M1) the hypothesis would count as refuted; by the
+    corrected predictions it is confirmed, and the tables show the
+    leftover state directly. Capture, start of attempt 2: B's first packet
+    left at 08:39:48.522, A's first packet arrived at 08:39:48.536. **B was
+    first by 14 ms**, and that decided the attempt. **Explanation of the
+    first run's failure (strongly supported, not observed, since run 1
+    had no capture):** the start of attempt 2 is a race. The joiner posts
+    `go2` and probes at the same moment, and the inviter starts as soon as
+    it sees `go2`. When the inviter's first packet wins, it recreates the
+    leftover state and attempt 2 fails; run 1's STUN after attempt 2
+    (48307, remapped) fits exactly that. Attempt 1 has the same race in
+    the other direction. **Proposed fix (protocol 8.5, needs the owner's
+    approval):** the device that goes first sends its first PROBE and only
+    then posts its signal, so the order follows from cause and effect, not
+    from timing. This changes attempt 1 too (the inviter posts `go1` after
+    its first PROBE instead of at the same time). Validation proposed:
+    natlab-order with the mirror cell repeated, as a test of the fix, not
+    a further diagnostic run.
