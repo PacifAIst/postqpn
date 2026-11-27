@@ -238,6 +238,27 @@ before any of the mailbox itself is written (`mailbox.php`, its HTTP
 client, the MAILBOX fields). The same table then runs again with the real
 mailbox, served by `php -S`.
 
+**The file signal is a scaffold (owner, 2026-11-27).** `--test-order-signal`
+and `session.FileSignal` exist only to test the order logic before the
+mailbox exists. P2 is **not done** until the real mailbox drives the order
+logic (its `go1`/`go2` slots as the `OrderSignal`), `natlab-order.yml` runs
+the mailbox cells through `php -S` and the real mailbox client, and no
+shipped path depends on the file signal. Whether the flag is then removed
+or kept as a clearly test-only lab tool is decided and written down when
+P2 closes; it must never be what makes mailbox mode work.
+
+**The pause must not look like a hang (owner, 2026-11-27; brief section
+8).** In mailbox mode both devices are silent for 60 s between the
+attempts. Both terminals then show a plain-English line, for example
+`First attempt didn't connect. Trying again in 60 s, with the other device
+sending first…`, and `postqpn status` shows a distinct waiting-to-retry
+state with the time left (not "connected", not "looking for a path").
+This is a requirement of the retry itself, so it is part of P2's
+acceptance (section 7), not of the mailbox code. (Wording note: "roles
+swapped" would collide with the role-swap hint of static mode, where the
+person must swap `invite` and `join`. Here the roles stay; only who sends
+first changes.)
+
 ### P3. Relay (`postqpn relay`, docs/RELAY.md)
 
 **Use.** On a VPS: `postqpn relay --listen :3478`. On first start it creates
@@ -382,6 +403,12 @@ website (Phase 5).
 - Mailbox mode end to end on the owner's Namecheap hosting, with no
   copy-paste. **The owner's T1 networks connect in the order that failed
   (this PC invites), with no role swap.**
+- P2's lab test (`natlab-order.yml`, all six cells) green **with the real
+  mailbox** driving the order logic, not the test-only file signal (the
+  scaffold, P2 above).
+- The pause between the two attempts is visible: a plain-English line on
+  both devices, and a distinct waiting-to-retry state with the time left
+  in `postqpn status`.
 - The relay on a VPS (owner's choice of provider; any small Linux VM):
   `hard:hard` connects in the lab, and two real hard-NAT networks connect.
 - Exit node: a Linux exit, with the client's public IP equal to the exit's.

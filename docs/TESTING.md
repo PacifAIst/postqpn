@@ -205,6 +205,13 @@ Simulates NAT routers with Linux network namespaces and pairs two peers
 through every combination. It has no Internet access: it runs its own two
 STUN servers (`tools/natlab-stun`, test tooling only).
 
+**Pairing modes covered** (since 2026-11-27): text codes (the default),
+static-file pairing through a plain web folder (`NATLAB_INVITE=file`), and
+the probe order the mailbox will use (`NATLAB_ORDER_SIGNAL=1`, with a
+test-only stand-in for the mailbox until it exists). The claim "only
+mailbox mode gets the automatic retry" is therefore checked in the lab for
+both modes without a mailbox ("Probe order: the P2 lab test", below).
+
 **CI runs it on every push** (job `natlab` on a GitHub Ubuntu runner, with
 `sudo`): the full matrix, checked against the theory below by
 `tools/natlabcheck.py`, then the tunnel session of section 6 with a packet
