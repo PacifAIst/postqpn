@@ -52,13 +52,14 @@
 # instead of a PQN1 text code. Probing is the same in both modes.
 #
 # NATLAB_ORDER_SIGNAL=1 gives both devices a signal channel for the probe
-# order (docs/PHASE4.md P2: attempt 1 inviter first, a quiet pause, attempt
-# 2 joiner first): files go1/go2 in a folder both namespaces see
-# (--test-order-signal), a test-only stand-in for the mailbox. The result
-# says which attempt connected, and whether a failure gave the role-swap
-# hint.
+# order (docs/PHASE4.md P2: the inviter probes first, then posts go1; the
+# joiner waits for it): a file go1 in a folder both namespaces see
+# (--test-order-signal), a test-only stand-in for the mailbox. The retry in
+# the opposite order is parked (2026-11-27). A failed row says
+# "[role-swap hint]" when the exit-5 message suggested swapping the roles.
 #
-# NATLAB_DIAG=DIR (one-off diagnostics, P2 mirror cell, docs/PROGRESS.md):
+# NATLAB_DIAG=DIR (one-off diagnostics of the parked P2 retry, run once on
+# 2026-11-27, docs/PROGRESS.md; its moments assume the retry, git 69d0131):
 # at five moments of the probe order (before, after attempt 1, end of the
 # pause, early in attempt 2, after attempt 2) the UDP connection tables of
 # both home routers and both carrier NATs go to DIR; at the first, second
@@ -335,7 +336,7 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
     rm -rf "$WORK/order" && mkdir -p "$WORK/order"
     flags+=(--test-order-signal "$WORK/order")
-    extra=120 # attempt 1, the pause and attempt 2
+    extra=40 # the joiner waits for go1, then the one attempt
     expires=10m
   fi
   local mode=(--text) codere='PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}'
@@ -382,17 +383,13 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   timeout 10 tail --pid=$pid_b -f /dev/null || ip netns pids pq-host-b | xargs -r kill -9 2>/dev/null || true
   wait $pid_b 2>/dev/null || true
   exec 3>&-
-  local verdict_a verdict_b path result hint="" attempt=""
+  local verdict_a verdict_b path result hint=""
   verdict_a=$(grep -oE '\((easy|hard or symmetric) NAT\)|no NAT' "$out_a" | head -1 || true)
   verdict_b=$(grep -oE '\((easy|hard or symmetric) NAT\)|no NAT' "$out_b" | head -1 || true)
   path=$(grep -oE 'Direct path found \([^)]+\)' "$out_a" | head -1 | sed 's/Direct path found //' || true)
   if grep -q 'roles swapped' "$out_a"; then hint=" [role-swap hint]"; fi
-  if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
-    attempt=" in attempt 1"
-    if grep -q 'Second attempt' "$out_a"; then attempt=" in attempt 2"; fi
-  fi
   if [ $rc_a -eq 0 ] && grep -q 'Post-quantum key established' "$out_a"; then
-    result="connected ${path}${attempt} PQ ✔ safety $(grep -oE '[0-9]{3} [0-9]{3}' "$out_a" | head -1)"
+    result="connected ${path} PQ ✔ safety $(grep -oE '[0-9]{3} [0-9]{3}' "$out_a" | head -1)"
   else
     result="no connection (exit $rc_a)${hint}: $(grep -E '✖ ' "$out_a" | head -1 | sed 's/^✖ //')"
   fi
@@ -504,7 +501,7 @@ if [ "${NATLAB_PASTE_DELAY:-0}" -gt 0 ]; then
 fi
 echo "Invite: ${NATLAB_INVITE:-text} (NATLAB_INVITE)"
 if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
-  echo "Probe order: signal channel (NATLAB_ORDER_SIGNAL=1, test-only stand-in for the mailbox: attempt 1 inviter first, then joiner first)"
+  echo "Probe order: signal channel (NATLAB_ORDER_SIGNAL=1, test-only stand-in for the mailbox: the inviter goes first)"
 fi
 for v in NATLAB_ACCESS_HOPS_A NATLAB_ACCESS_HOPS_B NATLAB_ISP_HOPS_A NATLAB_ISP_HOPS_B NATLAB_CGN_ACCEPTS NATLAB_PRE_TTL; do
   if [ -n "${!v:-}" ]; then echo "$v=${!v}"; fi

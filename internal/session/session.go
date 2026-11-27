@@ -74,8 +74,7 @@ type Timing struct {
 	CloseRepeat    int
 	CloseSpacing   time.Duration
 	PingDataLength int
-	OrderAttempt   time.Duration // probe order (order.go): length of one attempt
-	OrderQuiet     time.Duration // probe order: the pause between the two attempts
+	OrderAttempt   time.Duration // probe order (order.go): how long the inviter-first attempt probes
 }
 
 // DefaultTiming returns the values of docs/PROTOCOL.md section 13.
@@ -96,7 +95,6 @@ func DefaultTiming() Timing {
 		CloseSpacing:   100 * time.Millisecond,
 		PingDataLength: 16,
 		OrderAttempt:   30 * time.Second,
-		OrderQuiet:     60 * time.Second,
 	}
 }
 
@@ -494,7 +492,7 @@ func (s *Session) lock(p punch.Path, now time.Time) {
 }
 
 func (s *Session) tick(now time.Time) error {
-	if s.state == StateFindingPath && s.order.attempt != 0 {
+	if s.state == StateFindingPath && s.order.on {
 		if err := s.orderTick(now); err != nil {
 			return err
 		}
@@ -819,8 +817,8 @@ func (s *Session) noPath() *ui.Problem {
 	if s.peer.OwnNAT == bundle.NATHard && s.peer.PeerNAT == bundle.NATHard {
 		return ui.NoPath(true)
 	}
-	if s.order.attempt == 0 && s.probes.In == 0 && s.probes.Replies == 0 && s.probes.Unreadable == 0 {
-		return ui.NoPathSwapRoles(s.peer.Inviter) // with a probe order, both orders were tried already
+	if s.probes.In == 0 && s.probes.Replies == 0 && s.probes.Unreadable == 0 {
+		return ui.NoPathSwapRoles(s.peer.Inviter) // mailbox mode too: its retry is parked (order.go)
 	}
 	return ui.NoPath(false)
 }

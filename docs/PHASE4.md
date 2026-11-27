@@ -148,6 +148,18 @@ an IPv6 path outranks IPv4 (5.4).
 
 ### P2. Mailbox (`extras/mailbox.php`), with automatic probe-order retry
 
+**Decision (owner, 2026-11-27): the retry is parked; the mailbox ships
+with the inviter-first attempt only.** In the NAT lab the inviter-first,
+causal order connected the T1 order 20 of 20 times; the opposite-order
+retry connected the mirror case only 7 of 20 times, even with the causal
+order. So mailbox mode removes the manual workaround for the T1 order, and
+for the mirror order it relies on the role-swap hint, as static-file and
+text pairing do; the relay (P3) is the general fix. The retry's design
+stays in PROTOCOL.md 8.5 for whoever picks it up (code in git at 69d0131).
+**The mailbox is not blocked by the retry: an attempt-1-only mailbox is a
+shippable state.** Where the text below describes the retry (steps 3 and
+4, the pause), it is history; the lab table and section 7 are updated.
+
 **Server.** One PHP file (about 150 lines) on the inviter's own shared
 hosting, storing files in a directory next to it.
 
@@ -217,17 +229,15 @@ credited the T1 order to attempt 2):
 | T1 order: failing network on the **inviter's** side | Mailbox, no role swap, no TTL change | Connects in attempt 1 (inviter first) |
 | | Static file (invite downloaded from a plain web folder) | Exit 5, and the output contains the role-swap hint |
 | | Text codes (`--text`) | Exit 5, and the output contains the role-swap hint |
-| Mirror: failing network on the **joiner's** side | Mailbox | Attempt 1 fails, then connects in **attempt 2** (the opposite-order retry, after the 60 s quiet pause) |
+| Mirror: failing network on the **joiner's** side | Mailbox | ~~Connects in attempt 2 (the retry)~~ **Since 2026-11-27 (retry parked): exit 5 with the role-swap hint** |
 | | Static file, text codes | Connect (joiner first is their own order) |
 
-The two exit-5 rows are asserted, not just observed: a later change that
-silently gives static-file or text mode a retry, or drops the hint, fails
-the test, and the coverage statement below must then be revised on
-purpose. The mailbox's attempt number is asserted as well, so the retry
-is shown to do the work in the mirror case. The test's own comment states
-the same coverage, so the claim "only mailbox mode removes the manual
-workaround" lives in the code that checks it. CI runs it in the `natlab`
-job as a gate.
+The exit-5 rows are asserted, not just observed: a later change that
+silently gives a mode a retry, or drops the hint, fails the test, and the
+coverage statement below must then be revised on purpose. The test's own
+comment states the same coverage, so the claim lives in the code that
+checks it. CI runs it in `natlab-order.yml`, a required gate on every
+push, which also repeats the T1-order mailbox cell 20 times.
 
 **Order of work.** The probe-order logic comes first: attempt 1
 inviter-first, 60 s quiet, attempt 2 joiner-first, all within one session
@@ -248,7 +258,8 @@ or kept as a clearly test-only lab tool is decided and written down when
 P2 closes; it must never be what makes mailbox mode work.
 
 **The pause must not look like a hang (owner, 2026-11-27; brief section
-8).** In mailbox mode both devices are silent for 60 s between the
+8). Moot while the retry is parked; it applies again if a retry returns.**
+In mailbox mode both devices are silent for 60 s between the
 attempts. Both terminals then show a plain-English line, for example
 `First attempt didn't connect. Trying again in 60 s, with the other device
 sending first…`, and `postqpn status` shows a distinct waiting-to-retry
@@ -360,11 +371,14 @@ messages above suffice.
 **Order of work (owner):** port mapping → daemon split (with D1) → **P2 →
 P3 → P1 → P4**.
 
-**Coverage after P2 ships (honest statement):** only mailbox mode gets the
-automatic probe-order retry. Static-file pairings (any web space without
-PHP) and text-code pairings still rely on the role-swap hint for the T1
-case. Users on PHP-less hosting will still see "try again with the roles
-swapped" on networks like the owner's.
+**Coverage after P2 ships (honest statement, revised 2026-11-27 with the
+retry parked):** mailbox mode fixes the T1 order automatically (the
+inviter goes first). Static-file pairings (any web space without PHP) and
+text-code pairings still rely on the role-swap hint for the T1 order; in
+the mirror order (the joiner's network takes early packets) every mode,
+mailbox included, relies on it. Users on PHP-less hosting will still see
+"try again with the roles swapped" on networks like the owner's. The relay
+(P3) is the general fix.
 
 ### The questions as they were asked
 
@@ -383,9 +397,9 @@ swapped" on networks like the owner's.
 - **Relay:** a relay namespace on the lab's Internet; `hard:hard` through
   the relay must connect, and so must the T1 topology.
 - **Mailbox:** `php -S` serves `extras/mailbox.php` in CI. Mailbox mode on
-  the T1 topology must connect through the automatic order retry, with no
-  role swap and no TTL; static-file and text modes on the same topology
-  must still end in exit 5 with the role-swap hint (P2, "Lab test").
+  the T1 topology must connect (the inviter goes first), with no role swap
+  and no TTL; static-file and text modes on the same topology must still
+  end in exit 5 with the role-swap hint (P2, "Lab test").
 - **Exit node:** a lab host behind the client reaches an "Internet" address
   through the exit peer.
 
@@ -406,9 +420,9 @@ website (Phase 5).
 - P2's lab test (`natlab-order.yml`, all six cells) green **with the real
   mailbox** driving the order logic, not the test-only file signal (the
   scaffold, P2 above).
-- The pause between the two attempts is visible: a plain-English line on
-  both devices, and a distinct waiting-to-retry state with the time left
-  in `postqpn status`.
+- ~~The pause between the two attempts is visible~~ (moot since the retry
+  was parked on 2026-11-27; it returns with any retry: a plain-English
+  line on both devices and a waiting-to-retry state in `postqpn status`).
 - The relay on a VPS (owner's choice of provider; any small Linux VM):
   `hard:hard` connects in the lab, and two real hard-NAT networks connect.
 - Exit node: a Linux exit, with the client's public IP equal to the exit's.

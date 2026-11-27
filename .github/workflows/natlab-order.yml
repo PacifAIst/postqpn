@@ -3,19 +3,19 @@
 # T1-like topology and on its mirror, in three pairing modes. "mailbox" is
 # the test-only file signal standing in for the mailbox until it exists
 # (--test-order-signal). Each cell must give the result the PHASE4.md table
-# requires, so the coverage statement ("only mailbox mode removes the
-# manual workaround") is tested:
+# requires, so the coverage statement is tested:
 #   T1 order (the inviter's network takes early packets):
-#     mailbox connects in attempt 1; text and static file end in exit 5
+#     mailbox connects (inviter first); text and static file end in exit 5
 #     with the role-swap hint.
 #   Mirror (the joiner's network takes early packets):
-#     mailbox connects in attempt 2 (the opposite-order retry); text and
-#     static file connect (joiner first is their own order).
-# A required gate on every push (owner, 2026-11-27). The job "repeat" runs
-# the two mailbox cells 20 times each (10 shards of 2), because the probe
-# order was a race before the causal-order rule (PROTOCOL.md 8.5): every
-# repeat must give the required result, so the order cannot silently
-# regress.
+#     mailbox ends in exit 5 with the role-swap hint (its retry is parked,
+#     2026-11-27); text and static file connect (joiner first is their own
+#     order).
+# So mailbox mode removes the manual workaround for the T1 order; for the
+# mirror order every mode relies on the role-swap hint (the Phase 4 relay
+# is the general fix). A required gate on every push (owner, 2026-11-27).
+# The job "repeat" runs the T1-order mailbox cell 20 times (5 shards of 4):
+# it must connect every time, so the probe order cannot silently regress.
 name: natlab-order
 
 on:
@@ -37,7 +37,7 @@ jobs:
           - name: t1-order-mailbox
             cell: cgnat-eif:cgnat
             env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 NATLAB_ORDER_SIGNAL=1
-            expect: "in attempt 1 PQ"
+            expect: "| connected ("
           - name: t1-order-text
             cell: cgnat-eif:cgnat
             env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
@@ -49,7 +49,7 @@ jobs:
           - name: mirror-mailbox
             cell: cgnat:cgnat-eif
             env: NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 NATLAB_ORDER_SIGNAL=1
-            expect: "in attempt 2 PQ"
+            expect: "no connection (exit 5) [role-swap hint]"
           - name: mirror-text
             cell: cgnat:cgnat-eif
             env: NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
@@ -95,15 +95,15 @@ jobs:
           path: out/
           retention-days: 90
 
-  # The two mailbox cells, repeated: T1 order must connect in attempt 1 and
-  # the mirror in attempt 2, every time (10 shards × 2 = 20 runs per cell).
+  # The T1-order mailbox cell, repeated: it must connect every time
+  # (5 shards × 4 = 20 runs).
   repeat:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5]
     defaults:
       run:
         shell: bash
@@ -122,24 +122,20 @@ jobs:
           mkdir -p natbin out
           CGO_ENABLED=0 go build -o natbin/postqpn ./cmd/postqpn
           CGO_ENABLED=0 go build -o natbin/natlab-stun ./tools/natlab-stun
-      - name: shard ${{ matrix.shard }}, T1 order and mirror, twice each
+      - name: shard ${{ matrix.shard }}, T1-order mailbox cell, four times
         run: |
           t1="NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2"
-          mirror="NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2"
           bins="POSTQPN_BIN=$PWD/natbin/postqpn NATLAB_STUN_BIN=$PWD/natbin/natlab-stun"
           fail=0
-          for r in 1 2; do
-            for cell in t1 mirror; do
-              if [ "$cell" = t1 ]; then cellenv=$t1 nat=cgnat-eif:cgnat want="in attempt 1 PQ"; else cellenv=$mirror nat=cgnat:cgnat-eif want="in attempt 2 PQ"; fi
-              dir="out/$cell-${{ matrix.shard }}-$r"
-              mkdir -p "$dir"
-              sudo env $cellenv $bins NATLAB_ORDER_SIGNAL=1 NATLAB_PASTE_DELAY=20 NATLAB_KEEP="$PWD/$dir" \
-                bash scripts/natlab.sh "$nat" > "$dir/matrix.md" 2>&1 || true
-              row=$(grep '^| cgnat' "$dir/matrix.md" || echo "| no result row |")
-              verdict=FAIL
-              if grep -qF -- "$want" <<<"$row"; then verdict=PASS; else fail=1; fi
-              echo "$verdict $cell shard ${{ matrix.shard }} run $r: $row" | tee -a out/results.txt
-            done
+          for r in 1 2 3 4; do
+            dir="out/t1-${{ matrix.shard }}-$r"
+            mkdir -p "$dir"
+            sudo env $t1 $bins NATLAB_ORDER_SIGNAL=1 NATLAB_PASTE_DELAY=20 NATLAB_KEEP="$PWD/$dir" \
+              bash scripts/natlab.sh cgnat-eif:cgnat > "$dir/matrix.md" 2>&1 || true
+            row=$(grep '^| cgnat' "$dir/matrix.md" || echo "| no result row |")
+            verdict=FAIL
+            if grep -qF -- "| connected (" <<<"$row"; then verdict=PASS; else fail=1; fi
+            echo "$verdict t1 shard ${{ matrix.shard }} run $r: $row" | tee -a out/results.txt
           done
           sudo chown -R "$(id -u):$(id -g)" out
           { echo "## Shard ${{ matrix.shard }}"; echo; echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -5,6 +5,20 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 4, P2: probe order for the mailbox (2026-11-27, not shipped yet)
+
+- With a signal channel (the coming mailbox; today a test-only file
+  signal), the inviter probes first: it sends its first probe, then posts
+  `go1`, and the joiner waits for it (PROTOCOL.md 8.5, row P2). This fixes
+  the owner's T1 failure in the lab (20 of 20 runs). No wire change.
+- The opposite-order retry was built, tested and parked: it connected the
+  mirror order in only 7 of 20 lab runs. That order relies on the
+  role-swap hint in every mode; the relay (P3) is the general fix.
+- NAT lab: static-file pairing through a lab web folder
+  (`NATLAB_INVITE=file`), the order signal (`NATLAB_ORDER_SIGNAL=1`),
+  one-off diagnostics (`NATLAB_DIAG`, `tools/natlab_stunprobe.py`).
+  `natlab-order.yml` is a required gate on every push.
+
 ### T3 passed; codes pasted from a messenger (2026-11-27)
 
 - Owner test T3 passed: two physical Windows PCs, a tunnel through Wintun

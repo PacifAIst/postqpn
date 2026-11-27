@@ -511,31 +511,31 @@ test-only signal (`--test-order-signal`), until the mailbox
 (docs/PHASE4.md P2) provides the signal channel. Static-file and text
 pairing have no signal channel and keep section 8.4 unchanged.
 
-When the two devices share a signal channel (the mailbox's `go1` and `go2`
-slots), the order of the first probes is no longer left to when a person
-pastes a code:
+When the two devices share a signal channel (the mailbox's `go1` slot),
+the order of the first probes is no longer left to when a person pastes a
+code. **The inviter goes first:**
 
-1. **Attempt 1, inviter first.** The inviter starts probing (8.4) and posts
-   `go1`. The joiner sends no PROBE of its own until it sees `go1` or
-   receives an authenticated PROBE from the inviter; then it probes.
-2. **Pause.** If a side has no working path `ORDER_ATTEMPT` after its
-   attempt started, it pauses for `ORDER_QUIET` and sends no PROBE of its
-   own. **During the pause an incoming PROBE is answered with a PROBE_REPLY
-   but starts nothing**: it may be a late probe of the other device's
-   attempt 1. **Only `go2` (for the inviter) or the end of the pause (for
-   the joiner) starts attempt 2.** (A PROBE_REPLY to one of the side's
-   own earlier probes still makes a path work and can lock it, as in 8.4.)
-3. **Attempt 2, joiner first.** At the end of its pause the joiner probes
-   and posts `go2`; the inviter starts probing when it sees `go2`.
-4. No working path `ORDER_ATTEMPT` after attempt 2 started → exit 5,
-   without the role-swap suggestion (both orders were tried).
-
-**Causal order: the device that goes first sends its first PROBE, then
-posts its signal.** Attempt 1 is causal too since 2026-11-27: the inviter
-posts `go1` after its first PROBE.
+1. The inviter starts probing (8.4) and posts `go1`. **Causal order: it
+   sends its first PROBE, then posts its signal.**
+2. The joiner sends no PROBE of its own until it sees `go1` or receives an
+   authenticated PROBE from the inviter; then it probes.
+3. No working path `ORDER_ATTEMPT` after a side started probing → exit 5,
+   with the role-swap suggestion when nothing came back, as in static and
+   text pairing.
 
 Every authenticated PROBE is answered at all times, as in 8.4. No message
 and no byte on the wire changes; only when each side sends its own probes.
+
+**Parked: the opposite-order retry** (owner, 2026-11-27; kept for whoever
+picks it up, code in git history at 69d0131). After a failed first
+attempt, both devices pause for `ORDER_QUIET` without probes of their own;
+during the pause an incoming PROBE is answered but starts nothing; then
+the joiner sends its first PROBE, posts `go2`, and the inviter starts when
+it sees `go2`. In the NAT lab it connected the mirror case (the joiner's
+network takes early packets) in only 7 of 20 runs, so it is not part of
+the protocol. Until a retry is proven, the mirror order relies on the
+role-swap suggestion in every pairing mode, and the Phase 4 relay is the
+general fix.
 
 ## 9. Post-quantum PSK pump
 
@@ -920,7 +920,7 @@ attempt, and each new attempt needs a new, human-visible invite.
 | Probe burst | every 150 ms for 15 s |
 | Probe slow phase | every 2 s |
 | Inviter probe deadline after reply | 60 s |
-| `ORDER_ATTEMPT` / `ORDER_QUIET` (mailbox mode, section 8.5) | 30 s / 60 s |
+| `ORDER_ATTEMPT` (mailbox mode, section 8.5) | 30 s (`ORDER_QUIET` 60 s belongs to the parked retry) |
 | `PATH_SETTLE` | 300 ms |
 | STUN retransmissions | 0, 0.5, 1.5, 3.5 s; give up at 7.5 s |
 | STUN mapping refresh while waiting | 20 s |
@@ -1151,7 +1151,7 @@ number 15 is not reused: it was the pre-contact TTL row, reverted on
 
 | # | Before | Change | Why |
 |---|---|---|---|
-| P2 (part 1, probe order) | Section 8.4 only: the joiner probes from the start, so the order depends on when a person pastes the reply | Section 8.5, mailbox mode only: attempt 1 inviter first, a pause of `ORDER_QUIET` without own probes, attempt 2 joiner first; exit 5 only after both, without the role-swap suggestion. **During the pause an incoming PROBE is answered but starts nothing; only `go2` (inviter) or the end of the pause (joiner) starts attempt 2** (2026-11-27). **Causal order: the device that goes first sends its first PROBE, then posts its signal, in both attempts** (2026-11-27). No wire-format change | T1: some networks mishandle the joiner's early probes, so the order decides (docs/TESTING.md section 5). The pause rule came from a bug: a late PROBE of the joiner's attempt 1 started the inviter's attempt 2 at once, skipping the pause (`TestProbeOrderPauseIgnoresLateProbes`, which fails every time without the rule). The causal order replaced a race: posting the signal and probing at the same moment let the other device's first packet arrive first (the lab's attempt 2 once won by 14 ms). **In progress, not shipped:** behind a test-only signal until the mailbox exists. NAT lab: the T1 order connects in attempt 1; the mirror case (attempt 2) is not yet proven |
+| P2 (part 1, probe order) | Section 8.4 only: the joiner probes from the start, so the order depends on when a person pastes the reply | Section 8.5, mailbox mode only: **the inviter goes first; causal order: it sends its first PROBE, then posts `go1`**; the joiner waits for `go1` or the inviter's PROBE. One attempt of `ORDER_ATTEMPT`; exit 5 with the role-swap suggestion when nothing came back, as in static and text pairing. The opposite-order retry is **parked** (2026-11-27; design kept in 8.5). No wire-format change | T1: some networks mishandle the joiner's early probes, so the order decides (docs/TESTING.md section 5). NAT lab: the T1 order connected 20 of 20 runs with the inviter-first, causal order (on 69d0131, whose first attempt is the one kept; the `natlab-order` gate repeats it on every push). The retry connected the mirror case in only 7 of 20 runs even with the causal order, so the owner parked it; the relay (P3) is the general fix. **In progress, not shipped:** behind a test-only signal until the mailbox exists |
 
 ## 16. Open questions (no external review planned; kept for any future reader)
 

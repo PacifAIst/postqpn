@@ -35,12 +35,6 @@ func newMemSignal() *memSignal {
 	return &memSignal{posted: map[int]time.Time{}, seq: map[int]int64{}, ch: map[int]chan struct{}{}}
 }
 
-func (m *memSignal) seqOf(a int) int64 {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.seq[a]
-}
-
 func (m *memSignal) chLocked(a int) chan struct{} {
 	if m.ch[a] == nil {
 		m.ch[a] = make(chan struct{})
@@ -77,10 +71,15 @@ func (m *memSignal) at(a int) (time.Time, bool) {
 	return t, ok
 }
 
+func (m *memSignal) seqOf(a int) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.seq[a]
+}
+
 func orderTiming() Timing {
 	tm := SelftestTiming()
 	tm.OrderAttempt = time.Second
-	tm.OrderQuiet = 1500 * time.Millisecond
 	return tm
 }
 
@@ -100,24 +99,13 @@ func (l *probeLog) note(d []byte) {
 	}
 }
 
-// lastBefore returns the time of the last probe sent before event seq.
-func (l *probeLog) lastBefore(seq int64) (time.Time, bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for i := len(l.seqs) - 1; i >= 0; i-- {
-		if l.seqs[i] < seq {
-			return l.times[i], true
-		}
-	}
-	return time.Time{}, false
-}
-
-func (l *probeLog) between(a, b time.Time) int {
+// countBefore counts the probes sent before event seq.
+func (l *probeLog) countBefore(seq int64) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n := 0
-	for _, t := range l.times {
-		if t.After(a) && t.Before(b) {
+	for _, s := range l.seqs {
+		if s < seq {
 			n++
 		}
 	}
@@ -125,8 +113,8 @@ func (l *probeLog) between(a, b time.Time) int {
 }
 
 // TestProbeOrderInviterFirst: with a signal channel the joiner sends no
-// probe of its own before the inviter has started, and a healthy pair
-// connects in attempt 1.
+// probe of its own before go1, the inviter sends its first probe before
+// posting go1 (causal order, PROTOCOL.md 8.5), and a healthy pair connects.
 func TestProbeOrderInviterFirst(t *testing.T) {
 	sig := newMemSignal()
 	var outA, outB syncBuffer
@@ -139,111 +127,49 @@ func TestProbeOrderInviterFirst(t *testing.T) {
 	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
 		t.Fatalf("A: %v, B: %v\n%s\n%s", errA, errB, outA.String(), outB.String())
 	}
-	go1, ok := sig.at(1)
-	if !ok || logB.between(time.Time{}, go1) != 0 {
-		t.Fatalf("go1 posted %v; joiner probes before it: %d", ok, logB.between(time.Time{}, go1))
+	if _, ok := sig.at(1); !ok {
+		t.Fatal("go1 was never posted")
 	}
-	// Causal order (PROTOCOL.md 8.5): the inviter's first probe precedes go1.
-	if _, ok := logA.lastBefore(sig.seqOf(1)); !ok {
+	if n := logB.countBefore(sig.seqOf(1)); n != 0 {
+		t.Fatalf("the joiner sent %d probes before go1", n)
+	}
+	if logA.countBefore(sig.seqOf(1)) == 0 {
 		t.Fatal("go1 was posted before the inviter's first probe")
-	}
-	if _, ok := sig.at(2); ok || strings.Contains(outA.String()+outB.String(), "Second attempt") {
-		t.Fatalf("a second attempt in a healthy pair:\n%s\n%s", outA.String(), outB.String())
 	}
 	if !strings.Contains(outB.String(), "Waiting for the other device to send first") {
 		t.Fatalf("joiner:\n%s", outB.String())
 	}
 }
 
-// TestProbeOrderRetryConnects is the mirror case of docs/PHASE4.md P2: the
-// joiner's network eats everything the inviter sends until the joiner has
-// sent first. Attempt 1 (inviter first) fails, both devices stay quiet,
-// and attempt 2 (joiner first) connects.
-func TestProbeOrderRetryConnects(t *testing.T) {
+// TestProbeOrderMirrorGivesSwapHint is the mirror case of docs/PHASE4.md
+// P2: everything the inviter sends is lost (the joiner's network takes the
+// early packets). With the retry parked, mailbox mode ends like static and
+// text pairing: exit 5 after the one attempt, and the joiner, which heard
+// nothing, is told to swap the roles. No second attempt is made.
+func TestProbeOrderMirrorGivesSwapHint(t *testing.T) {
 	sig := newMemSignal()
-	tm := orderTiming()
 	var outA, outB syncBuffer
-	var logA, logB probeLog
-	dropA := func(d []byte) bool {
-		logA.note(d)
-		_, joinerFirst := sig.at(2)
-		return !joinerFirst
-	}
-	done := func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= 2 }
-	sa, sb := pairInProcess(t, tm,
-		Config{Until: done, Order: sig, Out: ui.NewPrinter(&outA), dropOut: dropA},
-		Config{Order: sig, Out: ui.NewPrinter(&outB), dropOut: func(d []byte) bool { logB.note(d); return false }})
-	errA, errB := runBoth(sa, sb)
-	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
-		t.Fatalf("A: %v, B: %v\n%s\n%s", errA, errB, outA.String(), outB.String())
-	}
-	for _, want := range []string{"No direct path in the first attempt", "Second attempt: the other device sends first"} {
-		if !strings.Contains(outA.String(), want) {
-			t.Fatalf("inviter lacks %q:\n%s", want, outA.String())
-		}
-	}
-	if !strings.Contains(outB.String(), "Second attempt: this device sends first") {
-		t.Fatalf("joiner:\n%s", outB.String())
-	}
-	// The pause is quiet: neither device sends a probe of its own.
-	go2, _ := sig.at(2)
-	// Causal order (PROTOCOL.md 8.5): the joiner's first attempt-2 probe
-	// precedes go2. Its last probe before go2 must be that one, not one of
-	// attempt 1, which ended a whole pause earlier.
-	if last, ok := logB.lastBefore(sig.seqOf(2)); !ok || go2.Sub(last) > 200*time.Millisecond {
-		t.Fatalf("go2 was posted before the joiner's first attempt-2 probe (last probe %v before go2)", go2.Sub(last))
-	}
-	from, to := go2.Add(-tm.OrderQuiet+300*time.Millisecond), go2.Add(-100*time.Millisecond)
-	if n := logA.between(from, to) + logB.between(from, to); n != 0 {
-		t.Fatalf("%d probes during the pause", n)
-	}
-}
-
-// TestProbeOrderPauseIgnoresLateProbes: the joiner starts 300 ms after the
-// inviter, so its attempt 1 is still running when the inviter's pause
-// begins. Those late probes are answered but must not start the inviter's
-// attempt 2: only go2 does (PROTOCOL.md 8.5). Before that rule the inviter
-// skipped its pause, ran attempt 2 while its packets were still lost, and
-// gave up before the joiner's attempt 2 (CI, race detector on macOS,
-// 2026-11-27). This test fails every time without the rule.
-func TestProbeOrderPauseIgnoresLateProbes(t *testing.T) {
-	sig := newMemSignal()
-	tm := orderTiming()
-	var outA, outB syncBuffer
-	var logA probeLog
-	dropA := func(d []byte) bool {
-		logA.note(d)
-		_, joinerFirst := sig.at(2)
-		return !joinerFirst
-	}
-	done := func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= 2 }
-	sa, sb := pairInProcess(t, tm,
-		Config{Until: done, Order: sig, Out: ui.NewPrinter(&outA), dropOut: dropA},
+	all := func([]byte) bool { return true }
+	sa, sb := pairInProcess(t, orderTiming(),
+		Config{Order: sig, Out: ui.NewPrinter(&outA), dropOut: all},
 		Config{Order: sig, Out: ui.NewPrinter(&outB)})
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	ca, cb := make(chan error, 1), make(chan error, 1)
-	startA := time.Now()
-	go func() { ca <- sa.Run(ctx) }()
-	time.Sleep(300 * time.Millisecond) // the joiner's attempt 1 overlaps the inviter's pause
-	go func() { cb <- sb.Run(ctx) }()
-	errA, errB := <-ca, <-cb
-	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
-		t.Fatalf("A: %v, B: %v\n%s\n%s", errA, errB, outA.String(), outB.String())
+	errA, errB := runBoth(sa, sb)
+	var pa, pb *ui.Problem
+	if !errors.As(errA, &pa) || pa.Code != ui.CodeNoPath || !errors.As(errB, &pb) || pb.Code != ui.CodeNoPath {
+		t.Fatalf("A: %v, B: %v", errA, errB)
 	}
-	if sa.probes.In == 0 {
-		t.Fatal("the joiner's late probes never reached the inviter: the test proves nothing")
+	if !strings.Contains(pb.Do, "roles swapped: run `postqpn invite` on this device") {
+		t.Fatalf("joiner: %q", pb.Do)
 	}
-	// From the end of its attempt 1 until go2 the inviter sends no probe.
-	go2, _ := sig.at(2)
-	if n := logA.between(startA.Add(tm.OrderAttempt+150*time.Millisecond), go2.Add(-50*time.Millisecond)); n != 0 {
-		t.Fatalf("the inviter sent %d probes during its pause\n%s", n, outA.String())
+	if _, ok := sig.at(2); ok || strings.Contains(outA.String()+outB.String(), "attempt") {
+		t.Fatalf("a second attempt was made:\n%s\n%s", outA.String(), outB.String())
 	}
 }
 
-// TestProbeOrderBothFail: when neither order works the session ends with
-// exit 5, and without the role-swap hint, since both orders were tried.
-func TestProbeOrderBothFail(t *testing.T) {
+// TestProbeOrderOneAttempt: a lone device with an unreachable peer probes
+// for one attempt (OrderAttempt) and ends with exit 5 and the role-swap
+// hint; the inviter posts go1, the joiner never posts anything.
+func TestProbeOrderOneAttempt(t *testing.T) {
 	for _, inviter := range []bool{true, false} {
 		m, err := mux.Listen(mux.Options{Loopback: true})
 		if err != nil {
@@ -253,7 +179,8 @@ func TestProbeOrderBothFail(t *testing.T) {
 		own[0], peer[0] = 1, 2
 		sig := newMemSignal()
 		var out syncBuffer
-		s, err := New(Config{Mux: m, Timing: orderTiming(), Order: sig, Out: ui.NewPrinter(&out)}, Peer{
+		tm := orderTiming()
+		s, err := New(Config{Mux: m, Timing: tm, Order: sig, Out: ui.NewPrinter(&out)}, Peer{
 			Inviter: inviter, OwnWG: own, PeerWG: peer,
 			PeerCandidates: []bundle.Candidate{{Kind: bundle.CandLAN, Addr: netip.MustParseAddrPort("127.0.0.1:9")}},
 			ProbeDeadline:  time.Now().Add(20 * time.Second),
@@ -262,29 +189,26 @@ func TestProbeOrderBothFail(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Play the other device's part of the signal.
-		go func() {
-			if !inviter {
-				_ = sig.Post(context.Background(), 1)
-				return
-			}
-			for !strings.Contains(out.String(), "No direct path in the first attempt") {
-				time.Sleep(20 * time.Millisecond)
-			}
-			_ = sig.Post(context.Background(), 2)
-		}()
+		if !inviter {
+			_ = sig.Post(context.Background(), 1) // the inviter's part
+		}
+		start := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		err = s.Run(ctx)
 		cancel()
 		m.Close()
 		var p *ui.Problem
-		if !errors.As(err, &p) || p.Code != ui.CodeNoPath || strings.Contains(p.Do, "roles swapped") {
+		if !errors.As(err, &p) || p.Code != ui.CodeNoPath || !strings.Contains(p.Do, "roles swapped") {
 			t.Fatalf("inviter=%v: %v\n%s", inviter, err, out.String())
 		}
-		own1, _ := sig.at(1)
-		own2, _ := sig.at(2)
-		if own1.IsZero() || own2.IsZero() || !strings.Contains(out.String(), "Second attempt") {
-			t.Fatalf("inviter=%v: go1 %v, go2 %v\n%s", inviter, own1, own2, out.String())
+		if d := time.Since(start); d > tm.OrderAttempt+2*time.Second {
+			t.Fatalf("inviter=%v: took %v, more than one attempt", inviter, d)
+		}
+		if _, ok := sig.at(1); !ok {
+			t.Fatalf("inviter=%v: no go1", inviter)
+		}
+		if _, ok := sig.at(2); ok {
+			t.Fatalf("inviter=%v: go2 posted", inviter)
 		}
 	}
 }

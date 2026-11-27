@@ -376,30 +376,40 @@ with this PC as inviter and connected with the roles swapped; see section
 
 ### Probe order: the P2 lab test (added 2026-11-27)
 
-The mailbox (docs/PHASE4.md, P2) decides who probes first: attempt 1
-inviter first, a 60 s quiet pause, attempt 2 joiner first. The session
-logic exists before the mailbox does, driven by a test-only signal:
-`--test-order-signal DIR` (files `go1`/`go2` in a folder both lab
+The mailbox (docs/PHASE4.md, P2) decides who probes first: the inviter,
+causally (it sends its first probe, then posts `go1`; PROTOCOL.md 8.5).
+The session logic exists before the mailbox does, driven by a test-only
+signal: `--test-order-signal DIR` (a file `go1` in a folder both lab
 namespaces see). Two lab knobs:
 
-- `NATLAB_ORDER_SIGNAL=1`: both devices get that signal. The result row
-  says `in attempt 1` or `in attempt 2`.
+- `NATLAB_ORDER_SIGNAL=1`: both devices get that signal.
 - `NATLAB_INVITE=file`: static-file pairing through a plain web folder
   (python3's `http.server` on 198.18.100.3) instead of a text code. A
   failed row says `[role-swap hint]` when the exit-5 message suggested
   swapping the roles.
 
-`NATLAB_DIAG=DIR` (one-off, `.github/workflows/natlab-diag.yml`) adds
-connection-table snapshots of both home routers and both carrier NATs at
-five moments of the probe order, fresh STUN queries from B's own port
+`NATLAB_DIAG=DIR` (one-off, `.github/workflows/natlab-diag.yml`, used once
+for the parked retry) adds connection-table snapshots of both home routers
+and both carrier NATs, fresh STUN queries from B's own port
 (`tools/natlab_stunprobe.py`, a raw-socket STUN client, because the port
 belongs to the running session), and packet captures.
 
-`.github/workflows/natlab-order.yml` runs the six cells of the PHASE4.md
-table (the T1-like topology and its mirror, each in mailbox, text and
-static-file mode) and checks each cell's required result. Unit tests:
-`TestProbeOrderInviterFirst`, `TestProbeOrderRetryConnects` (the mirror
-case in-process, including a quiet pause), `TestProbeOrderBothFail`.
+`.github/workflows/natlab-order.yml`, a required gate on every push, runs
+the six cells of the PHASE4.md table (the T1-like topology and its mirror,
+each in mailbox, text and static-file mode) and checks each cell's required
+result, then repeats the T1-order mailbox cell 20 times. Unit tests:
+`TestProbeOrderInviterFirst` (including the causal order),
+`TestProbeOrderMirrorGivesSwapHint`, `TestProbeOrderOneAttempt`.
+
+**Results (2026-11-27).** The inviter-first, causal order connected the
+T1 order in 20 of 20 runs. The opposite-order retry (a 60 s quiet pause,
+then the joiner first) connected the mirror order in only 7 of 20 runs,
+even with the causal order, and was parked (owner). The one diagnostic run
+showed why attempt 1 fails in the mirror order: the joiner's home router
+takes the inviter's early packets into its own stack and then moves the
+joiner's own flow to another port (the T1 mechanism, mirrored), and that
+state expires within the pause. Why attempt 2 still failed in 13 of 20
+runs is open.
 
 ### TTL study for the role-order fix (2026-11-25)
 

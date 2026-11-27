@@ -6,7 +6,9 @@
 # moments, fresh STUN queries from B's own port before the run, after
 # attempt 1 and after attempt 2, and two packet captures. No product change.
 # Manual only (gh workflow run natlab-diag.yml); the owner bounded this to
-# one run.
+# one run (45967101446, 2026-11-27). Parked with the retry: its moments
+# assume the retry's attempt 2, which is no longer in the code (git
+# 69d0131 has it).
 name: natlab-diag
 
 on:
