@@ -389,6 +389,12 @@ namespaces see). Two lab knobs:
   failed row says `[role-swap hint]` when the exit-5 message suggested
   swapping the roles.
 
+`NATLAB_DIAG=DIR` (one-off, `.github/workflows/natlab-diag.yml`) adds
+connection-table snapshots of both home routers and both carrier NATs at
+five moments of the probe order, fresh STUN queries from B's own port
+(`tools/natlab_stunprobe.py`, a raw-socket STUN client, because the port
+belongs to the running session), and packet captures.
+
 `.github/workflows/natlab-order.yml` runs the six cells of the PHASE4.md
 table (the T1-like topology and its mirror, each in mailbox, text and
 static-file mode) and checks each cell's required result. Unit tests:

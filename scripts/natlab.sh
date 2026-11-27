@@ -58,6 +58,15 @@
 # says which attempt connected, and whether a failure gave the role-swap
 # hint.
 #
+# NATLAB_DIAG=DIR (one-off diagnostics, P2 mirror cell, docs/PROGRESS.md):
+# at five moments of the probe order (before, after attempt 1, end of the
+# pause, early in attempt 2, after attempt 2) the UDP connection tables of
+# both home routers and both carrier NATs go to DIR; at the first, second
+# and last moment a fresh STUN query from B's own port, to a STUN address B
+# has never used, records the public port B's flows get
+# (tools/natlab_stunprobe.py); packet captures of the lab's Internet core
+# and of B's home-router WAN run throughout. Needs conntrack and tcpdump.
+#
 # Every NAT router also has a WAN firewall, like a home router (OpenWrt's
 # default rejects unsolicited input on the WAN side): new packets addressed
 # to the router itself are dropped. This matters for hole punching. Without
@@ -99,6 +108,7 @@ done
 STUN1=198.18.100.1
 STUN2=198.18.100.2
 WEB=198.18.100.3 # NATLAB_INVITE=file
+DIAG_STUN=(198.18.100.11 198.18.100.12 198.18.100.13) # NATLAB_DIAG: one fresh STUN address per query
 TIMEOUT=100
 
 die() { echo "natlab: $*" >&2; exit 2; }
@@ -251,6 +261,13 @@ setup() { # setup NAT_A NAT_B
   done
   nsx pq-inet "$NATLAB_STUN_BIN" -listen $STUN1:3478 >/dev/null 2>&1 &
   nsx pq-inet "$NATLAB_STUN_BIN" -listen $STUN2:3478 >/dev/null 2>&1 &
+  if [ -n "${NATLAB_DIAG:-}" ]; then
+    local ip
+    for ip in "${DIAG_STUN[@]}"; do
+      nsx pq-inet ip addr add "$ip/32" dev lo
+      nsx pq-inet "$NATLAB_STUN_BIN" -listen "$ip:3478" >/dev/null 2>&1 &
+    done
+  fi
   if [ "${NATLAB_INVITE:-text}" = file ]; then
     nsx pq-inet ip addr add $WEB/32 dev lo
     mkdir -p "$WORK/web/pq"
@@ -268,6 +285,37 @@ waitgrep() { # waitgrep FILE REGEX SECONDS: print the first match, or fail
     sleep 0.1
   done
   return 1
+}
+
+# diag_snap NAME [STUN_IP]: connection tables, and a fresh STUN query from
+# B's own port (NATLAB_DIAG, see the header).
+diag_snap() {
+  local d=$NATLAB_DIAG n
+  for n in pq-nat-b pq-cgn-b pq-nat-a pq-cgn-a; do
+    { echo "# $1, $n, $(date -u +%T.%N)"; nsx "$n" conntrack -L -p udp 2>&1 || true; } >"$d/ct-$1-$n.txt"
+  done
+  if [ -n "${2:-}" ]; then
+    echo "$1 $(date -u +%T.%N) fresh STUN query from 10.2.0.2:$(host_port b) to $2: $(nsx pq-host-b python3 -I "$ROOT/tools/natlab_stunprobe.py" 10.2.0.2 "$(host_port b)" "$2" 3478 eth0 || true)" >>"$d/stun.txt"
+  fi
+}
+
+# diag_watch B_OUTPUT: takes the snapshots at the moments of the probe
+# order, found in B's output (attempt 1, a 60 s pause, attempt 2).
+diag_watch() {
+  local out=$1
+  waitgrep "$out" 'PQR1-' 30 >/dev/null && diag_snap 0-before "${DIAG_STUN[0]}"
+  if waitgrep "$out" 'No direct path in the first attempt' 120 >/dev/null; then
+    sleep 1
+    diag_snap 1-after-attempt-1 "${DIAG_STUN[1]}"
+    sleep 54
+    diag_snap 2-end-of-pause
+    if waitgrep "$out" 'Second attempt' 30 >/dev/null; then
+      sleep 2
+      diag_snap 3-early-attempt-2
+    fi
+  fi
+  waitgrep "$out" 'What the search for a direct path did|Post-quantum key established' 120 >/dev/null || true
+  diag_snap 4-after-attempt-2 "${DIAG_STUN[2]}"
 }
 
 scenario() { # scenario NAT_A NAT_B → prints one result row
@@ -297,6 +345,14 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
     codere="http://$WEB:8080/pq/invite-[a-z2-7]{10}\.pqn#k=[A-Z2-7]{52}"
   fi
   mkfifo "$fifo"
+  local diag_pid=""
+  if [ -n "${NATLAB_DIAG:-}" ]; then
+    command -v conntrack >/dev/null && command -v tcpdump >/dev/null || die "NATLAB_DIAG needs conntrack and tcpdump"
+    mkdir -p "$NATLAB_DIAG"
+    nsx pq-inet tcpdump -i any -nn -U -s 160 -w "$NATLAB_DIAG/inet.pcap" udp >/dev/null 2>&1 &
+    nsx pq-nat-b tcpdump -i wan -nn -U -s 160 -w "$NATLAB_DIAG/natb-wan.pcap" udp >/dev/null 2>&1 &
+    sleep 0.5
+  fi
   # Only the inviter stops after 3 answered pings; the joiner then sees the
   # close. A failing inviter gives up on its own (60 s probing, 30 s for the
   # first post-quantum round).
@@ -307,12 +363,19 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   code=$(waitgrep "$out_a" "$codere" 15) || { echo "| $a | $b | setup failed (no invite) | | |"; exec 3>&-; return; }
   nsx pq-host-b "$POSTQPN_BIN" join "${flags[@]}" "${fb[@]}" "$code" >"$out_b" 2>&1 &
   local pid_b=$!
+  if [ -n "${NATLAB_DIAG:-}" ]; then
+    diag_watch "$out_b" &
+    diag_pid=$!
+  fi
   reply=$(waitgrep "$out_b" 'PQR1-[A-Za-z0-9_-]{360}' 15) || { echo "| $a | $b | setup failed (no reply) | | |"; exec 3>&-; return; }
   sleep "$delay" # the joiner probes alone meanwhile, as in a real test
   echo "$reply" >&3
   local rc_a=0
   timeout $((TIMEOUT + delay + extra)) tail --pid=$pid_a -f /dev/null || true
   wait $pid_a || rc_a=$?
+  if [ -n "$diag_pid" ]; then
+    wait "$diag_pid" || true # its last snapshot comes before the joiner is stopped
+  fi
   # Stop the joiner with Ctrl+C (SIGINT), as a person would: a joiner still
   # searching then prints its side of "What the search for a direct path did".
   ip netns pids pq-host-b | xargs -r kill -INT 2>/dev/null || true

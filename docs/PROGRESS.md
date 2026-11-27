@@ -22,7 +22,7 @@ and open questions between work sessions. The brief itself
 | A | Port mapping (PCP, NAT-PMP, UPnP-IGD) | ✅ **Done** 2026-11-26 (commit 294496a). Lab gate `hard+pmp:hard`, fuzzer 5 min; checked on the owner's real router (UPnP mapping made, correctly not offered behind the ISP's carrier NAT) |
 | B | Daemon and client (`postqpn daemon`, `--foreground`) | ✅ **Done** 2026-11-26 (commits 0eb26c3 … 9aeb358). All six properties in PHASE4.md item B are tested. CI: see the session log |
 | — | T3 (Phase 3 gate, not a Phase 4 item) | ✅ **Passed** 2026-11-27 (owner-results/T3.md). Found a usability bug (a reply code pasted with messenger backticks waits silently), fixed before P2 |
-| P2 | Mailbox, with automatic probe-order retry | **Next.** It fixes the owner's T1 failure in mailbox mode. Lab test first, before any mailbox code ships. It must show **both outcomes**: mailbox mode connects (in the T1 order through attempt 1, inviter first; in the mirror case, failing network on the joiner's side, through attempt 2, the opposite-order retry), and static-file and text modes in the T1 order still end in exit 5 with the role-swap hint. The test asserts the exit-5 rows and the attempt numbers, so "only mailbox mode removes the manual workaround" is tested (PHASE4.md P2, "Lab test"; table corrected 2026-11-27). The probe-order logic is built and lab-tested first, with a file-based test signal standing in for the mailbox. **2026-11-27: order logic done** (`internal/session/order.go`, behind the test-only `--test-order-signal`; unit tests); lab test `natlab-order.yml` (six cells) written, first results pending. Mailbox itself not started (owner: only from a green P2 lab). **The file signal is a scaffold:** P2 is not done until the real mailbox drives the order logic and no shipped path depends on `--test-order-signal` (PHASE4.md P2). **P2 acceptance also needs** a plain-English line for the 60 s pause on both devices and a distinct waiting-to-retry state in `postqpn status` (owner, brief section 8) |
+| P2 | Mailbox, with automatic probe-order retry | **Next.** It fixes the owner's T1 failure in mailbox mode. Lab test first, before any mailbox code ships. It must show **both outcomes**: mailbox mode connects (in the T1 order through attempt 1, inviter first; in the mirror case, failing network on the joiner's side, through attempt 2, the opposite-order retry), and static-file and text modes in the T1 order still end in exit 5 with the role-swap hint. The test asserts the exit-5 rows and the attempt numbers, so "only mailbox mode removes the manual workaround" is tested (PHASE4.md P2, "Lab test"; table corrected 2026-11-27). The probe-order logic is built and lab-tested first, with a file-based test signal standing in for the mailbox. **Status (2026-11-27): T1-like mailbox: works. Retry for mirror order: unproven, under investigation.** In the lab the T1 order connects in attempt 1 (inviter first), so mailbox mode already fixes the owner's actual T1 failure without the retry. The retry exists for the mirror case, which the owner never hit; that cell fails so far (5 of 6 cells; see the session log). **5/6 does not mean the feature is broken, and it does not make P2 done:** the retry either works or is removed (a shipped retry that fails in the case it exists for is worse than none). If it is removed, the mailbox ships as "fixes the common case; the mirror order relies on the role-swap hint until a retry is proven", or on the Phase 4 relay. Order logic: `internal/session/order.go`, behind the test-only `--test-order-signal`; PROTOCOL.md 8.5 and row P2. Mailbox code not started, and not wired to an unproven retry (owner: only from all six cells green, or from a decision to remove the retry). **The file signal is a scaffold:** P2 is not done until the real mailbox drives the order logic and no shipped path depends on `--test-order-signal` (PHASE4.md P2). **P2 acceptance also needs** a plain-English line for the 60 s pause on both devices and a distinct waiting-to-retry state in `postqpn status` (owner, brief section 8) |
 | P3 | Relay (`postqpn relay`, HMAC tickets) | After P2. Tests: no ticket, wrong ticket, expired ticket refused; the relay cannot decrypt |
 | P1 | IPv6 inside the tunnel (configure the ULA) | After P3; **must not jump ahead of P2** (owner). PROTOCOL.md must state whether it changes the wire (analysis: it does not) |
 | P4 | Exit node (Linux exit first, both sides opt in, legal warning at consent and in docs/RELAY.md) | Last |
@@ -498,3 +498,50 @@ Implementation-level choices:
     or the end of the pause (joiner) starts attempt 2; plus a test that
     starts the joiner late on purpose, so the bug fails every time.
   - Mailbox not started (owner: only from a green P2 lab).
+- **2026-11-27, owner's decisions on the two failures** (both approved, fix
+  first, then one diagnostic run):
+  - **Framing (owner):** "T1-like mailbox: works. Retry for mirror order:
+    unproven, under investigation." Mailbox mode already fixes the owner's
+    real T1 failure in attempt 1, without the retry; the retry is for the
+    mirror case, which the owner never hit, so the mirror failure does not
+    make the mailbox useless. P2 is still not done on 5/6: the retry is
+    either proven or removed. Acceptable outcomes if it stays unproven:
+    document the mirror case as a known limitation of the retry, or rely
+    on the Phase 4 relay for it.
+  - **Order-logic fix applied:** during the pause an incoming PROBE is
+    answered but starts nothing; only `go2` (inviter) or the end of the
+    pause (joiner) starts attempt 2. **Attempt 1 unchanged.** Recorded in
+    PROTOCOL.md section 8.5 and row P2 (protocol-visible ordering; owner).
+    New test `TestProbeOrderPauseIgnoresLateProbes` (joiner starts 300 ms
+    late): failed 5 of 5 before the fix, passes after; all order tests 15
+    of 15 under `-race` in WSL (before: 3 failures in 15).
+  - **Diagnostic lab run, mirror cell only, one run, no product change:**
+    connection tables at three moments saved as artifacts, and a STUN
+    query on B's own flow (same source port) before the run, after
+    attempt 1 and after attempt 2. Refutation rule (owner): the
+    leftover-state hypothesis predicts that this STUN port stays the same;
+    if it changes, the hypothesis is refuted, and that is recorded and not
+    patched up. If the run is inconclusive: stop and report, no second
+    diagnostic run.
+  - **Correction before the run (Claude, recorded before any data):** the
+    earlier statement "a fresh STUN flow should not come out remapped" was
+    wrong. Linux NAT gives a new flow the existing mapping of the same
+    source address and port (endpoint-independent mapping; nf_nat
+    `find_appropriate_src`), so while B's remapped flow to A is alive, a
+    fresh STUN query from 10.2.0.2:40002 leaves through B's remapped
+    home-router port too, and the carrier NAT (MASQUERADE --random-fully
+    for any port but 40002) gives it a random public port. The 48307 of
+    the failed run is therefore consistent with the leftover state. The
+    owner's criterion ("if the STUN port changes, the hypothesis is
+    refuted") rests on that wrong statement. Both are reported.
+    **Predictions of the leftover-state hypothesis, per moment:** M0 before
+    the run: 50002. M1 after attempt 1: not 50002; pq-nat-b holds an
+    unreplied entry from A's address to 100.64.2.2:40002 (A's packets taken
+    into the router's own stack), and B's flow to A uses another port. M2
+    end of the pause: those entries gone (they are unreplied; the run
+    records the kernel's UDP timeout). M3 early attempt 2: either the
+    stale entry is back (and the capture shows A's packet arriving before
+    B's first one) or it never expired; **if instead the tables are clean
+    and B's flow leaves through 40002 → 50002 and attempt 2 still fails,
+    the hypothesis is refuted** for attempt 2. M4 after attempt 2: 50002 if
+    attempt 2 used port 40002. A 50002 at M1 would refute it for attempt 1.

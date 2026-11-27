@@ -8,6 +8,8 @@ section 14 and `testdata/vectors/`.
 **Change rule while frozen:** no protocol change without the owner's approval
 and a row in section 15 saying what changed and why. Phase 4's additions
 are proposed and approved in docs/PHASE4.md before they enter this document.
+Phase 4 so far: section 8.3's port-mapping candidate (no wire change) and
+section 8.5, the probe order of row P2 (in progress, not shipped).
 Section 15 lists every change from the brief; there are no unlisted ones.
 
 Where the brief's sections went: brief §4.3 key schedule → section 4 here;
@@ -502,6 +504,38 @@ is renewed at half its lifetime and removed when the session ends
 - No working path by the deadline → the plain-English NAT failure message
   (docs/ARCHITECTURE.md).
 
+### 8.5 Probe order with a signal channel (row P2; mailbox mode only)
+
+**Status: in progress, not shipped.** It runs today only behind a
+test-only signal (`--test-order-signal`), until the mailbox
+(docs/PHASE4.md P2) provides the signal channel. Static-file and text
+pairing have no signal channel and keep section 8.4 unchanged.
+
+When the two devices share a signal channel (the mailbox's `go1` and `go2`
+slots), the order of the first probes is no longer left to when a person
+pastes a code:
+
+1. **Attempt 1, inviter first.** The inviter starts probing (8.4) and posts
+   `go1`. The joiner sends no PROBE of its own until it sees `go1` or
+   receives an authenticated PROBE from the inviter; then it probes.
+2. **Pause.** If a side has no working path `ORDER_ATTEMPT` after its
+   attempt started, it pauses for `ORDER_QUIET` and sends no PROBE of its
+   own. **During the pause an incoming PROBE is answered with a PROBE_REPLY
+   but starts nothing**: it may be a late probe of the other device's
+   attempt 1. **Only `go2` (for the inviter) or the end of the pause (for
+   the joiner) starts attempt 2.** (A PROBE_REPLY to one of the side's
+   own earlier probes still makes a path work and can lock it, as in 8.4.)
+3. **Attempt 2, joiner first.** At the end of its pause the joiner probes
+   and posts `go2`; the inviter starts probing when it sees `go2`.
+4. No working path `ORDER_ATTEMPT` after attempt 2 started → exit 5,
+   without the role-swap suggestion (both orders were tried).
+
+Every authenticated PROBE is answered at all times, as in 8.4. No message
+and no byte on the wire changes; only when each side sends its own probes.
+The rule in step 2 (2026-11-27) changes only what starts attempt 2:
+**attempt 1 is unchanged** (the joiner's wait for `go1` still ends on the
+inviter's first PROBE).
+
 ## 9. Post-quantum PSK pump
 
 ### 9.1 Shape
@@ -885,6 +919,7 @@ attempt, and each new attempt needs a new, human-visible invite.
 | Probe burst | every 150 ms for 15 s |
 | Probe slow phase | every 2 s |
 | Inviter probe deadline after reply | 60 s |
+| `ORDER_ATTEMPT` / `ORDER_QUIET` (mailbox mode, section 8.5) | 30 s / 60 s |
 | `PATH_SETTLE` | 300 ms |
 | STUN retransmissions | 0, 0.5, 1.5, 3.5 s; give up at 7.5 s |
 | STUN mapping refresh while waiting | 20 s |
@@ -1107,6 +1142,15 @@ it.
 **The protocol is frozen after row 14** (owner, 2026-11-23). A further row
 needs a test that forces it, the owner's approval, and a note to the
 reviewer.
+
+**Phase 4 rows.** They keep their docs/PHASE4.md names (P1 to P4, approved
+by the owner on 2026-11-26) and enter this table as they are built. The
+number 15 is not reused: it was the pre-contact TTL row, reverted on
+2026-11-26.
+
+| # | Before | Change | Why |
+|---|---|---|---|
+| P2 (part 1, probe order) | Section 8.4 only: the joiner probes from the start, so the order depends on when a person pastes the reply | Section 8.5, mailbox mode only: attempt 1 inviter first, a pause of `ORDER_QUIET` without own probes, attempt 2 joiner first; exit 5 only after both, without the role-swap suggestion. **During the pause an incoming PROBE is answered but starts nothing; only `go2` (inviter) or the end of the pause (joiner) starts attempt 2** (2026-11-27). No wire-format change | T1: some networks mishandle the joiner's early probes, so the order decides (docs/TESTING.md section 5). The pause rule came from a bug: a late PROBE of the joiner's attempt 1 started the inviter's attempt 2 at once, skipping the pause (`TestProbeOrderPauseIgnoresLateProbes`, which fails every time without the rule). **In progress, not shipped:** behind a test-only signal until the mailbox exists. NAT lab: the T1 order connects in attempt 1; the mirror case (attempt 2) is not yet proven |
 
 ## 16. Open questions (no external review planned; kept for any future reader)
 

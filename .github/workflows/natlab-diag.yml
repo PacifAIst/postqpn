@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# One diagnostic run of the P2 mirror cell (docs/PROGRESS.md, 2026-11-27):
+# the probe order with the test-only signal, on the mirror topology (the
+# joiner's home router takes early packets), with NATLAB_DIAG. Artifacts:
+# the connection tables of both home routers and both carrier NATs at five
+# moments, fresh STUN queries from B's own port before the run, after
+# attempt 1 and after attempt 2, and two packet captures. No product change.
+# Manual only (gh workflow run natlab-diag.yml); the owner bounded this to
+# one run.
+name: natlab-diag
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror-mailbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: lab tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q iptables conntrack tcpdump
+          iptables --version; conntrack --version; tcpdump --version | head -1; python3 --version; uname -r
+          sysctl net.netfilter.nf_conntrack_udp_timeout net.netfilter.nf_conntrack_udp_timeout_stream || true
+      - name: build the lab binaries
+        run: |
+          mkdir -p natbin out/diag
+          CGO_ENABLED=0 go build -o natbin/postqpn ./cmd/postqpn
+          CGO_ENABLED=0 go build -o natbin/natlab-stun ./tools/natlab-stun
+      - name: mirror cell, mailbox order, with diagnostics
+        run: |
+          sudo env NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 \
+            NATLAB_ORDER_SIGNAL=1 NATLAB_PASTE_DELAY=20 NATLAB_DIAG="$PWD/out/diag" NATLAB_KEEP="$PWD/out" \
+            POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh cgnat:cgnat-eif | tee out/matrix.md
+      - name: readable captures and summary
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" out
+          for p in out/diag/*.pcap; do
+            [ -f "$p" ] && tcpdump -nn -tttt -r "$p" > "${p%.pcap}.txt" 2>&1 || true
+          done
+          { echo "## Mirror cell with diagnostics"; echo; cat out/matrix.md; echo; echo "### Fresh STUN queries from B's port"; echo; echo '```'; cat out/diag/stun.txt 2>&1; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: publish
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natlab-diag
+          path: out/
+          retention-days: 90

@@ -163,6 +163,48 @@ func TestProbeOrderRetryConnects(t *testing.T) {
 	}
 }
 
+// TestProbeOrderPauseIgnoresLateProbes: the joiner starts 300 ms after the
+// inviter, so its attempt 1 is still running when the inviter's pause
+// begins. Those late probes are answered but must not start the inviter's
+// attempt 2: only go2 does (PROTOCOL.md 8.5). Before that rule the inviter
+// skipped its pause, ran attempt 2 while its packets were still lost, and
+// gave up before the joiner's attempt 2 (CI, race detector on macOS,
+// 2026-11-27). This test fails every time without the rule.
+func TestProbeOrderPauseIgnoresLateProbes(t *testing.T) {
+	sig := newMemSignal()
+	tm := orderTiming()
+	var outA, outB syncBuffer
+	var logA probeLog
+	dropA := func(d []byte) bool {
+		logA.note(d)
+		_, joinerFirst := sig.at(2)
+		return !joinerFirst
+	}
+	done := func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= 2 }
+	sa, sb := pairInProcess(t, tm,
+		Config{Until: done, Order: sig, Out: ui.NewPrinter(&outA), dropOut: dropA},
+		Config{Order: sig, Out: ui.NewPrinter(&outB)})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ca, cb := make(chan error, 1), make(chan error, 1)
+	startA := time.Now()
+	go func() { ca <- sa.Run(ctx) }()
+	time.Sleep(300 * time.Millisecond) // the joiner's attempt 1 overlaps the inviter's pause
+	go func() { cb <- sb.Run(ctx) }()
+	errA, errB := <-ca, <-cb
+	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
+		t.Fatalf("A: %v, B: %v\n%s\n%s", errA, errB, outA.String(), outB.String())
+	}
+	if sa.probes.In == 0 {
+		t.Fatal("the joiner's late probes never reached the inviter: the test proves nothing")
+	}
+	// From the end of its attempt 1 until go2 the inviter sends no probe.
+	go2, _ := sig.at(2)
+	if n := logA.between(startA.Add(tm.OrderAttempt+150*time.Millisecond), go2.Add(-50*time.Millisecond)); n != 0 {
+		t.Fatalf("the inviter sent %d probes during its pause\n%s", n, outA.String())
+	}
+}
+
 // TestProbeOrderBothFail: when neither order works the session ends with
 // exit 5, and without the role-swap hint, since both orders were tried.
 func TestProbeOrderBothFail(t *testing.T) {

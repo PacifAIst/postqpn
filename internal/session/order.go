@@ -25,8 +25,12 @@ import (
 //   - no path in attempt 2 either: exit 5, without the role-swap hint
 //     (both orders were tried).
 //
-// "Quiet" means no unsolicited probes. A probe that arrives is still
-// answered, and it ends the wait at once: the other side has gone first.
+// "Quiet" means no unsolicited probes. A probe that arrives is always
+// answered. While the joiner waits for go1, the inviter's probe also ends
+// the wait at once: the inviter has gone first. During the pause a probe
+// starts nothing (PROTOCOL.md 8.5): it may be a late probe of the other
+// device's attempt 1, and only go2 (for the inviter) or the end of the
+// pause (for the joiner) starts attempt 2.
 // Without a signal channel (static-file and text pairing) none of this
 // applies, and the joiner probes from the start, as before.
 
@@ -133,16 +137,14 @@ func (s *Session) onSignal(attempt int, now time.Time) {
 	}
 }
 
-// onProbeWhileHolding: the other device's probe got through, so it went
-// first; start this device's attempt at once.
+// onProbeWhileHolding: a probe from the inviter while the joiner waits for
+// go1 means the inviter went first, so attempt 1 starts at once. During the
+// pause a probe starts nothing (it is answered by handle as always): it may
+// be a late probe of the other device's attempt 1 (a bug until 2026-11-27,
+// TestProbeOrderPauseIgnoresLateProbes).
 func (s *Session) onProbeWhileHolding(now time.Time) {
-	o := &s.order
-	switch {
-	case !o.holding:
-	case o.want != 0:
-		s.beginAttempt(now, o.want)
-	default: // the joiner's pause after attempt 1
-		s.beginAttempt(now, 2)
+	if o := &s.order; o.holding && o.want == 1 {
+		s.beginAttempt(now, 1)
 	}
 }
 
