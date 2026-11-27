@@ -116,7 +116,7 @@ func pairInProcess(t *testing.T, t1 Timing, cfgA, cfgB Config, mutate ...func(a,
 	g := func(m *mux.Mux) []bundle.Candidate {
 		return punch.Gather(punch.GatherOptions{Port: m.Port(), HasIPv4: m.HasIPv4(), HasIPv6: m.HasIPv6(), Loopback: true})
 	}
-	inv, err := NewInviter(time.Now(), bundle.DefaultTTL, g(ma), bundle.NATEasy, 0, opts)
+	inv, err := NewInviter(time.Now(), bundle.DefaultTTL, g(ma), bundle.NATEasy, 0, opts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

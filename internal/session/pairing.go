@@ -6,17 +6,34 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"errors"
+	"net/netip"
 	"sync"
 	"time"
 
 	"github.com/PacifAIst/postqpn/internal/bundle"
 	"github.com/PacifAIst/postqpn/internal/pqkex"
+	"github.com/PacifAIst/postqpn/internal/relay"
 	"github.com/PacifAIst/postqpn/internal/ui"
 )
 
 // InviterProbeDeadline: how long the inviter probes after accepting the reply
 // (docs/PROTOCOL.md section 8.4).
 const InviterProbeDeadline = 60 * time.Second
+
+// RelayConfig is the inviter's relay (docs/PHASE4.md P3): its address and
+// the relay key K_r, with which the inviter mints this invite's ticket.
+type RelayConfig struct {
+	Addr netip.AddrPort
+	Key  relay.Key
+}
+
+// PeerRelay is what a session needs to use a relay: its address and the
+// pairing's session_id and ticket (PROTOCOL.md 8.6). Zero: no relay.
+type PeerRelay struct {
+	Addr      netip.AddrPort
+	SessionID [relay.SessionIDSize]byte
+	Ticket    [relay.TicketSize]byte
+}
 
 // newWGKey creates the per-session WireGuard static key pair. In Phases 1–2
 // only the public key is used (roles and transcript); the tunnel uses the
@@ -38,14 +55,17 @@ type Inviter struct {
 	pt      []byte
 	wgPriv  *ecdh.PrivateKey
 	opts    bundle.Options
+	relay   PeerRelay
 
 	mu   sync.Mutex
 	used bool
 }
 
 // NewInviter creates a fresh pairing secret, session ID and WireGuard key and
-// encrypts the invite.
-func NewInviter(now time.Time, ttl time.Duration, cands []bundle.Candidate, nat bundle.NATHint, flags uint8, opts bundle.Options) (*Inviter, error) {
+// encrypts the invite. With a relay (rel != nil) the invite also carries the
+// relay candidate and a ticket for this session_id, valid for the invite's
+// lifetime plus relay.TicketGrace.
+func NewInviter(now time.Time, ttl time.Duration, cands []bundle.Candidate, nat bundle.NATHint, flags uint8, opts bundle.Options, rel *RelayConfig) (*Inviter, error) {
 	inv := &Inviter{opts: opts}
 	if _, err := rand.Read(inv.secret[:]); err != nil {
 		return nil, err
@@ -61,6 +81,16 @@ func NewInviter(now time.Time, ttl time.Duration, cands []bundle.Candidate, nat 
 	}
 	if _, err := rand.Read(inv.Invite.SessionID[:]); err != nil {
 		return nil, err
+	}
+	if rel != nil {
+		c := append([]bundle.Candidate(nil), cands...)
+		if len(c) >= bundle.MaxCandidates {
+			c = c[:bundle.MaxCandidates-1] // the relay takes the last slot
+		}
+		inv.Invite.Candidates = append(c, bundle.Candidate{Kind: bundle.CandRelay, Addr: rel.Addr})
+		inv.Invite.Flags |= bundle.FlagRelay
+		inv.Invite.RelayTicket = relay.MintTicket(&rel.Key, inv.Invite.SessionID, inv.Invite.Expires.Add(relay.TicketGrace))
+		inv.relay = PeerRelay{Addr: rel.Addr, SessionID: inv.Invite.SessionID, Ticket: inv.Invite.RelayTicket}
 	}
 	inv.Frame, inv.pt, err = bundle.SealInvite(&inv.pairing.A2B, inv.Invite, rand.Reader, opts)
 	if err != nil {
@@ -91,7 +121,7 @@ func (i *Inviter) AcceptReply(frame []byte, now time.Time) (Peer, error) {
 		Inviter: true, PSK0: psk0, TH0: th0, OwnWG: i.Invite.WGPublic, PeerWG: rep.WGPublic,
 		OwnWGPriv:      [32]byte(i.wgPriv.Bytes()),
 		PeerCandidates: rep.Candidates, ProbeDeadline: now.Add(InviterProbeDeadline),
-		OwnNAT: i.Invite.NAT, PeerNAT: rep.NAT,
+		OwnNAT: i.Invite.NAT, PeerNAT: rep.NAT, Relay: i.relay,
 	}
 	i.Erase()
 	return p, nil
@@ -135,6 +165,13 @@ func Join(secret *pqkex.Key, frame []byte, now time.Time, cands []bundle.Candida
 		OwnWGPriv:      [32]byte(priv.Bytes()),
 		PeerCandidates: inv.Candidates, ProbeDeadline: inv.Expires,
 		OwnNAT: nat, PeerNAT: inv.NAT,
+	}
+	if inv.Flags&bundle.FlagRelay != 0 {
+		for _, c := range inv.Candidates {
+			if c.Kind == bundle.CandRelay {
+				p.Relay = PeerRelay{Addr: c.Addr, SessionID: inv.SessionID, Ticket: inv.RelayTicket}
+			}
+		}
 	}
 	return j, p, nil
 }

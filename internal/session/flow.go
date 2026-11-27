@@ -51,6 +51,7 @@ type FlowOptions struct {
 	Overlay    netip.Prefix // --overlay: force the tunnel's address range
 	NoPortMap  bool         // --no-port-mapping: do not ask the router to forward the port
 	Order      OrderSignal  // who probes first (order.go); nil: static-file and text pairing
+	Relay      *RelayConfig // invite --relay: offer this relay in the invite (relaypath.go); the joiner learns it from the invite
 
 	// Set by the daemon (docs/PHASE4.md item B); nil in the foreground.
 	Status        *Status                                         // status and down for this flow; no local status socket then
@@ -262,7 +263,7 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 	}
 	defer m.Close()
 	defer n.closePortMap()
-	inv, err := NewInviter(time.Now(), o.TTL, cands, n.Hint(), flags(o), o.bundleOpts())
+	inv, err := NewInviter(time.Now(), o.TTL, cands, n.Hint(), flags(o), o.bundleOpts(), o.Relay)
 	if err != nil {
 		return ui.Internal("creating the invite")
 	}

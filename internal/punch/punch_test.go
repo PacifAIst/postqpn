@@ -90,24 +90,24 @@ func TestProberSchedule(t *testing.T) {
 	}
 	tm := DefaultTiming()
 	p := NewProber(peer, now, now.Add(10*time.Minute), tm)
-	if n := len(p.Due(now)); n != 2 {
-		t.Fatalf("relay must be skipped until Phase 4: %d probes", n)
+	if n := len(p.Due(now)); n != 3 {
+		t.Fatalf("the relay candidate is probed too (PROTOCOL.md 8.6): %d probes", n)
 	}
 	if len(p.Due(now.Add(100*time.Millisecond))) != 0 {
 		t.Fatal("probed before the burst interval")
 	}
-	if len(p.Due(now.Add(150*time.Millisecond))) != 2 {
+	if len(p.Due(now.Add(150*time.Millisecond))) != 3 {
 		t.Fatal("burst interval not honoured")
 	}
 	// After the burst, slow mode: every 2 s.
 	late := now.Add(tm.BurstDuration + time.Second)
 	p.Due(late)
-	if len(p.Due(late.Add(time.Second))) != 0 || len(p.Due(late.Add(2*time.Second))) != 2 {
+	if len(p.Due(late.Add(time.Second))) != 0 || len(p.Due(late.Add(2*time.Second))) != 3 {
 		t.Fatal("slow interval not honoured")
 	}
 	// A probe from the peer switches back to burst.
 	p.OnProbeReceived(late.Add(2100 * time.Millisecond))
-	if len(p.Due(late.Add(2100*time.Millisecond))) != 2 {
+	if len(p.Due(late.Add(2100*time.Millisecond))) != 3 {
 		t.Fatal("did not return to burst mode")
 	}
 	if len(p.Due(now.Add(11*time.Minute))) != 0 || !p.Expired(now.Add(11*time.Minute)) {

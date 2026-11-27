@@ -58,7 +58,7 @@ func runSelftest(ctx context.Context, out *ui.Printer, t Timing, keylog func(str
 	}
 
 	now := time.Now()
-	inviter, err := NewInviter(now, bundle.DefaultTTL, gather(muxA), bundle.NATNone, 0, opts)
+	inviter, err := NewInviter(now, bundle.DefaultTTL, gather(muxA), bundle.NATNone, 0, opts, nil)
 	if err != nil {
 		return ui.Internal("creating the invite")
 	}

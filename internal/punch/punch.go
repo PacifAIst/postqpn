@@ -192,14 +192,11 @@ type Prober struct {
 const maxOutstanding = 512
 
 // NewProber starts probing peer candidates now, in burst mode, until deadline.
-// Relay candidates are skipped until Phase 4.
+// A relay candidate is probed like the others (through the relay, PROTOCOL.md
+// 8.6); its path has the lowest priority, so a direct path that answers
+// within PATH_SETTLE wins.
 func NewProber(peer []bundle.Candidate, now, deadline time.Time, t Timing) *Prober {
-	var cands []bundle.Candidate
-	for _, c := range peer {
-		if c.Kind != bundle.CandRelay {
-			cands = append(cands, c)
-		}
-	}
+	cands := append([]bundle.Candidate(nil), peer...)
 	return &Prober{t: t, cands: cands, burstUntil: now.Add(t.BurstDuration), deadline: deadline, nextSend: now, ids: map[[8]byte]int{}}
 }
 

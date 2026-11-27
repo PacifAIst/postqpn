@@ -19,6 +19,7 @@ import (
 	"github.com/PacifAIst/postqpn/internal/overlay"
 	"github.com/PacifAIst/postqpn/internal/pqkex"
 	"github.com/PacifAIst/postqpn/internal/punch"
+	"github.com/PacifAIst/postqpn/internal/relay"
 	"github.com/PacifAIst/postqpn/internal/tunnel"
 	"github.com/PacifAIst/postqpn/internal/ui"
 	"golang.zx2c4.com/wireguard/tun"
@@ -108,6 +109,7 @@ type Peer struct {
 	ProbeDeadline  time.Time
 	OwnNAT         bundle.NATHint
 	PeerNAT        bundle.NATHint
+	Relay          PeerRelay // zero: no relay (docs/PHASE4.md P3)
 }
 
 // Config configures a session.
@@ -244,6 +246,9 @@ type Session struct {
 	pump   *pqkex.Pump
 	prober *punch.Prober
 	order  orderState
+
+	relayBound bool      // the relay answered BIND (diagnostics)
+	nextBind   time.Time // next BIND keepalive; zero once a direct path is locked
 
 	state          State
 	locked         bool
@@ -391,7 +396,11 @@ func (s *Session) publish() {
 func (s *Session) Run(ctx context.Context) error {
 	now := time.Now()
 	s.start, s.lastHeard, s.epochStart = now, now, now
-	s.prober = punch.NewProber(s.peer.PeerCandidates, now, s.peer.ProbeDeadline, s.t.Probe)
+	s.prober = punch.NewProber(s.probeCandidates(), now, s.peer.ProbeDeadline, s.t.Probe)
+	if r := s.peer.Relay; r.Addr.IsValid() {
+		s.cfg.Mux.SetRelay(r.Addr, r.SessionID, s.relayRole())
+		s.sendBind(now)
+	}
 	s.out.Wait("%s", StateFindingPath.Describe())
 	ticker := time.NewTicker(s.t.Tick)
 	defer ticker.Stop()
@@ -484,7 +493,11 @@ func (s *Session) setState(st State) {
 func (s *Session) lock(p punch.Path, now time.Time) {
 	s.locked, s.path, s.remote = true, p, p.Addr
 	s.lastHeard = now
-	s.out.OK("Direct path found (%s).", p.Describe())
+	if s.viaRelay() {
+		s.out.OK("No direct path answered, so the connection goes through your relay (it forwards only encrypted packets).")
+	} else {
+		s.out.OK("Direct path found (%s).", p.Describe())
+	}
 	s.setState(StateWaitingPQ)
 	s.out.Wait("%s", StateWaitingPQ.Describe())
 	s.round0Deadline = now.Add(s.t.Round0Timeout)
@@ -492,6 +505,7 @@ func (s *Session) lock(p punch.Path, now time.Time) {
 }
 
 func (s *Session) tick(now time.Time) error {
+	s.bindTick(now)
 	if s.state == StateFindingPath && s.order.on {
 		if err := s.orderTick(now); err != nil {
 			return err
@@ -578,6 +592,12 @@ func (s *Session) armRetransmit(now time.Time) {
 }
 
 func (s *Session) handle(pkt mux.Packet, now time.Time) error {
+	if relay.IsMsg(pkt.Data) { // the relay's own messages, never encrypted (PROTOCOL.md 8.6)
+		if m, err := relay.Parse(pkt.Data); err == nil && m.Op == relay.OpBound && pkt.From == s.peer.Relay.Addr {
+			s.relayBound = true
+		}
+		return nil
+	}
 	m, complete, err := s.ch.Open(pkt.Data, now)
 	if err != nil {
 		s.probes.Unreadable++
@@ -844,8 +864,12 @@ func targetKind(t punch.Target) string {
 		return "its public address"
 	case t.Kind == bundle.CandLAN:
 		return "its local network address"
+	case t.Kind == bundle.CandRelay:
+		return "through your relay"
+	case t.Kind == bundle.CandMapped:
+		return "the port its router forwards"
 	}
-	return "relay"
+	return "another address"
 }
 
 // probeReply builds PROBE_REPLY: probe_id ‖ family ‖ port ‖ address (16 bytes).

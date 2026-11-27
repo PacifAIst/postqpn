@@ -104,7 +104,7 @@ func (s *Session) startOrder(ctx context.Context, now time.Time) {
 // go1 (causal order, PROTOCOL.md 8.5).
 func (s *Session) beginAttempt(now time.Time) {
 	s.order.holding = false
-	s.prober = punch.NewProber(s.peer.PeerCandidates, now, now.Add(s.t.OrderAttempt), s.t.Probe)
+	s.prober = punch.NewProber(s.probeCandidates(), now, now.Add(s.t.OrderAttempt), s.t.Probe)
 	if s.peer.Inviter {
 		for _, pr := range s.prober.Due(now) {
 			s.sendProbe(pr)

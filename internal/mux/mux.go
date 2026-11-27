@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/PacifAIst/postqpn/internal/ctrl"
+	"github.com/PacifAIst/postqpn/internal/relay"
 	"github.com/PacifAIst/postqpn/internal/stun"
 )
 
@@ -34,7 +35,7 @@ func Classify(d []byte) Class {
 		return ClassSTUN
 	case len(d) >= 4 && d[0] >= 1 && d[0] <= 4 && d[1] == 0 && d[2] == 0 && d[3] == 0:
 		return ClassWireGuard
-	case ctrl.IsControl(d):
+	case ctrl.IsControl(d), relay.IsMsg(d): // the relay's BOUND is only 2 bytes (PROTOCOL.md 6, 8.6)
 		return ClassControl
 	}
 	return ClassDrop
@@ -73,6 +74,23 @@ type Mux struct {
 	early   []earlyPacket // WireGuard datagrams that arrived before the device
 
 	rxBytes, txBytes, dropped atomic.Uint64
+
+	relay atomic.Pointer[relayRoute] // SetRelay
+}
+
+// relayRoute: datagrams to addr go out wrapped in a relay DATA header
+// (PROTOCOL.md 8.6); the relay strips it and forwards to the other peer.
+type relayRoute struct {
+	addr   netip.AddrPort
+	header []byte // 0x5F 0x03 ‖ session_id ‖ role
+}
+
+// SetRelay makes every datagram to the relay's address a relay DATA
+// message for this session and role. Relay messages themselves (first byte
+// 0x5F: BIND) go out as they are.
+func (m *Mux) SetRelay(addr netip.AddrPort, sessionID [relay.SessionIDSize]byte, role byte) {
+	addr = netip.AddrPortFrom(addr.Addr().Unmap(), addr.Port())
+	m.relay.Store(&relayRoute{addr: addr, header: relay.AppendData(nil, sessionID, role, nil)})
 }
 
 // ErrNoSocket means neither address family could be opened.
@@ -162,6 +180,9 @@ func (m *Mux) WriteTo(b []byte, to netip.AddrPort) error {
 	}
 	if c == nil {
 		return errors.New("mux: no socket for that address family")
+	}
+	if r := m.relay.Load(); r != nil && to == r.addr && !relay.IsMsg(b) {
+		b = append(append(make([]byte, 0, len(r.header)+len(b)), r.header...), b...)
 	}
 	n, err := c.WriteToUDPAddrPort(b, to)
 	m.txBytes.Add(uint64(n))
