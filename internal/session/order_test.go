@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,15 +19,26 @@ import (
 	"github.com/PacifAIst/postqpn/internal/ui"
 )
 
+// eventSeq orders test events across goroutines; clock readings can tie
+// (Go's clock on Windows advances in steps).
+var eventSeq atomic.Int64
+
 // memSignal is an in-memory OrderSignal shared by two in-process sessions.
 type memSignal struct {
 	mu     sync.Mutex
 	posted map[int]time.Time
+	seq    map[int]int64
 	ch     map[int]chan struct{}
 }
 
 func newMemSignal() *memSignal {
-	return &memSignal{posted: map[int]time.Time{}, ch: map[int]chan struct{}{}}
+	return &memSignal{posted: map[int]time.Time{}, seq: map[int]int64{}, ch: map[int]chan struct{}{}}
+}
+
+func (m *memSignal) seqOf(a int) int64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.seq[a]
 }
 
 func (m *memSignal) chLocked(a int) chan struct{} {
@@ -40,7 +52,7 @@ func (m *memSignal) Post(_ context.Context, a int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, ok := m.posted[a]; !ok {
-		m.posted[a] = time.Now()
+		m.posted[a], m.seq[a] = time.Now(), eventSeq.Add(1)
 		close(m.chLocked(a))
 	}
 	return nil
@@ -76,14 +88,28 @@ func orderTiming() Timing {
 type probeLog struct {
 	mu    sync.Mutex
 	times []time.Time
+	seqs  []int64
 }
 
 func (l *probeLog) note(d []byte) {
 	if len(d) > 0 && d[0] == ctrl.TypeProbe {
 		l.mu.Lock()
 		l.times = append(l.times, time.Now())
+		l.seqs = append(l.seqs, eventSeq.Add(1))
 		l.mu.Unlock()
 	}
+}
+
+// lastBefore returns the time of the last probe sent before event seq.
+func (l *probeLog) lastBefore(seq int64) (time.Time, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := len(l.seqs) - 1; i >= 0; i-- {
+		if l.seqs[i] < seq {
+			return l.times[i], true
+		}
+	}
+	return time.Time{}, false
 }
 
 func (l *probeLog) between(a, b time.Time) int {
@@ -104,10 +130,10 @@ func (l *probeLog) between(a, b time.Time) int {
 func TestProbeOrderInviterFirst(t *testing.T) {
 	sig := newMemSignal()
 	var outA, outB syncBuffer
-	var logB probeLog
+	var logA, logB probeLog
 	done := func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= 2 }
 	sa, sb := pairInProcess(t, orderTiming(),
-		Config{Until: done, Order: sig, Out: ui.NewPrinter(&outA)},
+		Config{Until: done, Order: sig, Out: ui.NewPrinter(&outA), dropOut: func(d []byte) bool { logA.note(d); return false }},
 		Config{Order: sig, Out: ui.NewPrinter(&outB), dropOut: func(d []byte) bool { logB.note(d); return false }})
 	errA, errB := runBoth(sa, sb)
 	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
@@ -116,6 +142,10 @@ func TestProbeOrderInviterFirst(t *testing.T) {
 	go1, ok := sig.at(1)
 	if !ok || logB.between(time.Time{}, go1) != 0 {
 		t.Fatalf("go1 posted %v; joiner probes before it: %d", ok, logB.between(time.Time{}, go1))
+	}
+	// Causal order (PROTOCOL.md 8.5): the inviter's first probe precedes go1.
+	if _, ok := logA.lastBefore(sig.seqOf(1)); !ok {
+		t.Fatal("go1 was posted before the inviter's first probe")
 	}
 	if _, ok := sig.at(2); ok || strings.Contains(outA.String()+outB.String(), "Second attempt") {
 		t.Fatalf("a second attempt in a healthy pair:\n%s\n%s", outA.String(), outB.String())
@@ -157,6 +187,12 @@ func TestProbeOrderRetryConnects(t *testing.T) {
 	}
 	// The pause is quiet: neither device sends a probe of its own.
 	go2, _ := sig.at(2)
+	// Causal order (PROTOCOL.md 8.5): the joiner's first attempt-2 probe
+	// precedes go2. Its last probe before go2 must be that one, not one of
+	// attempt 1, which ended a whole pause earlier.
+	if last, ok := logB.lastBefore(sig.seqOf(2)); !ok || go2.Sub(last) > 200*time.Millisecond {
+		t.Fatalf("go2 was posted before the joiner's first attempt-2 probe (last probe %v before go2)", go2.Sub(last))
+	}
 	from, to := go2.Add(-tm.OrderQuiet+300*time.Millisecond), go2.Add(-100*time.Millisecond)
 	if n := logA.between(from, to) + logB.between(from, to); n != 0 {
 		t.Fatalf("%d probes during the pause", n)

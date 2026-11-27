@@ -16,6 +16,8 @@ import (
 // two devices (the mailbox's go1 and go2 slots), the session decides who
 // sends first, instead of leaving it to when a person pastes a code:
 //
+//   - the device that goes first sends its first probe, then posts its
+//     signal (causal order: the other one cannot start before it);
 //   - attempt 1: the inviter probes and posts go1; the joiner sends no
 //     probe of its own until it sees go1 or hears the inviter;
 //   - no path within OrderAttempt: both devices stay quiet for OrderQuiet,
@@ -112,6 +114,12 @@ func (s *Session) beginAttempt(now time.Time, attempt int) {
 		s.out.Wait("Second attempt: %s sends first…", who)
 	}
 	if first {
+		// Causal order (PROTOCOL.md 8.5): the first PROBE goes out before the
+		// signal, so the other device cannot start before it. Signalling and
+		// probing at the same moment left the order to a race (lab, 2026-11-27).
+		for _, pr := range s.prober.Due(now) {
+			s.sendProbe(pr)
+		}
 		ctx := o.ctx
 		go func() { _ = s.cfg.Order.Post(ctx, attempt) }()
 	}

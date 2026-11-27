@@ -11,11 +11,16 @@
 #   Mirror (the joiner's network takes early packets):
 #     mailbox connects in attempt 2 (the opposite-order retry); text and
 #     static file connect (joiner first is their own order).
-# Manual for now (gh workflow run natlab-order.yml); it becomes a CI gate
-# once its first results are recorded.
+# A required gate on every push (owner, 2026-11-27). The job "repeat" runs
+# the two mailbox cells 20 times each (10 shards of 2), because the probe
+# order was a race before the causal-order rule (PROTOCOL.md 8.5): every
+# repeat must give the required result, so the order cannot silently
+# regress.
 name: natlab-order
 
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -87,5 +92,62 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: natlab-order-${{ matrix.name }}
+          path: out/
+          retention-days: 90
+
+  # The two mailbox cells, repeated: T1 order must connect in attempt 1 and
+  # the mirror in attempt 2, every time (10 shards × 2 = 20 runs per cell).
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: lab tools
+        run: |
+          command -v iptables >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q iptables; }
+      - name: build the lab binaries
+        run: |
+          mkdir -p natbin out
+          CGO_ENABLED=0 go build -o natbin/postqpn ./cmd/postqpn
+          CGO_ENABLED=0 go build -o natbin/natlab-stun ./tools/natlab-stun
+      - name: shard ${{ matrix.shard }}, T1 order and mirror, twice each
+        run: |
+          t1="NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2"
+          mirror="NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2"
+          bins="POSTQPN_BIN=$PWD/natbin/postqpn NATLAB_STUN_BIN=$PWD/natbin/natlab-stun"
+          fail=0
+          for r in 1 2; do
+            for cell in t1 mirror; do
+              if [ "$cell" = t1 ]; then cellenv=$t1 nat=cgnat-eif:cgnat want="in attempt 1 PQ"; else cellenv=$mirror nat=cgnat:cgnat-eif want="in attempt 2 PQ"; fi
+              dir="out/$cell-${{ matrix.shard }}-$r"
+              mkdir -p "$dir"
+              sudo env $cellenv $bins NATLAB_ORDER_SIGNAL=1 NATLAB_PASTE_DELAY=20 NATLAB_KEEP="$PWD/$dir" \
+                bash scripts/natlab.sh "$nat" > "$dir/matrix.md" 2>&1 || true
+              row=$(grep '^| cgnat' "$dir/matrix.md" || echo "| no result row |")
+              verdict=FAIL
+              if grep -qF -- "$want" <<<"$row"; then verdict=PASS; else fail=1; fi
+              echo "$verdict $cell shard ${{ matrix.shard }} run $r: $row" | tee -a out/results.txt
+            done
+          done
+          sudo chown -R "$(id -u):$(id -g)" out
+          { echo "## Shard ${{ matrix.shard }}"; echo; echo '```'; cat out/results.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $fail
+      - name: publish
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natlab-order-repeat-${{ matrix.shard }}
           path: out/
           retention-days: 90

@@ -530,11 +530,12 @@ pastes a code:
 4. No working path `ORDER_ATTEMPT` after attempt 2 started → exit 5,
    without the role-swap suggestion (both orders were tried).
 
+**Causal order: the device that goes first sends its first PROBE, then
+posts its signal.** Attempt 1 is causal too since 2026-11-27: the inviter
+posts `go1` after its first PROBE.
+
 Every authenticated PROBE is answered at all times, as in 8.4. No message
 and no byte on the wire changes; only when each side sends its own probes.
-The rule in step 2 (2026-11-27) changes only what starts attempt 2:
-**attempt 1 is unchanged** (the joiner's wait for `go1` still ends on the
-inviter's first PROBE).
 
 ## 9. Post-quantum PSK pump
 
@@ -1150,7 +1151,7 @@ number 15 is not reused: it was the pre-contact TTL row, reverted on
 
 | # | Before | Change | Why |
 |---|---|---|---|
-| P2 (part 1, probe order) | Section 8.4 only: the joiner probes from the start, so the order depends on when a person pastes the reply | Section 8.5, mailbox mode only: attempt 1 inviter first, a pause of `ORDER_QUIET` without own probes, attempt 2 joiner first; exit 5 only after both, without the role-swap suggestion. **During the pause an incoming PROBE is answered but starts nothing; only `go2` (inviter) or the end of the pause (joiner) starts attempt 2** (2026-11-27). No wire-format change | T1: some networks mishandle the joiner's early probes, so the order decides (docs/TESTING.md section 5). The pause rule came from a bug: a late PROBE of the joiner's attempt 1 started the inviter's attempt 2 at once, skipping the pause (`TestProbeOrderPauseIgnoresLateProbes`, which fails every time without the rule). **In progress, not shipped:** behind a test-only signal until the mailbox exists. NAT lab: the T1 order connects in attempt 1; the mirror case (attempt 2) is not yet proven |
+| P2 (part 1, probe order) | Section 8.4 only: the joiner probes from the start, so the order depends on when a person pastes the reply | Section 8.5, mailbox mode only: attempt 1 inviter first, a pause of `ORDER_QUIET` without own probes, attempt 2 joiner first; exit 5 only after both, without the role-swap suggestion. **During the pause an incoming PROBE is answered but starts nothing; only `go2` (inviter) or the end of the pause (joiner) starts attempt 2** (2026-11-27). **Causal order: the device that goes first sends its first PROBE, then posts its signal, in both attempts** (2026-11-27). No wire-format change | T1: some networks mishandle the joiner's early probes, so the order decides (docs/TESTING.md section 5). The pause rule came from a bug: a late PROBE of the joiner's attempt 1 started the inviter's attempt 2 at once, skipping the pause (`TestProbeOrderPauseIgnoresLateProbes`, which fails every time without the rule). The causal order replaced a race: posting the signal and probing at the same moment let the other device's first packet arrive first (the lab's attempt 2 once won by 14 ms). **In progress, not shipped:** behind a test-only signal until the mailbox exists. NAT lab: the T1 order connects in attempt 1; the mirror case (attempt 2) is not yet proven |
 
 ## 16. Open questions (no external review planned; kept for any future reader)
 
