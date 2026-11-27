@@ -268,6 +268,10 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 		return ui.Internal("creating the invite")
 	}
 	defer inv.Erase()
+	if o.Relay != nil {
+		o.Out.OK("The invite offers your relay %s, used only if no direct path works.", o.Relay.Addr)
+		o.Out.Info("  A relay sees both devices' addresses and how much they send, never what: everything stays end-to-end encrypted.")
+	}
 	lifetime := fmt.Sprintf("%d minutes", int(o.TTL.Round(time.Minute)/time.Minute))
 	if o.TTL.Round(time.Minute) == time.Minute {
 		lifetime = "1 minute"

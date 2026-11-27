@@ -57,6 +57,8 @@ Commands:
   postqpn daemon                   Hold sessions in the background (as administrator); invite and
                                    join then work without administrator rights for members of
                                    the PostQPN group, and return once the tunnel is up
+  postqpn relay [--listen :3478]   Run a relay on a server both devices can reach, for pairings
+                                   that find no direct path (prints its key once; docs/RELAY.md)
   postqpn stun                     Show your public address and network type
   postqpn selftest                 Run two peers inside this process (no network, no admin rights)
   postqpn version                  Print the version
@@ -79,6 +81,8 @@ Flags for invite and join:
 Flags for invite only:
   --expires 10m      Invite lifetime (at most 60m)
   --dir PATH         Where to write the invite file (default: current folder)
+  --relay HOST:PORT --relay-key-file FILE
+                     Offer your relay in the invite; used only when no direct path works
 
 The tunnel needs administrator rights (sudo on Linux/macOS, "Run as administrator"
 on Windows). Inviter: 10.77.0.1, joiner: 10.77.0.2 (unless that range is in use).
@@ -132,6 +136,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 		err = cmdJoin(ctx, args[1:], stdout, out)
 	case "daemon":
 		err = cmdDaemon(args[1:], out)
+	case "relay":
+		err = cmdRelay(ctx, args[1:], out)
 	case "status":
 		err = cmdStatus(args[1:], stdout)
 	case "down":

@@ -16,6 +16,7 @@ import (
 
 	"github.com/PacifAIst/postqpn/internal/bundle"
 	"github.com/PacifAIst/postqpn/internal/overlay"
+	"github.com/PacifAIst/postqpn/internal/relay"
 	"github.com/PacifAIst/postqpn/internal/session"
 	"github.com/PacifAIst/postqpn/internal/ui"
 )
@@ -166,6 +167,13 @@ func (s *Server) flowOptions(req Request) (session.FlowOptions, error) {
 			return o, ui.Usage("--overlay must be a private IPv4 range (inside 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16) from /8 to /30, and needs the tunnel.")
 		}
 		o.Overlay = p
+	}
+	if n.Relay != "" || len(n.RelayKey) != 0 {
+		addr, err := netip.ParseAddrPort(n.Relay)
+		if err != nil || len(n.RelayKey) != relay.KeySize || req.Op != "invite" {
+			return o, ui.Usage("--relay needs an address (HOST:PORT) and --relay-key-file, on invite only.")
+		}
+		o.Relay = &session.RelayConfig{Addr: addr, Key: relay.Key(n.RelayKey)}
 	}
 	switch req.Op {
 	case "invite":

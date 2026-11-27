@@ -110,6 +110,8 @@ func cmdInvite(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	text := fs.Bool("text", false, "print a PQN1 code instead of writing a file")
 	dir := fs.String("dir", ".", "where to write the invite file")
 	ttl := fs.Duration("expires", bundle.DefaultTTL, "invite lifetime")
+	relayAddr := fs.String("relay", "", "offer this relay (HOST:PORT) in the invite")
+	relayKey := fs.String("relay-key-file", "", "the relay's key, as postqpn relay printed it")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -121,6 +123,9 @@ func cmdInvite(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	}
 	o, err := nf.options(out)
 	if err != nil {
+		return err
+	}
+	if o.Relay, err = relayOption(*relayAddr, *relayKey); err != nil {
 		return err
 	}
 	if nf.useDaemon() {

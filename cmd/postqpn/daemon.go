@@ -38,6 +38,9 @@ func netOptions(o session.FlowOptions) *daemon.NetOptions {
 	if o.Overlay.IsValid() {
 		n.Overlay = o.Overlay.String()
 	}
+	if o.Relay != nil {
+		n.Relay, n.RelayKey = o.Relay.Addr.String(), o.Relay.Key[:]
+	}
 	return n
 }
 
