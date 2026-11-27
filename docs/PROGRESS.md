@@ -593,4 +593,6 @@ Implementation-level choices:
   T1-order mailbox cell 20 times; the mirror mailbox cell now requires
   exit 5 with the role-swap hint. **The mailbox is not blocked by the
   retry: an attempt-1-only mailbox is a shippable state.** Next: P3, the
-  relay (owner).
+  relay (owner). Gate on 3d723c8 (natlab-order 45974403173): six cells
+  pass, the T1-order mailbox cell 20 of 20 with the trimmed code, the
+  mirror mailbox cell exit 5 with the role-swap hint; CI 17/17.
