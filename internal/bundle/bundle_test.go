@@ -123,6 +123,63 @@ func TestTextFormsTolerateWrapping(t *testing.T) {
 	}
 }
 
+// TestRelayField: an invite with the RELAY flag carries exactly one relay
+// candidate and a non-zero 24-byte ticket after the candidates (PROTOCOL.md
+// 5.6, 8.6); anything else is rejected, and replies never carry a relay.
+func TestRelayField(t *testing.T) {
+	relay := bundle.Candidate{Kind: bundle.CandRelay, Addr: netip.MustParseAddrPort("198.51.100.7:3478")}
+	var ticket [bundle.RelayTicketSize]byte
+	for i := range ticket {
+		ticket[i] = byte(i + 1)
+	}
+	inv := testInvite()
+	inv.Flags |= bundle.FlagRelay
+	inv.Candidates = append(inv.Candidates, relay)
+	inv.RelayTicket = ticket
+	pt, err := bundle.MarshalInvite(inv, bundle.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := bundle.UnmarshalInvite(pt, bundle.Options{})
+	if err != nil || got.RelayTicket != ticket || len(got.Candidates) != len(inv.Candidates) {
+		t.Fatalf("round trip: %v %+v", err, got)
+	}
+	for name, mutate := range map[string]func(i *bundle.Invite){
+		"flag without candidate": func(i *bundle.Invite) { i.Candidates = i.Candidates[:len(i.Candidates)-1] },
+		"candidate without flag": func(i *bundle.Invite) { i.Flags &^= bundle.FlagRelay; i.RelayTicket = [bundle.RelayTicketSize]byte{} },
+		"two relays": func(i *bundle.Invite) {
+			i.Candidates = append(i.Candidates, bundle.Candidate{Kind: bundle.CandRelay, Addr: netip.MustParseAddrPort("198.51.100.8:3478")})
+		},
+		"zero ticket": func(i *bundle.Invite) { i.RelayTicket = [bundle.RelayTicketSize]byte{} },
+	} {
+		bad := *inv
+		bad.Candidates = append([]bundle.Candidate(nil), inv.Candidates...)
+		mutate(&bad)
+		if _, err := bundle.MarshalInvite(&bad, bundle.Options{}); err == nil {
+			t.Fatalf("%s: marshalled", name)
+		}
+	}
+	// The parser checks the same, including the padding after the ticket.
+	tampered := append([]byte(nil), pt...)
+	tampered[len(tampered)-1] = 1
+	if _, err := bundle.UnmarshalInvite(tampered, bundle.Options{}); err == nil {
+		t.Fatal("non-zero padding after the ticket accepted")
+	}
+	noFlag := append([]byte(nil), pt...)
+	noFlag[66] &^= bundle.FlagRelay
+	if _, err := bundle.UnmarshalInvite(noFlag, bundle.Options{}); err == nil {
+		t.Fatal("relay candidate without the flag accepted")
+	}
+	rep := &bundle.Reply{Created: time.Unix(1795392000, 0), WGPublic: [32]byte{1}, Candidates: []bundle.Candidate{relay}}
+	if _, err := bundle.MarshalReply(rep, bundle.Options{}); err == nil {
+		t.Fatal("reply with a relay candidate")
+	}
+	rep.Candidates, rep.Flags = nil, bundle.FlagRelay
+	if _, err := bundle.MarshalReply(rep, bundle.Options{}); err == nil {
+		t.Fatal("reply with the RELAY flag")
+	}
+}
+
 // TestFindCodeDropsDecoration: owner test T3 pasted codes with the three
 // backticks a messenger uses for code; FindCode finds the code inside such
 // decoration, and the parsers stay strict about the code itself.

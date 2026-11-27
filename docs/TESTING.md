@@ -60,6 +60,7 @@ Results so far (16-core Windows PC, go1.27.4):
 | FuzzProber (triggered checks, probe replies) | 5 min 30 s | 13.9 million | no crash |
 | FuzzOverlay (OVERLAY parser and choice; symmetric; never a used or non-private range) | 5 min 30 s | 28.1 million (re-run after the private-range rule) | no crash |
 | FuzzPortmapParsers (PCP, NAT-PMP, SSDP, UPnP description, SOAP; control URL never leaves the answering device) | 5 min | 20.6 million | no crash |
+| FuzzRelay (relay messages and the relay's decision: a stranger's datagram is never forwarded, 2026-11-27) | 5 min | 89.1 million | no crash |
 | FuzzBundleParser with `FindCode` (2026-11-27; its result is part of the input, and a valid code or link parses the same after it) | 5 min 1 s | 46.1 million | no crash |
 
 ## 2. Local tests (one computer, no hosting)

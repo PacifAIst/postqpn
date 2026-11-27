@@ -82,8 +82,10 @@ const (
 const (
 	FlagMailbox        uint8 = 0x01
 	FlagNoLAN          uint8 = 0x02
-	knownFlags               = FlagMailbox | FlagNoLAN
-	implemented              = FlagNoLAN // FlagMailbox arrives in Phase 4
+	FlagRelay          uint8 = 0x04 // invites only: a relay candidate and its ticket (PROTOCOL.md 5.6, 8.6)
+	knownFlags               = FlagMailbox | FlagNoLAN | FlagRelay
+	implemented              = FlagNoLAN | FlagRelay // FlagMailbox arrives with the mailbox (P2)
+	RelayTicketSize          = 24
 	roleInviter              = 0x01
 	roleJoiner               = 0x02
 	candLenV4                = 1 + 2 + 4
@@ -104,6 +106,9 @@ type Invite struct {
 	NAT        NATHint
 	Flags      uint8
 	Candidates []Candidate
+	// RelayTicket is set exactly when Flags has FlagRelay; it follows the
+	// candidates in the plaintext (the relay's ticket, PROTOCOL.md 8.6).
+	RelayTicket [RelayTicketSize]byte
 }
 
 // Reply is the decrypted content of a reply.
@@ -142,10 +147,34 @@ func MarshalInvite(inv *Invite, o Options) ([]byte, error) {
 	copy(pt[33:65], inv.WGPublic[:])
 	pt[65] = byte(inv.NAT)
 	pt[66] = inv.Flags
-	if err := putCandidates(pt[67:], inv.Candidates, o); err != nil {
+	if err := checkRelay(inv.Flags, inv.Candidates, inv.RelayTicket); err != nil {
 		return nil, err
 	}
+	end, err := putCandidates(pt[67:], inv.Candidates, o)
+	if err != nil {
+		return nil, err
+	}
+	if inv.Flags&FlagRelay != 0 {
+		copy(pt[67+end:], inv.RelayTicket[:])
+	}
 	return pt, nil
+}
+
+// checkRelay: an invite has a relay candidate exactly when it has the RELAY
+// flag, at most one, and then a non-zero ticket.
+func checkRelay(flags uint8, cands []Candidate, ticket [RelayTicketSize]byte) error {
+	n := 0
+	for _, c := range cands {
+		if c.Kind == CandRelay {
+			n++
+		}
+	}
+	has := flags&FlagRelay != 0
+	switch {
+	case n > 1, has != (n == 1), has == (ticket == [RelayTicketSize]byte{}):
+		return ErrInvalid
+	}
+	return nil
 }
 
 // MarshalReply builds the 224-byte reply plaintext.
@@ -163,23 +192,27 @@ func MarshalReply(r *Reply, o Options) ([]byte, error) {
 	copy(pt[25:57], r.WGPublic[:])
 	pt[57] = byte(r.NAT)
 	pt[58] = r.Flags
-	if err := putCandidates(pt[59:], r.Candidates, o); err != nil {
+	if r.Flags&FlagRelay != 0 || checkRelay(0, r.Candidates, [RelayTicketSize]byte{}) != nil {
+		return nil, ErrInvalid // relays belong to the inviter
+	}
+	if _, err := putCandidates(pt[59:], r.Candidates, o); err != nil {
 		return nil, err
 	}
 	return pt, nil
 }
 
-// putCandidates writes cand_count and the candidates into b.
-func putCandidates(b []byte, cands []Candidate, o Options) error {
+// putCandidates writes cand_count and the candidates into b and returns the
+// number of bytes used.
+func putCandidates(b []byte, cands []Candidate, o Options) (int, error) {
 	if len(cands) > MaxCandidates {
-		return ErrInvalid
+		return 0, ErrInvalid
 	}
 	b[0] = byte(len(cands))
 	off := 1
 	seen := make(map[netip.AddrPort]bool, len(cands))
 	for _, c := range cands {
 		if !candidateAllowed(c, o) || seen[c.Addr] {
-			return ErrInvalid
+			return 0, ErrInvalid
 		}
 		seen[c.Addr] = true
 		a := c.Addr.Addr()
@@ -198,12 +231,13 @@ func putCandidates(b []byte, cands []Candidate, o Options) error {
 			off += copy(b[off:], v[:])
 		}
 	}
-	return nil
+	return off, nil
 }
 
-// parseCandidates reads cand_count and the candidates, and checks that every
-// remaining byte (the padding) is zero.
-func parseCandidates(b []byte, o Options) ([]Candidate, error) {
+// parseCandidates reads cand_count and the candidates. With a relay ticket
+// (FlagRelay, invites only) the ticket follows; every remaining byte (the
+// padding) must be zero.
+func parseCandidates(b []byte, o Options, flags uint8, ticket *[RelayTicketSize]byte) ([]Candidate, error) {
 	n := int(b[0])
 	if n > MaxCandidates {
 		return nil, ErrInvalid
@@ -242,10 +276,24 @@ func parseCandidates(b []byte, o Options) ([]Candidate, error) {
 		seen[c.Addr] = true
 		cands = append(cands, c)
 	}
+	if flags&FlagRelay != 0 {
+		if ticket == nil || off+RelayTicketSize > len(b) {
+			return nil, ErrInvalid
+		}
+		copy(ticket[:], b[off:off+RelayTicketSize])
+		off += RelayTicketSize
+	}
 	for _, x := range b[off:] {
 		if x != 0 {
 			return nil, ErrInvalid
 		}
+	}
+	var t [RelayTicketSize]byte
+	if ticket != nil {
+		t = *ticket
+	}
+	if checkRelay(flags, cands, t) != nil {
+		return nil, ErrInvalid
 	}
 	return cands, nil
 }
@@ -302,7 +350,7 @@ func UnmarshalInvite(pt []byte, o Options) (*Invite, error) {
 	if inv.WGPublic == [32]byte{} {
 		return nil, ErrInvalid
 	}
-	cands, err := parseCandidates(pt[67:], o)
+	cands, err := parseCandidates(pt[67:], o, inv.Flags, &inv.RelayTicket)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +377,7 @@ func UnmarshalReply(pt []byte, o Options) (*Reply, error) {
 	if r.WGPublic == [32]byte{} {
 		return nil, ErrInvalid
 	}
-	cands, err := parseCandidates(pt[59:], o)
+	cands, err := parseCandidates(pt[59:], o, r.Flags, nil) // a reply never has a relay (nil: FlagRelay is rejected)
 	if err != nil {
 		return nil, err
 	}
