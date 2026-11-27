@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 )
@@ -227,4 +228,35 @@ func FuzzRelay(f *testing.F) {
 			t.Fatalf("a stranger's datagram was forwarded: %x", d)
 		}
 	})
+}
+
+// TestRelayLog: with Log set, the relay reports bindings, refusals with
+// their reason, and the first packet forwarded in each direction; Summary
+// counts BINDs (keepalives included) and forwarded packets, then resets.
+func TestRelayLog(t *testing.T) {
+	var lines []string
+	s, _ := newTestServer(Config{Log: func(l string) { lines = append(lines, l) }})
+	tk := MintTicket(&key, sid, now.Add(time.Hour))
+	s.Handle(Bind(sid, tk, RoleInviter), inviter)
+	s.Handle(Bind(sid, tk, RoleInviter), inviter) // keepalive: no new line
+	s.Handle(Bind(sid, tk, RoleJoiner), joiner)
+	s.Handle(Bind(sid, MintTicket(&key, sid, now.Add(-time.Minute)), RoleJoiner), stranger)
+	s.Handle(AppendData(nil, sid, RoleInviter, []byte("x")), inviter)
+	s.Handle(AppendData(nil, sid, RoleInviter, []byte("y")), inviter)
+	all := strings.Join(lines, "\n")
+	for _, want := range []string{"inviter bound from 198.51.100.10:40001", "joiner bound from 203.0.113.20:40002", "refused a BIND from 203.0.113.99:5555: expired ticket", "forwarding inviter → joiner (first packet)"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("missing %q in:\n%s", want, all)
+		}
+	}
+	if len(lines) != 4 {
+		t.Fatalf("%d lines (keepalives and later packets must not log):\n%s", len(lines), all)
+	}
+	sum := s.Summary()
+	if len(sum) != 1 || sum[0].Binds != 3 || sum[0].Forwarded != 2 || sum[0].Joiner != joiner {
+		t.Fatalf("summary %+v", sum)
+	}
+	if again := s.Summary(); again[0].Binds != 0 || again[0].Forwarded != 0 {
+		t.Fatalf("not reset: %+v", again)
+	}
 }

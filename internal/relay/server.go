@@ -3,9 +3,12 @@
 package relay
 
 import (
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
+	"sort"
 	"sync"
 	"time"
 )
@@ -18,6 +21,20 @@ type Config struct {
 	MaxRate     int64         // bytes per second per session, 0: no limit
 	MaxBytes    int64         // bytes per session in total, 0: no limit
 	Now         func() time.Time
+	// Log, if set, gets one line per event worth a log entry (postqpn relay
+	// --verbose): a role bound or moved, a refused BIND and why, the first
+	// packet forwarded in each direction, an idle pairing dropped. Lines
+	// contain the peers' addresses, which the relay sees anyway.
+	Log func(string)
+}
+
+// SessionSummary is one pairing's activity since the previous Summary.
+type SessionSummary struct {
+	ID        string         // first 4 bytes of session_id, hex
+	Inviter   netip.AddrPort // bound address (zero: not bound)
+	Joiner    netip.AddrPort
+	Binds     uint64 // valid BINDs (keepalives included)
+	Forwarded uint64 // DATA messages forwarded
 }
 
 // Stats counts what the relay did. It holds no addresses.
@@ -36,6 +53,36 @@ type session struct {
 	bytes    int64
 	tokens   float64
 	refill   time.Time
+	started  [3]bool // a packet from this role was forwarded (for the log)
+	binds    uint64  // since the last Summary
+	fwd      uint64
+}
+
+func roleName(r byte) string {
+	if r == RoleInviter {
+		return "inviter"
+	}
+	return "joiner"
+}
+
+func (s *Server) logf(format string, a ...any) {
+	if s.cfg.Log != nil {
+		s.cfg.Log(fmt.Sprintf(format, a...))
+	}
+}
+
+// Summary returns each pairing's activity since the previous call and
+// resets the counters.
+func (s *Server) Summary() []SessionSummary {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []SessionSummary
+	for id, ses := range s.sessions {
+		out = append(out, SessionSummary{ID: hex.EncodeToString(id[:4]), Inviter: ses.addr[RoleInviter], Joiner: ses.addr[RoleJoiner], Binds: ses.binds, Forwarded: ses.fwd})
+		ses.binds, ses.fwd = 0, 0
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // Server is the relay's state. Handle is safe for concurrent use.
@@ -87,22 +134,28 @@ func (s *Server) Handle(d []byte, from netip.AddrPort) (out []byte, to netip.Add
 	s.sweep(now)
 	switch m.Op {
 	case OpBind:
-		if VerifyTicket(&s.cfg.Key, m.SessionID, m.Ticket, now) != nil {
+		if err := VerifyTicket(&s.cfg.Key, m.SessionID, m.Ticket, now); err != nil {
 			s.stats.Refused++
+			s.logf("refused a BIND from %s: %s", from, refusal(err))
 			return nil, to, false
 		}
 		ses := s.sessions[m.SessionID]
 		if ses == nil {
 			if len(s.sessions) >= s.cfg.MaxSessions {
 				s.stats.Refused++
+				s.logf("refused a BIND from %s: already %d pairings (--max-sessions)", from, s.cfg.MaxSessions)
 				return nil, to, false
 			}
 			ses = &session{refill: now, tokens: float64(s.cfg.MaxRate)}
 			s.sessions[m.SessionID] = ses
 		}
+		if ses.addr[m.Role] != from {
+			s.logf("pairing %x: %s bound from %s", m.SessionID[:4], roleName(m.Role), from)
+		}
 		ses.addr[m.Role] = from // a later BIND moves the role (roaming)
 		ses.expiry = Expiry(m.Ticket)
 		ses.lastSeen = now
+		ses.binds++
 		s.stats.Bound++
 		return Bound(), from, true
 	case OpData:
@@ -114,7 +167,12 @@ func (s *Server) Handle(d []byte, from netip.AddrPort) (out []byte, to netip.Add
 			return nil, to, false
 		}
 		ses.lastSeen = now
+		ses.fwd++
 		s.stats.Forwarded++
+		if !ses.started[m.Role] {
+			ses.started[m.Role] = true
+			s.logf("pairing %x: forwarding %s → %s (first packet)", m.SessionID[:4], roleName(m.Role), roleName(other))
+		}
 		return m.Inner, ses.addr[other], true
 	}
 	return nil, to, false // BOUND sent to a relay, say
@@ -149,8 +207,20 @@ func (s *Server) sweep(now time.Time) {
 	for id, ses := range s.sessions {
 		if now.Sub(ses.lastSeen) > s.cfg.IdleExpiry {
 			delete(s.sessions, id)
+			s.logf("pairing %x: idle for %s, dropped", id[:4], s.cfg.IdleExpiry)
 		}
 	}
+}
+
+// refusal is the log text for a ticket that did not verify.
+func refusal(err error) string {
+	switch {
+	case errors.Is(err, ErrNoTicket):
+		return "no ticket"
+	case errors.Is(err, ErrExpired):
+		return "expired ticket"
+	}
+	return "wrong ticket (not made with this relay's key, or for another pairing)"
 }
 
 // Serve runs the relay on conn until it is closed.

@@ -30,6 +30,11 @@ and open questions between work sessions. The brief itself
 T3 (Windows-to-Windows) **passed** on 2026-11-27, before P2 as the owner
 asked, so the Phase 3 STOP is closed. T4 (Mac) is skipped until Phase 6.
 
+**V1 is the last open P3 item; P3 closes when V1 passes** (owner,
+2026-11-27), so the mailbox cannot ship on top of a relay that is
+lab-green but was never run on a real server. V1 runs before the mailbox,
+on the owner's VPS (IPv4 and IPv6), **over both address families**.
+
 **Phase 4 owner task V1 — the relay on a VPS** (owner, 2026-11-27: "I'm
 getting a VPS for tests later"). The Phase 4 acceptance asks for the relay
 on a VPS with two real networks connecting through it. Guided session

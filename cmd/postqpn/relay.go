@@ -12,6 +12,8 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/PacifAIst/postqpn/internal/bundle"
 	"github.com/PacifAIst/postqpn/internal/relay"
@@ -30,6 +32,7 @@ func cmdRelay(ctx context.Context, args []string, out *ui.Printer) error {
 	maxSessions := fs.Int("max-sessions", relay.DefaultMaxSessions, "at most this many pairings at a time")
 	maxRate := fs.Int64("max-rate", 0, "bytes per second per pairing (0: no limit)")
 	maxBytes := fs.Int64("max-bytes", 0, "bytes per pairing in total (0: no limit)")
+	verbose := fs.Bool("verbose", false, "log each pairing's events (with the devices' addresses) and a summary every 30 s")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -54,17 +57,57 @@ func cmdRelay(ctx context.Context, args []string, out *ui.Printer) error {
 	if err != nil {
 		return ui.Usage(fmt.Sprintf("Could not listen on UDP %s (is the port in use?).", *listen))
 	}
-	srv := relay.NewServer(relay.Config{Key: k, MaxSessions: *maxSessions, MaxRate: *maxRate, MaxBytes: *maxBytes})
+	cfg := relay.Config{Key: k, MaxSessions: *maxSessions, MaxRate: *maxRate, MaxBytes: *maxBytes}
+	var logMu sync.Mutex
+	logLine := func(s string) {
+		logMu.Lock()
+		defer logMu.Unlock()
+		out.Info("%s %s", time.Now().UTC().Format("15:04:05"), s)
+	}
+	if *verbose {
+		cfg.Log = logLine
+	}
+	srv := relay.NewServer(cfg)
 	out.OK("Relay listening on UDP %s, for at most %d pairings at a time.", conn.LocalAddr(), *maxSessions)
 	out.Info("It forwards only encrypted packets of pairings with a valid ticket. Ctrl+C stops it.")
 	go func() {
 		<-ctx.Done()
 		conn.Close()
 	}()
+	if *verbose {
+		go func() {
+			t := time.NewTicker(relaySummaryEvery)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					for _, p := range srv.Summary() {
+						if p.Binds > 0 || p.Forwarded > 0 {
+							logLine(fmt.Sprintf("pairing %s: inviter %s, joiner %s; last %s: %d BINDs, %d packets forwarded",
+								p.ID, addrOrNone(p.Inviter), addrOrNone(p.Joiner), relaySummaryEvery, p.Binds, p.Forwarded))
+						}
+					}
+				}
+			}
+		}()
+	}
 	err = srv.Serve(conn)
 	st := srv.Stats()
 	out.OK("Relay stopped (%d pairings bound, %d packets forwarded, %d refused).", st.Bound, st.Forwarded, st.Refused)
 	return err
+}
+
+// relaySummaryEvery: how often postqpn relay --verbose summarises each
+// active pairing.
+const relaySummaryEvery = 30 * time.Second
+
+func addrOrNone(a netip.AddrPort) string {
+	if !a.IsValid() {
+		return "not bound"
+	}
+	return a.String()
 }
 
 // loadOrCreateRelayKey reads the relay key, or creates it (owner-only

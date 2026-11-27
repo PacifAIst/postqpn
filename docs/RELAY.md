@@ -48,6 +48,13 @@ On the first start the relay creates its key, saves it to the key file
 Later starts load the key silently. To change the key, stop the relay,
 delete the key file, start it again, and give the new key to your devices.
 
+**Log** (optional): `--verbose` prints, with the time (UTC), when a device
+binds and from which address, each refused request and why (no ticket, a
+wrong one, an expired one, too many pairings), the first packet forwarded
+in each direction, pairings dropped after 5 idle minutes, and every 30 s a
+summary of each active pairing (BINDs and packets forwarded). The log
+contains the devices' public addresses, which the relay sees anyway.
+
 **Limits** (optional): `--max-sessions 64` (pairings at a time),
 `--max-rate BYTES` (bytes per second per pairing), `--max-bytes BYTES`
 (bytes per pairing in total). A pairing nobody used for 5 minutes is

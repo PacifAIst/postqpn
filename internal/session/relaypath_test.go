@@ -3,10 +3,12 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -82,5 +84,38 @@ func TestRelayWrongTicketNoPath(t *testing.T) {
 	}
 	if sa.relayBound || sb.relayBound {
 		t.Fatal("a session counts itself bound")
+	}
+}
+
+// TestRelayCarriesWireGuard: the tunnel itself through the relay. No direct
+// path; WireGuard's handshake and data go through the relay (the mux wraps
+// them like control packets), and pings cross the in-memory tunnels both
+// ways (owner test V1 runs the same on real machines).
+func TestRelayCarriesWireGuard(t *testing.T) {
+	key := relay.Key{7, 7, 7}
+	addr, srv := startRelay(t, key)
+	sid := [relay.SessionIDSize]byte{0x43}
+	ticket := relay.MintTicket(&key, sid, time.Now().Add(time.Hour))
+	dead := []bundle.Candidate{{Kind: bundle.CandLAN, Addr: netip.MustParseAddrPort("127.0.0.1:9")}}
+	ta, tb := newMemTUN(), newMemTUN()
+	var passed atomic.Bool
+	done := func(Snapshot) bool { return passed.Load() }
+	a, b := pairInProcess(t, SelftestTiming(),
+		Config{Until: done, Tunnel: &TunnelOptions{Dev: ta, Name: "a"}},
+		Config{Tunnel: &TunnelOptions{Dev: tb, Name: "b"}},
+		func(pa, pb *Peer) {
+			pa.PeerCandidates, pb.PeerCandidates = dead, dead
+			pa.Relay = PeerRelay{Addr: addr, SessionID: sid, Ticket: ticket}
+			pb.Relay = pa.Relay
+		})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	go func() { passed.Store(tunnelPings(ctx, a, b, ta, tb, 2)) }()
+	errA, errB := runBoth(a, b)
+	if errA != nil || !errors.Is(errB, ui.PeerClosed) || !passed.Load() {
+		t.Fatalf("A: %v, B: %v, pings through the tunnel: %v", errA, errB, passed.Load())
+	}
+	if !a.viaRelay() || !b.viaRelay() || srv.Stats().Forwarded == 0 {
+		t.Fatalf("not through the relay: %v %v %+v", a.viaRelay(), b.viaRelay(), srv.Stats())
 	}
 }
