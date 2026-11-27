@@ -47,6 +47,17 @@
 # "pasted" into the inviter, so the joiner probes alone first, as with a
 # human copying the code (default 0).
 #
+# NATLAB_INVITE=file pairs through an invite file on a plain web folder
+# (static-file pairing: python3's http.server on 198.18.100.3 in pq-inet)
+# instead of a PQN1 text code. Probing is the same in both modes.
+#
+# NATLAB_ORDER_SIGNAL=1 gives both devices a signal channel for the probe
+# order (docs/PHASE4.md P2: attempt 1 inviter first, a quiet pause, attempt
+# 2 joiner first): files go1/go2 in a folder both namespaces see
+# (--test-order-signal), a test-only stand-in for the mailbox. The result
+# says which attempt connected, and whether a failure gave the role-swap
+# hint.
+#
 # Every NAT router also has a WAN firewall, like a home router (OpenWrt's
 # default rejects unsolicited input on the WAN side): new packets addressed
 # to the router itself are dropped. This matters for hole punching. Without
@@ -87,6 +98,7 @@ for s in a b; do
 done
 STUN1=198.18.100.1
 STUN2=198.18.100.2
+WEB=198.18.100.3 # NATLAB_INVITE=file
 TIMEOUT=100
 
 die() { echo "natlab: $*" >&2; exit 2; }
@@ -239,6 +251,12 @@ setup() { # setup NAT_A NAT_B
   done
   nsx pq-inet "$NATLAB_STUN_BIN" -listen $STUN1:3478 >/dev/null 2>&1 &
   nsx pq-inet "$NATLAB_STUN_BIN" -listen $STUN2:3478 >/dev/null 2>&1 &
+  if [ "${NATLAB_INVITE:-text}" = file ]; then
+    nsx pq-inet ip addr add $WEB/32 dev lo
+    mkdir -p "$WORK/web/pq"
+    nsx pq-inet python3 -I -m http.server 8080 --bind $WEB --directory "$WORK/web" >"$WORK/web.log" 2>&1 &
+    sleep 0.7
+  fi
   sleep 0.3
 }
 
@@ -262,26 +280,38 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
       -m conntrack ! --ctstatus SEEN_REPLY -j TTL --ttl-set "$NATLAB_PRE_TTL"
   fi
   local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status --foreground) # the lab runs sessions in the foreground, never through a daemon
-  local fa=() fb=() delay=${NATLAB_PASTE_DELAY:-0} expires=1m
+  local fa=() fb=() delay=${NATLAB_PASTE_DELAY:-0} expires=1m extra=0
   is_cgnat "$a" && fa=(--port "$(host_port a)")
   is_cgnat "$b" && fb=(--port "$(host_port b)")
   [ "$delay" -gt 0 ] && expires=10m
+  if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
+    rm -rf "$WORK/order" && mkdir -p "$WORK/order"
+    flags+=(--test-order-signal "$WORK/order")
+    extra=120 # attempt 1, the pause and attempt 2
+    expires=10m
+  fi
+  local mode=(--text) codere='PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}'
+  if [ "${NATLAB_INVITE:-text}" = file ]; then
+    rm -f "$WORK"/web/pq/invite-*.pqn
+    mode=(--dir "$WORK/web/pq" --url "http://$WEB:8080/pq/")
+    codere="http://$WEB:8080/pq/invite-[a-z2-7]{10}\.pqn#k=[A-Z2-7]{52}"
+  fi
   mkfifo "$fifo"
   # Only the inviter stops after 3 answered pings; the joiner then sees the
   # close. A failing inviter gives up on its own (60 s probing, 30 s for the
   # first post-quantum round).
-  nsx pq-host-a "$POSTQPN_BIN" invite --text --expires $expires --exit-after-pings 3 "${flags[@]}" "${fa[@]}" <"$fifo" >"$out_a" 2>&1 &
+  nsx pq-host-a "$POSTQPN_BIN" invite "${mode[@]}" --expires $expires --exit-after-pings 3 "${flags[@]}" "${fa[@]}" <"$fifo" >"$out_a" 2>&1 &
   local pid_a=$!
   exec 3>"$fifo" # keep the inviter's input open
   local code reply
-  code=$(waitgrep "$out_a" 'PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}' 15) || { echo "| $a | $b | setup failed (no invite) | | |"; exec 3>&-; return; }
+  code=$(waitgrep "$out_a" "$codere" 15) || { echo "| $a | $b | setup failed (no invite) | | |"; exec 3>&-; return; }
   nsx pq-host-b "$POSTQPN_BIN" join "${flags[@]}" "${fb[@]}" "$code" >"$out_b" 2>&1 &
   local pid_b=$!
   reply=$(waitgrep "$out_b" 'PQR1-[A-Za-z0-9_-]{360}' 15) || { echo "| $a | $b | setup failed (no reply) | | |"; exec 3>&-; return; }
   sleep "$delay" # the joiner probes alone meanwhile, as in a real test
   echo "$reply" >&3
   local rc_a=0
-  timeout $((TIMEOUT + delay)) tail --pid=$pid_a -f /dev/null || true
+  timeout $((TIMEOUT + delay + extra)) tail --pid=$pid_a -f /dev/null || true
   wait $pid_a || rc_a=$?
   # Stop the joiner with Ctrl+C (SIGINT), as a person would: a joiner still
   # searching then prints its side of "What the search for a direct path did".
@@ -289,14 +319,19 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   timeout 10 tail --pid=$pid_b -f /dev/null || ip netns pids pq-host-b | xargs -r kill -9 2>/dev/null || true
   wait $pid_b 2>/dev/null || true
   exec 3>&-
-  local verdict_a verdict_b path result
+  local verdict_a verdict_b path result hint="" attempt=""
   verdict_a=$(grep -oE '\((easy|hard or symmetric) NAT\)|no NAT' "$out_a" | head -1 || true)
   verdict_b=$(grep -oE '\((easy|hard or symmetric) NAT\)|no NAT' "$out_b" | head -1 || true)
   path=$(grep -oE 'Direct path found \([^)]+\)' "$out_a" | head -1 | sed 's/Direct path found //' || true)
+  if grep -q 'roles swapped' "$out_a"; then hint=" [role-swap hint]"; fi
+  if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
+    attempt=" in attempt 1"
+    if grep -q 'Second attempt' "$out_a"; then attempt=" in attempt 2"; fi
+  fi
   if [ $rc_a -eq 0 ] && grep -q 'Post-quantum key established' "$out_a"; then
-    result="connected ${path} PQ ✔ safety $(grep -oE '[0-9]{3} [0-9]{3}' "$out_a" | head -1)"
+    result="connected ${path}${attempt} PQ ✔ safety $(grep -oE '[0-9]{3} [0-9]{3}' "$out_a" | head -1)"
   else
-    result="no connection (exit $rc_a): $(grep -E '✖ ' "$out_a" | head -1 | sed 's/^✖ //')"
+    result="no connection (exit $rc_a)${hint}: $(grep -E '✖ ' "$out_a" | head -1 | sed 's/^✖ //')"
   fi
   echo "| $a | $b | $result | ${verdict_a:-?} | ${verdict_b:-?} |"
   cp "$out_a" "$out_b" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
@@ -403,6 +438,10 @@ else
 fi
 if [ "${NATLAB_PASTE_DELAY:-0}" -gt 0 ]; then
   echo "Reply code pasted ${NATLAB_PASTE_DELAY} s after the joiner started probing (NATLAB_PASTE_DELAY)"
+fi
+echo "Invite: ${NATLAB_INVITE:-text} (NATLAB_INVITE)"
+if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
+  echo "Probe order: signal channel (NATLAB_ORDER_SIGNAL=1, test-only stand-in for the mailbox: attempt 1 inviter first, then joiner first)"
 fi
 for v in NATLAB_ACCESS_HOPS_A NATLAB_ACCESS_HOPS_B NATLAB_ISP_HOPS_A NATLAB_ISP_HOPS_B NATLAB_CGN_ACCEPTS NATLAB_PRE_TTL; do
   if [ -n "${!v:-}" ]; then echo "$v=${!v}"; fi

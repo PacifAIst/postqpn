@@ -27,6 +27,7 @@ type netFlags struct {
 	port       uint
 	loopback   bool   // test only (docs/TESTING.md)
 	exitAfter  uint64 // test only
+	orderDir   string // test only: probe order through files (NAT lab, PHASE4.md P2)
 	noStatus   bool
 	noTunnel   bool
 	foreground bool
@@ -41,6 +42,7 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.UintVar(&n.port, "port", 0, "local UDP port")
 	fs.BoolVar(&n.loopback, "loopback", false, "test only: loopback addresses")
 	fs.Uint64Var(&n.exitAfter, "exit-after-pings", 0, "test only: end after N answered pings")
+	fs.StringVar(&n.orderDir, "test-order-signal", "", "test only: decide who probes first through files go1/go2 in this folder (NAT lab)")
 	fs.BoolVar(&n.noStatus, "no-status", false, "do not serve postqpn status")
 	fs.BoolVar(&n.noTunnel, "no-tunnel", false, "connect and exchange encrypted pings only (no admin rights)")
 	fs.BoolVar(&n.foreground, "foreground", false, "run the session in this window instead of the daemon")
@@ -78,7 +80,12 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 		}
 		forced = p
 	}
+	var order session.OrderSignal
+	if n.orderDir != "" {
+		order = session.FileSignal{Dir: n.orderDir}
+	}
 	return session.FlowOptions{
+		Order:      order,
 		Overlay:    forced,
 		Out:        out,
 		STUN:       servers,

@@ -29,7 +29,7 @@ func controlPath() string { return os.Getenv("POSTQPN_CONTROL") }
 // real tunnel in a tunnel build. --foreground, --no-tunnel, the test flags
 // and the phase2 build run the session in this process, as before.
 func (n *netFlags) useDaemon() bool {
-	return !n.foreground && !n.noTunnel && !n.loopback && n.exitAfter == 0 && !noTunnelBuild()
+	return !n.foreground && !n.noTunnel && !n.loopback && n.exitAfter == 0 && n.orderDir == "" && !noTunnelBuild()
 }
 
 // netOptions are the flags the daemon gets (no paths).

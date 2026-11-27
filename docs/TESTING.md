@@ -367,6 +367,27 @@ T1 with the diagnostics, and T1.5, will show it. (They did: T1 failed again
 with this PC as inviter and connected with the roles swapped; see section
 5, "Known limitation: role order".)
 
+### Probe order: the P2 lab test (added 2026-11-27)
+
+The mailbox (docs/PHASE4.md, P2) decides who probes first: attempt 1
+inviter first, a 60 s quiet pause, attempt 2 joiner first. The session
+logic exists before the mailbox does, driven by a test-only signal:
+`--test-order-signal DIR` (files `go1`/`go2` in a folder both lab
+namespaces see). Two lab knobs:
+
+- `NATLAB_ORDER_SIGNAL=1`: both devices get that signal. The result row
+  says `in attempt 1` or `in attempt 2`.
+- `NATLAB_INVITE=file`: static-file pairing through a plain web folder
+  (python3's `http.server` on 198.18.100.3) instead of a text code. A
+  failed row says `[role-swap hint]` when the exit-5 message suggested
+  swapping the roles.
+
+`.github/workflows/natlab-order.yml` runs the six cells of the PHASE4.md
+table (the T1-like topology and its mirror, each in mailbox, text and
+static-file mode) and checks each cell's required result. Unit tests:
+`TestProbeOrderInviterFirst`, `TestProbeOrderRetryConnects` (the mirror
+case in-process, including a quiet pause), `TestProbeOrderBothFail`.
+
 ### TTL study for the role-order fix (2026-11-25)
 
 **Question (owner):** the candidate fix sends the joiner's probes with a

@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# The P2 lab test (docs/PHASE4.md, P2, "Lab test"): the probe order on the
+# T1-like topology and on its mirror, in three pairing modes. "mailbox" is
+# the test-only file signal standing in for the mailbox until it exists
+# (--test-order-signal). Each cell must give the result the PHASE4.md table
+# requires, so the coverage statement ("only mailbox mode removes the
+# manual workaround") is tested:
+#   T1 order (the inviter's network takes early packets):
+#     mailbox connects in attempt 1; text and static file end in exit 5
+#     with the role-swap hint.
+#   Mirror (the joiner's network takes early packets):
+#     mailbox connects in attempt 2 (the opposite-order retry); text and
+#     static file connect (joiner first is their own order).
+# Manual for now (gh workflow run natlab-order.yml); it becomes a CI gate
+# once its first results are recorded.
+name: natlab-order
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: t1-order-mailbox
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 NATLAB_ORDER_SIGNAL=1
+            expect: "in attempt 1 PQ"
+          - name: t1-order-text
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+            expect: "no connection (exit 5) [role-swap hint]"
+          - name: t1-order-file
+            cell: cgnat-eif:cgnat
+            env: NATLAB_NO_WAN_FIREWALL=a NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 NATLAB_INVITE=file
+            expect: "no connection (exit 5) [role-swap hint]"
+          - name: mirror-mailbox
+            cell: cgnat:cgnat-eif
+            env: NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 NATLAB_ORDER_SIGNAL=1
+            expect: "in attempt 2 PQ"
+          - name: mirror-text
+            cell: cgnat:cgnat-eif
+            env: NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2
+            expect: "| connected ("
+          - name: mirror-file
+            cell: cgnat:cgnat-eif
+            env: NATLAB_NO_WAN_FIREWALL=b NATLAB_ACCESS_HOPS_A=2 NATLAB_ACCESS_HOPS_B=1 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 NATLAB_INVITE=file
+            expect: "| connected ("
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: lab tools
+        run: |
+          command -v iptables >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q iptables; }
+          iptables --version; python3 --version; uname -r
+      - name: build the lab binaries
+        run: |
+          mkdir -p natbin out
+          CGO_ENABLED=0 go build -o natbin/postqpn ./cmd/postqpn
+          CGO_ENABLED=0 go build -o natbin/natlab-stun ./tools/natlab-stun
+      - name: ${{ matrix.name }}
+        env:
+          EXPECT: ${{ matrix.expect }}
+        run: |
+          sudo env ${{ matrix.env }} NATLAB_PASTE_DELAY=20 NATLAB_KEEP="$PWD/out" \
+            POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh "${{ matrix.cell }}" | tee out/matrix.md
+          sudo chown -R "$(id -u):$(id -g)" out
+          { echo "## ${{ matrix.name }}"; echo; echo '`${{ matrix.env }}`'; echo; cat out/matrix.md; echo; echo "Required: \`$EXPECT\`"; } >> "$GITHUB_STEP_SUMMARY"
+          grep -F -- "$EXPECT" out/matrix.md
+      - name: publish
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natlab-order-${{ matrix.name }}
+          path: out/
+          retention-days: 90

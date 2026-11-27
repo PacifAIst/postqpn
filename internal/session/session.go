@@ -74,6 +74,8 @@ type Timing struct {
 	CloseRepeat    int
 	CloseSpacing   time.Duration
 	PingDataLength int
+	OrderAttempt   time.Duration // probe order (order.go): length of one attempt
+	OrderQuiet     time.Duration // probe order: the pause between the two attempts
 }
 
 // DefaultTiming returns the values of docs/PROTOCOL.md section 13.
@@ -93,6 +95,8 @@ func DefaultTiming() Timing {
 		CloseRepeat:    3,
 		CloseSpacing:   100 * time.Millisecond,
 		PingDataLength: 16,
+		OrderAttempt:   30 * time.Second,
+		OrderQuiet:     60 * time.Second,
 	}
 }
 
@@ -119,6 +123,7 @@ type Config struct {
 	OnReady    func()              // once, when the session is up (the tunnel too, if any): the daemon's client may detach
 	Tunnel     *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
 	Overlay    netip.Prefix        // --overlay: force this range (docs/PROTOCOL.md 9.8)
+	Order      OrderSignal         // who probes first (order.go; the mailbox's go1/go2). nil: static-file and text pairing
 
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
@@ -240,6 +245,7 @@ type Session struct {
 	ch     *ctrl.Channel
 	pump   *pqkex.Pump
 	prober *punch.Prober
+	order  orderState
 
 	state          State
 	locked         bool
@@ -392,6 +398,11 @@ func (s *Session) Run(ctx context.Context) error {
 	ticker := time.NewTicker(s.t.Tick)
 	defer ticker.Stop()
 	defer s.shutdown()
+	if s.cfg.Order != nil {
+		octx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		s.startOrder(octx, now)
+	}
 	for {
 		var err error
 		select {
@@ -412,6 +423,8 @@ func (s *Session) Run(ctx context.Context) error {
 			err = ui.Interrupted
 		case pkt := <-s.cfg.Mux.Control():
 			err = s.handle(pkt, time.Now())
+		case a := <-s.order.signals: // nil without a signal channel
+			s.onSignal(a, time.Now())
 		case now := <-ticker.C:
 			err = s.tick(now)
 		}
@@ -481,7 +494,11 @@ func (s *Session) lock(p punch.Path, now time.Time) {
 }
 
 func (s *Session) tick(now time.Time) error {
-	if s.state == StateFindingPath {
+	if s.state == StateFindingPath && s.order.attempt != 0 {
+		if err := s.orderTick(now); err != nil {
+			return err
+		}
+	} else if s.state == StateFindingPath {
 		for _, pr := range s.prober.Due(now) {
 			s.sendProbe(pr)
 		}
@@ -584,6 +601,7 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 	case ctrl.TypeProbe:
 		s.probes.In++
 		if s.state == StateFindingPath {
+			s.onProbeWhileHolding(now)           // probe order: the other side went first
 			s.prober.AddTriggered(pkt.From, now) // probe back where the peer reached us from
 		}
 		s.prober.OnProbeReceived(now)
@@ -801,8 +819,8 @@ func (s *Session) noPath() *ui.Problem {
 	if s.peer.OwnNAT == bundle.NATHard && s.peer.PeerNAT == bundle.NATHard {
 		return ui.NoPath(true)
 	}
-	if s.probes.In == 0 && s.probes.Replies == 0 && s.probes.Unreadable == 0 {
-		return ui.NoPathSwapRoles(s.peer.Inviter)
+	if s.order.attempt == 0 && s.probes.In == 0 && s.probes.Replies == 0 && s.probes.Unreadable == 0 {
+		return ui.NoPathSwapRoles(s.peer.Inviter) // with a probe order, both orders were tried already
 	}
 	return ui.NoPath(false)
 }
