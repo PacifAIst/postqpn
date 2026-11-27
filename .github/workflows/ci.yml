@@ -231,6 +231,18 @@ jobs:
           { echo "## Role-order limitation (informational)"; echo; echo "T1 failure topology (inviter's router without WAN firewall):"; echo;
             cat natlab-out/role-order/t1-like/matrix.md; echo; echo "Healthy inviter:"; echo;
             cat natlab-out/role-order/healthy-inviter/matrix.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: "relay (docs/PHASE4.md P3): hard:hard and the T1 failure topology connect through postqpn relay"
+        if: always()
+        run: |
+          mkdir -p natlab-out/relay
+          bins="POSTQPN_BIN=$PWD/natbin/postqpn NATLAB_STUN_BIN=$PWD/natbin/natlab-stun"
+          t1="NATLAB_PASTE_DELAY=20 NATLAB_ACCESS_HOPS_A=1 NATLAB_ACCESS_HOPS_B=2 NATLAB_ISP_HOPS_A=2 NATLAB_ISP_HOPS_B=2 NATLAB_NO_WAN_FIREWALL=a"
+          sudo env $bins NATLAB_RELAY=1 NATLAB_KEEP="$PWD/natlab-out/relay" bash scripts/natlab.sh hard:hard | tee natlab-out/relay/hard.md
+          sudo env $bins $t1 NATLAB_RELAY=1 NATLAB_KEEP="$PWD/natlab-out/relay" bash scripts/natlab.sh cgnat-eif:cgnat | tee natlab-out/relay/t1.md
+          { echo "## Relay"; echo; echo "hard:hard (no direct path possible):"; echo; cat natlab-out/relay/hard.md; echo;
+            echo "T1 failure topology, text mode:"; echo; cat natlab-out/relay/t1.md; } >> "$GITHUB_STEP_SUMMARY"
+          grep -qF '| connected (relay)' natlab-out/relay/hard.md
+          grep -qF '| connected (' natlab-out/relay/t1.md
       - name: real tunnel through the lab, with packet capture
         if: always()
         run: |

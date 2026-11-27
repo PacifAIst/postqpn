@@ -58,6 +58,10 @@
 # the opposite order is parked (2026-11-27). A failed row says
 # "[role-swap hint]" when the exit-5 message suggested swapping the roles.
 #
+# NATLAB_RELAY=1 runs `postqpn relay` in the lab's Internet core
+# (198.18.100.20:3478, docs/PHASE4.md P3) and gives the inviter --relay and
+# its key file. A row says "connected (relay)" when the path goes through it.
+#
 # NATLAB_DIAG=DIR (one-off diagnostics of the parked P2 retry, run once on
 # 2026-11-27, docs/PROGRESS.md; its moments assume the retry, git 69d0131):
 # at five moments of the probe order (before, after attempt 1, end of the
@@ -109,6 +113,7 @@ done
 STUN1=198.18.100.1
 STUN2=198.18.100.2
 WEB=198.18.100.3 # NATLAB_INVITE=file
+RELAYIP=198.18.100.20 # NATLAB_RELAY=1
 DIAG_STUN=(198.18.100.11 198.18.100.12 198.18.100.13) # NATLAB_DIAG: one fresh STUN address per query
 TIMEOUT=100
 
@@ -269,6 +274,15 @@ setup() { # setup NAT_A NAT_B
       nsx pq-inet "$NATLAB_STUN_BIN" -listen "$ip:3478" >/dev/null 2>&1 &
     done
   fi
+  if [ "${NATLAB_RELAY:-}" = 1 ]; then
+    nsx pq-inet ip addr add $RELAYIP/32 dev lo
+    nsx pq-inet "$POSTQPN_BIN" relay --listen $RELAYIP:3478 --key-file "$WORK/relay.key" >>"$WORK/relay.log" 2>&1 &
+    local w
+    for ((w = 0; w < 50; w++)); do
+      [ -s "$WORK/relay.key" ] && grep -q 'Relay listening' "$WORK/relay.log" 2>/dev/null && break
+      sleep 0.1
+    done
+  fi
   if [ "${NATLAB_INVITE:-text}" = file ]; then
     nsx pq-inet ip addr add $WEB/32 dev lo
     mkdir -p "$WORK/web/pq"
@@ -332,6 +346,9 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   local fa=() fb=() delay=${NATLAB_PASTE_DELAY:-0} expires=1m extra=0
   is_cgnat "$a" && fa=(--port "$(host_port a)")
   is_cgnat "$b" && fb=(--port "$(host_port b)")
+  if [ "${NATLAB_RELAY:-}" = 1 ]; then
+    fa+=(--relay $RELAYIP:3478 --relay-key-file "$WORK/relay.key")
+  fi
   [ "$delay" -gt 0 ] && expires=10m
   if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
     rm -rf "$WORK/order" && mkdir -p "$WORK/order"
@@ -387,6 +404,7 @@ scenario() { # scenario NAT_A NAT_B → prints one result row
   verdict_a=$(grep -oE '\((easy|hard or symmetric) NAT\)|no NAT' "$out_a" | head -1 || true)
   verdict_b=$(grep -oE '\((easy|hard or symmetric) NAT\)|no NAT' "$out_b" | head -1 || true)
   path=$(grep -oE 'Direct path found \([^)]+\)' "$out_a" | head -1 | sed 's/Direct path found //' || true)
+  if grep -q 'goes through your relay' "$out_a"; then path="(relay)"; fi
   if grep -q 'roles swapped' "$out_a"; then hint=" [role-swap hint]"; fi
   if [ $rc_a -eq 0 ] && grep -q 'Post-quantum key established' "$out_a"; then
     result="connected ${path} PQ ✔ safety $(grep -oE '[0-9]{3} [0-9]{3}' "$out_a" | head -1)"
@@ -500,6 +518,9 @@ if [ "${NATLAB_PASTE_DELAY:-0}" -gt 0 ]; then
   echo "Reply code pasted ${NATLAB_PASTE_DELAY} s after the joiner started probing (NATLAB_PASTE_DELAY)"
 fi
 echo "Invite: ${NATLAB_INVITE:-text} (NATLAB_INVITE)"
+if [ "${NATLAB_RELAY:-}" = 1 ]; then
+  echo "Relay: postqpn relay on $RELAYIP:3478, offered by the inviter (NATLAB_RELAY=1)"
+fi
 if [ "${NATLAB_ORDER_SIGNAL:-}" = 1 ]; then
   echo "Probe order: signal channel (NATLAB_ORDER_SIGNAL=1, test-only stand-in for the mailbox: the inviter goes first)"
 fi
