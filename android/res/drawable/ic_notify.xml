@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The logo's shapes in one colour, for the status-bar notification. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="9"
+        android:pathData="M30,48 A20,20 0 1,0 70,48 A20,20 0 1,0 30,48 Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="9" android:strokeLineCap="round"
+        android:pathData="M64,62 L72,70" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M68,76 A8,8 0 1,0 84,76 A8,8 0 1,0 68,76 Z" />
+</vector>

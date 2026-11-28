@@ -7,7 +7,8 @@
     <string name="paste_connect">Paste invite and connect</string>
     <string name="copy_reply">Copy reply code</string>
     <string name="disconnect">Disconnect</string>
-    <string name="all_traffic">Send all internet traffic through the other device (if it offers it)</string>
+    <string name="all_traffic">Use as VPN: all internet traffic goes through the other device (when it offers it)</string>
+    <string name="notify_running">Tap to open. Disconnect in the app.</string>
     <string name="details">Details</string>
     <string name="status_idle">Not connected</string>
     <string name="status_connecting">Connecting…</string>

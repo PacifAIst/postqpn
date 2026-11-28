@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- The full logo (assets/logo.svg) for the app's header: the rounded square and the mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0B3D5C"
+        android:pathData="M24,0 H84 A24,24 0 0,1 108,24 V84 A24,24 0 0,1 84,108 H24 A24,24 0 0,1 0,84 V24 A24,24 0 0,1 24,0 Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="7"
+        android:pathData="M34,50 A16,16 0 1,0 66,50 A16,16 0 1,0 34,50 Z" />
+    <path android:fillColor="#5FD3C6"
+        android:pathData="M45,50 A5,5 0 1,0 55,50 A5,5 0 1,0 45,50 Z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round"
+        android:pathData="M61.5,61.5 L66,66" />
+    <path android:fillColor="#5FD3C6"
+        android:pathData="M63,69 A6,6 0 1,0 75,69 A6,6 0 1,0 63,69 Z" />
+</vector>

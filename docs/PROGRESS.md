@@ -648,3 +648,16 @@ Implementation-level choices:
   Owner: "the interface is terrible"; UI v2 proposed (docs/ANDROID.md).
   Owner asked whether "what is my IP" changes: no (only the tunnel's /24
   goes through the VPN); that is the exit node, P4.
+- **2026-11-28, the phone uses the VPS as its VPN.** P4 exit node pulled
+  forward (53eb337, da0e5e4; CI and android.yml green). Owner's leak test
+  on the phone through the VPS exit: the VPS's address, no IPv6 address,
+  no WebRTC address, DNS answered by Cloudflare in the VPS's country.
+  Owner: the interface still has big fonts and no logo, and switching
+  apps lost the connection. Fixed: the session runs as a foreground
+  service with a notification (the screen reattaches to it), the screen
+  tidied (logo header, normal sizes). Owner asked whether a PHP file on
+  the Namecheap hosting could do the job: not as a VPN or relay (shared
+  hosting runs PHP per web request and cannot keep UDP sessions); it is
+  the planned home of the mailbox (P2), which removes the copy-paste.
+  Owner (twice): desktop exit clients (Windows, Linux, …) and newbie
+  tutorials for every platform in the repo; started next.

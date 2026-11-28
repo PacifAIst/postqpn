@@ -9,7 +9,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -32,13 +34,16 @@ import org.pacifaist.postqpn.mobile.Mobile;
  * The app's one screen, kept simple for anyone: paste the invite, copy the
  * reply code back, compare the safety number, disconnect. The switch sends
  * all internet traffic through the other device when it offers that (an
- * exit node, such as your VPS). The technical log is under "Details".
- * The work is done by the Go core (package mobile), the same code as the
- * command line's. No lambdas: the build compiles against android.jar.
+ * exit node, such as your VPS). The session runs in TunnelService, in the
+ * background; reopening the screen shows it again. The technical log is
+ * under "Details". No lambdas: the build compiles against android.jar.
  */
 public final class MainActivity extends Activity {
     private static final int REQ_VPN = 1;
     private static final Pattern SAFETY = Pattern.compile("Safety number: (\\d{3} \\d{3})");
+    private static final int BLUE = Color.rgb(0x0B, 0x3D, 0x5C);
+    private static final int INK = Color.rgb(0x22, 0x2B, 0x33);
+    private static final int MUTED = Color.rgb(0x5B, 0x66, 0x70);
 
     /** Where the running session's output goes (TunnelService forwards to it). */
     static volatile Listener sink;
@@ -54,79 +59,86 @@ public final class MainActivity extends Activity {
     private Switch allTraffic;
     private String reply = "";
     private String pending = "";
-    private boolean running;
     private boolean viaRelay;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        int pad = dp(20);
+        int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(Color.rgb(0xF4, 0xF6, 0xF8));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.mipmap.ic_launcher);
-        header.addView(logo, new LinearLayout.LayoutParams(dp(56), dp(56)));
-        TextView name = new TextView(this);
+        logo.setImageResource(R.drawable.logo);
+        header.addView(logo, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        TextView name = text(20, true, BLUE);
         name.setText(R.string.app_name);
-        name.setTextSize(26);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
-        name.setTextColor(getColor(R.color.logo_background));
-        name.setPadding(dp(12), 0, 0, 0);
+        name.setPadding(dp(10), 0, 0, 0);
         header.addView(name);
         root.addView(header);
 
-        status = text(22, true);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(rounded(Color.WHITE, 0, 14));
+        status = text(17, true, INK);
         status.setText(R.string.status_idle);
-        status.setPadding(0, dp(24), 0, dp(4));
-        root.addView(status);
-        detail = text(15, false);
+        card.addView(status);
+        detail = text(14, false, MUTED);
         detail.setText(R.string.how_to);
-        root.addView(detail);
-        safety = text(28, true);
-        safety.setTextColor(getColor(R.color.logo_background));
-        safety.setPadding(0, dp(12), 0, 0);
+        detail.setPadding(0, dp(4), 0, 0);
+        card.addView(detail);
+        safety = text(18, true, BLUE);
+        safety.setPadding(0, dp(10), 0, 0);
         safety.setVisibility(View.GONE);
-        root.addView(safety);
+        card.addView(safety);
+        LinearLayout.LayoutParams cardParams = full();
+        cardParams.topMargin = dp(16);
+        root.addView(card, cardParams);
 
-        connect = big(R.string.paste_connect, new View.OnClickListener() {
+        connect = button(R.string.paste_connect, true, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 pasteAndConnect();
             }
         });
-        copy = big(R.string.copy_reply, new View.OnClickListener() {
+        copy = button(R.string.copy_reply, false, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 copyReply();
             }
         });
-        disconnect = big(R.string.disconnect, new View.OnClickListener() {
+        disconnect = button(R.string.disconnect, false, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 Mobile.stop();
             }
         });
-        copy.setEnabled(false);
-        disconnect.setEnabled(false);
-        root.addView(connect, full());
+        LinearLayout.LayoutParams first = full();
+        first.topMargin = dp(16);
+        root.addView(connect, first);
         root.addView(copy, full());
         root.addView(disconnect, full());
 
         allTraffic = new Switch(this);
         allTraffic.setText(R.string.all_traffic);
+        allTraffic.setTextSize(14);
+        allTraffic.setTextColor(INK);
         allTraffic.setChecked(true);
-        allTraffic.setTextSize(15);
-        allTraffic.setPadding(0, dp(16), 0, dp(8));
-        root.addView(allTraffic, full());
+        LinearLayout.LayoutParams sw = full();
+        sw.topMargin = dp(14);
+        root.addView(allTraffic, sw);
 
         Button details = new Button(this, null, android.R.attr.borderlessButtonStyle);
         details.setText(R.string.details);
+        details.setAllCaps(false);
+        details.setTextSize(13);
+        details.setTextColor(MUTED);
         details.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -135,38 +147,65 @@ public final class MainActivity extends Activity {
         });
         root.addView(details);
 
-        log = new TextView(this);
+        log = text(11, false, INK);
         log.setTypeface(Typeface.MONOSPACE);
-        log.setTextSize(11);
         log.setTextIsSelectable(true);
         logScroll = new ScrollView(this);
         logScroll.addView(log);
         logScroll.setVisibility(View.GONE);
         root.addView(logScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView version = text(10, false);
-        version.setText(getString(R.string.experimental) + "  ·  core " + Mobile.version());
+        TextView version = text(11, false, MUTED);
+        version.setText(getString(R.string.experimental) + "  ·  " + Mobile.version());
         root.addView(version);
 
         setContentView(root);
+        idle();
+        if (TunnelService.running) { // the session ran on while the screen was away
+            sink = new UiListener();
+            busy();
+            for (String s : TunnelService.lines()) {
+                onLine(s);
+            }
+            reply = TunnelService.reply;
+            enable(copy, !reply.isEmpty());
+        }
     }
 
-    private TextView text(int sp, boolean bold) {
+    @Override
+    protected void onDestroy() {
+        sink = null; // the session keeps running in TunnelService
+        super.onDestroy();
+    }
+
+    private TextView text(int sp, boolean bold, int color) {
         TextView t = new TextView(this);
         t.setTextSize(sp);
-        t.setTextColor(Color.rgb(0x20, 0x20, 0x20));
+        t.setTextColor(color);
         if (bold) {
             t.setTypeface(Typeface.DEFAULT_BOLD);
         }
         return t;
     }
 
-    private Button big(int text, View.OnClickListener l) {
+    private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radiusDp));
+        if (stroke != 0) {
+            g.setStroke(dp(1), stroke);
+        }
+        return g;
+    }
+
+    private Button button(int text, boolean primary, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(text);
-        b.setTextSize(18);
+        b.setTextSize(15);
         b.setAllCaps(false);
-        b.setMinHeight(dp(56));
+        b.setMinHeight(dp(48));
+        b.setTextColor(primary ? Color.WHITE : BLUE);
+        b.setBackground(rounded(primary ? BLUE : Color.WHITE, primary ? 0 : Color.rgb(0xC8, 0xD2, 0xDA), 12));
         b.setOnClickListener(l);
         return b;
     }
@@ -185,9 +224,27 @@ public final class MainActivity extends Activity {
         return (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
     }
 
+    private static void enable(View v, boolean on) {
+        v.setEnabled(on);
+        v.setAlpha(on ? 1f : 0.45f);
+    }
+
+    private void idle() {
+        enable(connect, true);
+        enable(copy, false);
+        enable(disconnect, false);
+        allTraffic.setEnabled(true);
+    }
+
+    private void busy() {
+        enable(connect, false);
+        enable(disconnect, true);
+        allTraffic.setEnabled(false);
+    }
+
     /** Takes the invite from the clipboard (copied from the messenger) and connects. */
     private void pasteAndConnect() {
-        if (running) {
+        if (TunnelService.running) {
             return;
         }
         String invite = "";
@@ -201,6 +258,9 @@ public final class MainActivity extends Activity {
         if (!invite.contains("PQN1-") && !invite.startsWith("http")) {
             Toast.makeText(this, R.string.copy_invite_first, Toast.LENGTH_LONG).show();
             return;
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2); // the "connected" notification
         }
         pending = invite;
         Intent consent = VpnService.prepare(this);
@@ -225,22 +285,23 @@ public final class MainActivity extends Activity {
     }
 
     private void begin(String invite) {
-        running = true;
         viaRelay = false;
         reply = "";
         log.setText("");
         safety.setVisibility(View.GONE);
         status.setText(R.string.status_connecting);
         detail.setText("");
-        connect.setEnabled(false);
-        copy.setEnabled(false);
-        disconnect.setEnabled(true);
-        allTraffic.setEnabled(false);
+        busy();
+        enable(copy, false);
         sink = new UiListener();
         Intent i = new Intent(this, TunnelService.class);
         i.putExtra(TunnelService.EXTRA_INVITE, invite);
         i.putExtra(TunnelService.EXTRA_ALL, allTraffic.isChecked());
-        startService(i);
+        if (Build.VERSION.SDK_INT >= 26) {
+            startForegroundService(i);
+        } else {
+            startService(i);
+        }
     }
 
     private void copyReply() {
@@ -293,8 +354,8 @@ public final class MainActivity extends Activity {
                 @Override
                 public void run() {
                     reply = s;
-                    copy.setEnabled(true);
-                    copyReply(); // already on the clipboard; the button copies it again
+                    enable(copy, true);
+                    copyReply(); // copied at once; the button copies it again
                 }
             });
         }
@@ -304,14 +365,11 @@ public final class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    running = false;
                     status.setText(R.string.status_idle);
                     detail.setText(rc == 0 ? getString(R.string.ended) : text);
                     log.append(rc == 0 ? "✔ " + getString(R.string.ended) + "\n" : "✖ " + text + " (exit code " + rc + ")\n");
-                    connect.setEnabled(true);
-                    copy.setEnabled(false);
-                    disconnect.setEnabled(false);
-                    allTraffic.setEnabled(true);
+                    safety.setVisibility(View.GONE);
+                    idle();
                 }
             });
         }

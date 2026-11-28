@@ -2,24 +2,21 @@
 
 A simple app so that anyone can join a PostQPN pairing from a phone
 (owner, 2026-11-28). It is a thin screen around the same Go core as the
-command line (package `mobile`): pairing, NAT traversal, the relay and the
-post-quantum key exchange are the same code.
+command line (package `mobile`): pairing, NAT traversal, the relay, the
+post-quantum key exchange and the exit node are the same code.
 
-**Status: stages 1 and 2, a test build.** Experimental, unaudited, not in
-any app store.
+**Status: a test build.** Experimental, unaudited, not in any app store.
+The step-by-step guide for new users is
+[guides/android.md](guides/android.md); this page is the technical record.
 
 | Stage | What it does | State |
 |---|---|---|
-| 1 | Join an invite made on a PC (paste a `PQN1-…` code or a link), send the reply code back with one tap, see the path (direct or your relay), the post-quantum key, the safety number and encrypted pings (untick "Tunnel": like `postqpn join --no-tunnel`) | Built in CI |
-| 2 | "Tunnel (VPN)", on by default: Android asks once for the VPN permission; once the post-quantum key exists, the app's `VpnService` creates the interface (the phone at 10.77.0.2, a route for the tunnel's /24 only, MTU 1280) and the core runs WireGuard on it. The phone's other traffic is untouched | **Works on the owner's phone (2026-11-28):** the phone on mobile data joined an invite from the PC (offering the VPS relay), the tunnel came up, and the PC pinged the phone at 10.77.0.2 through it, 4 of 4 (134–310 ms) |
-| UI v2 | Owner: "the interface is terrible". Proposed: invites arrive from the messenger (share menu or link, no paste), a status card (connecting / connected direct or via the relay, the safety number in large type, Disconnect), the log under "Details", the logo's colours, a notification while connected | Proposed |
-| Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), running in the background with a notification, a store build | — |
-
-**What "what is my IP" shows.** The phone's normal public address: the VPN
-carries only the tunnel's range (10.77.0.0/24), so the phone's other
-traffic goes out as before. Sending all of it out through one of your own
-devices (so that sites see that device's address) is the exit node, Phase
-4 item P4.
+| 1 | Join an invite made on another device (a `PQN1-…` code or a link copied from the messenger), copy the reply code back, see the path (direct or your relay), the safety number and encrypted pings | Built in CI |
+| 2 | The tunnel through Android's `VpnService` (Android asks once for the VPN permission): the phone at 10.77.0.2, MTU 1280 | **Works on the owner's phone (2026-11-28):** ping from the PC to the phone through the tunnel 4/4 (134–310 ms) |
+| Exit node (row P4) | "Use as VPN", on by default: when the other device offers to be the exit (`--offer-exit`, Linux, such as your VPS), **all** the phone's IPv4 traffic and its DNS go through the tunnel; IPv6 is routed into the VPN and dropped, so it cannot leak around it; the app's own packets stay outside the tunnel | **Works with the owner's VPS (2026-11-28):** a leak test on the phone showed the VPS's address, no IPv6 address, no WebRTC address, and DNS answered by Cloudflare in the VPS's country |
+| UI v2 | One screen: logo header, a status card (what to do next, connected directly or through the relay, the safety number), **Paste invite and connect**, **Copy reply code**, **Disconnect**, the "Use as VPN" switch, the log under "Details" | Built (53eb337); tidied (normal font sizes, the logo in the header, no title bar) |
+| Background | The session runs as a **foreground service** with a notification ("PostQPN: Connected"), so Android keeps it running when you switch apps or turn the screen off; reopening the app shows the running session | Built, waiting for the owner's phone test (owner, 2026-11-28: "when switched tabs it lost the connection") |
+| Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), a store build | — |
 
 ## Installing the test build
 
@@ -33,11 +30,13 @@ devices (so that sites see that device's address) is the exit node, Phase
 
 ## Using it
 
-On a PC: `postqpn invite --text` (add `--relay HOST:PORT --relay-key-file
-FILE` to offer your relay). Send the `PQN1-…` code to the phone through
-your messenger. On the phone: **Paste**, **Join**. The reply code is copied
-at once; **Send reply code** opens the share sheet to send it back. Compare
-the safety number with the PC's.
+On the other device (a PC, or your server): `postqpn invite --text` (add
+`--offer-exit` on a Linux server to be the phone's VPN; add `--relay
+HOST:PORT --relay-key-file FILE` to offer your relay). Send the `PQN1-…`
+code to the phone through your messenger. On the phone: copy it, tap
+**Paste invite and connect**. The reply code is copied at once: paste it
+into the other device's window (through the messenger). Compare the safety
+number on both screens.
 
 Known limits of the test build:
 
@@ -45,14 +44,17 @@ Known limits of the test build:
   phone offers no LAN address (the public address from STUN, and your
   relay, still work). Android may also refuse to show the route table, so
   the phone cannot tell whether 10.77.0.0/24 is in use on its side (the
-  PC still checks its own side).
-- Keep the app open while the session runs: it does not yet run as a
-  background service with a notification, so Android may stop it when
-  the screen is off for long.
+  other device still checks its own side).
+- Each connection needs a new invite from the other device: there is no
+  saved pairing yet.
+- If the phone changes network (Wi-Fi to mobile data), the session may
+  end; connect again with a new invite.
 
 ## Building it
 
 `bash android/build.sh` with Go, a JDK, the Android SDK (build-tools and a
-platform) and the NDK (`ANDROID_NDK_HOME`). No Gradle. The logo is
-`assets/logo.svg` (the website uses the same file); the launcher icon
-repeats its shapes (`android/res/drawable/ic_launcher_fg.xml`).
+platform) and the NDK (`ANDROID_NDK_HOME`). No Gradle, and no Java lambdas
+(the build compiles against `android.jar`, which lacks
+`LambdaMetafactory`). The logo is `assets/logo.svg` (the website uses the
+same file); the launcher icon, the header logo and the notification icon
+repeat its shapes (`android/res/drawable/`).
