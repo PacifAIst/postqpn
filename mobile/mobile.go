@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/PacifAIst/postqpn/internal/remember"
 	"github.com/PacifAIst/postqpn/internal/session"
 	"github.com/PacifAIst/postqpn/internal/stun"
 	"github.com/PacifAIst/postqpn/internal/ui"
@@ -39,9 +40,19 @@ type Listener interface {
 }
 
 var (
-	mu     sync.Mutex
-	cancel context.CancelFunc
+	mu       sync.Mutex
+	cancel   context.CancelFunc
+	status   *session.Status // the running flow (speed, usage, details)
+	stateDir string          // the app's private folder for remembered servers
 )
+
+// SetStateDir tells the core where the app keeps remembered servers: its
+// private files folder, which no other app can read.
+func SetStateDir(dir string) {
+	mu.Lock()
+	stateDir = dir
+	mu.Unlock()
+}
 
 // Version returns the core's version.
 func Version() string { return version }
@@ -61,42 +72,110 @@ type VPN interface {
 // (stage 1: pairing, post-quantum keys and encrypted pings) and runs the
 // session until it ends or Stop is called. It blocks, so the app calls it
 // from a background thread. A running session is stopped first.
-func Join(invite string, l Listener) { run(invite, l, nil, false) }
+func Join(invite string, l Listener) { run(invite, l, nil, false, false) }
 
 // JoinTunnel is Join with the tunnel (stage 2): once the post-quantum key
 // exists and the range is agreed, the core asks vpn for the interface and
 // runs WireGuard on it. allTraffic asks the other device to be this phone's
 // exit node; it takes effect only if that device offers it (--offer-exit).
-func JoinTunnel(invite string, l Listener, vpn VPN, allTraffic bool) {
-	run(invite, l, vpn, allTraffic)
+// remember stores the pairing if the other device runs with --remember too
+// (row P5), so that Connect works without codes next time.
+func JoinTunnel(invite string, l Listener, vpn VPN, allTraffic, remember bool) {
+	run(invite, l, vpn, allTraffic, remember)
 }
 
-func run(invite string, l Listener, vpn VPN, allTraffic bool) {
+// Connect reconnects to the remembered server (RememberedServer), without
+// codes, with the tunnel; allTraffic as in JoinTunnel.
+func Connect(l Listener, vpn VPN, allTraffic bool) {
+	start(l, vpn, allTraffic, false, func(ctx context.Context, o session.FlowOptions) error {
+		return session.RunConnect(ctx, o, RememberedServer())
+	})
+}
+
+// RememberedServer is the name (address) of the newest remembered server,
+// or "" if there is none.
+func RememberedServer() string {
+	ss, err := remember.Servers(dir())
+	if err != nil || len(ss) == 0 {
+		return ""
+	}
+	return ss[len(ss)-1].Name()
+}
+
+// Forget deletes the remembered servers on this phone.
+func Forget() {
+	ss, _ := remember.Servers(dir())
+	for _, s := range ss {
+		_, _ = remember.Forget(dir(), s.Name())
+	}
+}
+
+func dir() string {
+	mu.Lock()
+	defer mu.Unlock()
+	return stateDir
+}
+
+// RxBytes and TxBytes count what the running session's tunnel received and
+// sent (0 without a session); the app turns them into speed and usage.
+func RxBytes() int64 { snap, _ := current(); return int64(snap.TunnelRx) }
+func TxBytes() int64 { snap, _ := current(); return int64(snap.TunnelTx) }
+
+// Details is the running session's status, as postqpn status shows it.
+func Details() string {
+	if snap, ok := current(); ok {
+		return snap.Format()
+	}
+	return ""
+}
+
+func current() (session.Snapshot, bool) {
+	mu.Lock()
+	st := status
+	mu.Unlock()
+	if st == nil {
+		return session.Snapshot{}, false
+	}
+	return st.Snapshot()
+}
+
+func run(invite string, l Listener, vpn VPN, allTraffic, remember bool) {
+	start(l, vpn, allTraffic, remember, func(ctx context.Context, o session.FlowOptions) error {
+		return session.RunJoin(ctx, o, invite)
+	})
+}
+
+func start(l Listener, vpn VPN, allTraffic, remember bool, flow func(context.Context, session.FlowOptions) error) {
 	ctx, c := context.WithCancel(context.Background())
+	st := &session.Status{}
 	mu.Lock()
 	if cancel != nil {
 		cancel()
 	}
-	cancel = c
+	cancel, status = c, st
+	sdir := stateDir
 	mu.Unlock()
 	defer c()
 
 	w := &lineWriter{l: l}
 	o := session.FlowOptions{
-		Out:        ui.NewPrinterMode(w, false),
-		STUN:       stun.DefaultServers,
-		Timing:     session.DefaultTiming(),
-		UserAgent:  "postqpn-android/" + version,
-		NoStatus:   true, // no local status socket on a phone
-		PrintPings: true,
-		NoTunnel:   vpn == nil,
-		NoPortMap:  true, // phones are rarely behind a router they could ask
-		WantExit:   vpn != nil && allTraffic,
+		Out:         ui.NewPrinterMode(w, false),
+		STUN:        stun.DefaultServers,
+		Timing:      session.DefaultTiming(),
+		UserAgent:   "postqpn-android/" + version,
+		NoStatus:    true, // no local status socket on a phone
+		PrintPings:  true,
+		NoTunnel:    vpn == nil,
+		NoPortMap:   true, // phones are rarely behind a router they could ask
+		WantExit:    vpn != nil && allTraffic,
+		Status:      st,
+		Remember:    vpn != nil && remember,
+		RememberDir: sdir,
 	}
 	if vpn != nil {
 		o.NewTunnel = func() (*session.TunnelOptions, error) { return androidTunnel(vpn) }
 	}
-	err := session.RunJoin(ctx, o, invite)
+	err := flow(ctx, o)
 	w.flush()
 	code, text := result(err)
 	l.Done(code, text)

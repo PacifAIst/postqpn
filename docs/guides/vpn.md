@@ -24,8 +24,41 @@ computers are next.
   login with SSH (PuTTY on Windows, Terminal on a Mac). Any cheap VPS
   works. The small shared web hosting that comes with a domain does not:
   it only runs websites.
-- PostQPN on the server and on your computer: [install.md](install.md).
+- The PostQPN download for your computer: [install.md](install.md), step 1.
   For a phone, the app: [android.md](android.md).
+
+## The easy way: two scripts (Windows, Linux, macOS)
+
+The download contains scripts that do everything, including the checks
+(administrator rights, missing programs, an old session still running,
+another VPN, the VPS's firewall, and more).
+
+**Windows:**
+
+1. In the unzipped `postqpn-desktop` folder, double-click **deploy.bat**.
+   It asks for your VPS's address and user (`root`), and once for the VPS
+   password. It sets up a password-free login, copies PostQPN to the VPS,
+   and installs it there as a service. It asks you to confirm the legal
+   warning. Run it once. Run it again to update the VPS.
+2. Double-click **run.bat**. Windows asks for administrator rights: click
+   **Yes**. The first time, it pairs your PC with the VPS by itself (about
+   20 seconds, no codes to copy). After that it just connects.
+3. While the window is open, all your internet traffic goes through the
+   VPS. **To disconnect,** close the window or press Ctrl+C.
+
+**Linux or macOS:** in a terminal in the `postqpn-desktop` folder, run
+`bash deploy.sh` once, then `bash run.sh` to connect (it asks for your
+password for administrator rights).
+
+**Android:** pair once as described in [android.md](android.md) with
+**Remember this server** on; after that the app's **Connect** button needs
+no codes.
+
+The scripts use what the rest of this page explains by hand: the VPS runs
+`postqpn serve --offer-exit`, and your device pairs once with
+`--remember` and then reconnects with `postqpn connect`.
+
+## By hand
 
 ## 1. On the server: start the exit
 
@@ -88,20 +121,39 @@ either window (or **Disconnect** on the phone). Your device's traffic
 then goes out normally again. **To connect again**, start over at step 1:
 each connection needs a new invite.
 
-## Keep the server's side running
+## Remember the server: no codes, no login next time
 
-If you close PuTTY, the server's PostQPN stops, and so does your VPN. To
-avoid that, run it inside `tmux`, a program that keeps it running in the
-background (Ubuntu and Debian have it; otherwise `apt install tmux`):
+By default PostQPN stores nothing: every connection starts with a new
+invite, and the VPN stops when you close PuTTY. That is the most private
+choice. If you want a VPN that is one command (or one tap) away, let your
+device **remember** the server. Both sides must agree:
 
-```sh
-tmux new -s vpn
-postqpn invite --text --foreground --offer-exit
-```
+1. On the server, pair once with `--remember` too:
 
-After pasting the reply code, press **Ctrl+B**, then **D**: you leave
-tmux, and PostQPN keeps running. You can close PuTTY now. To come back
-later: `tmux attach -t vpn`.
+   ```sh
+   postqpn invite --text --foreground --offer-exit --remember
+   ```
+
+   And on your device: `postqpn join --foreground --exit-via-peer --remember "PQN1-…"`
+   (on Android: the **Remember this server** switch). Both screens say the
+   other device is remembered.
+2. On the server, keep `postqpn serve --offer-exit` running: as a service,
+   it survives reboots and needs no login. `deploy.bat` / `deploy.sh`
+   install it for you; by hand, see `scripts/home/vps-setup.sh`. It uses
+   **UDP port 51900**: open it in your VPS provider's firewall panel if it
+   has one.
+3. From then on, on your device: `postqpn connect` (as administrator; on
+   Android: **Connect to …**). No codes, and PuTTY is not needed.
+
+Each reconnect gets fresh post-quantum keys and replaces the stored key,
+so a copy of an old record stops working once your device has reconnected.
+`postqpn devices` lists what is remembered; `postqpn forget NAME` removes
+it (on the server: the device's id; on your device: the server's
+address).
+
+**Without remembering**, to keep the server's side running after you close
+PuTTY, run it inside `tmux` (`tmux new -s vpn`, start the invite, paste the
+reply, then Ctrl+B and D; `tmux attach -t vpn` to come back).
 
 ## What each system does while connected
 

@@ -101,6 +101,15 @@ func (s *Status) Text() string {
 	return "State:          starting\n"
 }
 
+// Snapshot is the running session's status, if a session exists yet (the
+// Android app's speed, usage and details).
+func (s *Status) Snapshot() (Snapshot, bool) {
+	if sess := s.sess.Load(); sess != nil {
+		return sess.Snapshot(), true
+	}
+	return Snapshot{}, false
+}
+
 // Down is `postqpn down`: stop the session (keys erased, tunnel closed), or
 // end the flow if it is still pairing.
 func (s *Status) Down() {

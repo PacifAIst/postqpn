@@ -49,6 +49,10 @@ jobs:
             fi
           done
           cp LICENSE "$out/LICENSE.txt"
+          # The scripts that do everything for home users (docs/PHASE4.md U1).
+          cp scripts/home/deploy.bat scripts/home/deploy.ps1 scripts/home/run.bat scripts/home/run.ps1 \
+            scripts/home/deploy.sh scripts/home/run.sh scripts/home/vps-setup.sh "$out/"
+          chmod +x "$out"/*.sh
           {
             echo "PostQPN $commit (built $(date -u +%Y-%m-%d)). Experimental, unaudited. Not a release."
             echo
@@ -59,6 +63,10 @@ jobs:
             echo "  macos-intel     Mac with an Intel chip"
             echo "  linux-amd64     Linux on x86-64, most servers (VPS)"
             echo "  linux-arm64     Linux on ARM64 (Raspberry Pi 64-bit, ARM servers)"
+            echo
+            echo "The easy way, your VPS as your VPN:"
+            echo "  Windows:       double-click deploy.bat once, then run.bat to connect"
+            echo "  Linux, macOS:  bash deploy.sh once, then bash run.sh to connect (in a terminal, in this folder)"
             echo
             echo "Step-by-step guides: https://github.com/PacifAIst/postqpn/tree/main/docs/guides"
             echo

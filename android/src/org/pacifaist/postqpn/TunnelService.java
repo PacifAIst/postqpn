@@ -9,6 +9,8 @@ import android.app.PendingIntent;
 import android.content.Intent;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 
 import java.util.ArrayList;
@@ -22,7 +24,13 @@ import org.pacifaist.postqpn.mobile.VPN;
  * Runs a session with the tunnel, as a foreground service with an ongoing
  * notification, so Android keeps it running when the app is in the
  * background (a plain service is stopped there). It keeps the session's
- * lines, so a reopened screen shows the running session.
+ * lines, so a reopened screen shows the running session, and samples the
+ * tunnel's byte counters once a second for the speed and usage (Stats,
+ * Usage), also while the screen is off.
+ *
+ * A session either joins an invite (EXTRA_INVITE; with EXTRA_REMEMBER the
+ * pairing is stored if the server allows it) or reconnects to the
+ * remembered server without codes (EXTRA_CONNECT).
  *
  * Without the exit node the VPN carries only the tunnel's range
  * (10.77.0.0/24 by default). With the exit node (the other device offers
@@ -35,6 +43,8 @@ import org.pacifaist.postqpn.mobile.VPN;
 public final class TunnelService extends VpnService implements VPN {
     static final String EXTRA_INVITE = "invite";
     static final String EXTRA_ALL = "all";
+    static final String EXTRA_REMEMBER = "remember";
+    static final String EXTRA_CONNECT = "connect";
     private static final String CHANNEL = "postqpn";
     private static final int NOTIFY_ID = 1;
 
@@ -43,6 +53,17 @@ public final class TunnelService extends VpnService implements VPN {
     private static final List<String> lines = new ArrayList<String>();
     static volatile String reply = "";
 
+    private final Handler ticker = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            Stats.sample(TunnelService.this);
+            if (running) {
+                ticker.postDelayed(this, 1000);
+            }
+        }
+    };
+
     static List<String> lines() {
         synchronized (lines) {
             return new ArrayList<String>(lines);
@@ -50,10 +71,18 @@ public final class TunnelService extends VpnService implements VPN {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        Mobile.setStateDir(getFilesDir().getAbsolutePath());
+    }
+
+    @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         final String invite = intent == null ? null : intent.getStringExtra(EXTRA_INVITE);
+        final boolean connect = intent != null && intent.getBooleanExtra(EXTRA_CONNECT, false);
         final boolean all = intent != null && intent.getBooleanExtra(EXTRA_ALL, false);
-        if (invite == null || running) {
+        final boolean remember = intent != null && intent.getBooleanExtra(EXTRA_REMEMBER, false);
+        if ((invite == null && !connect) || running) {
             if (!running) {
                 stopSelf();
             }
@@ -64,7 +93,9 @@ public final class TunnelService extends VpnService implements VPN {
         synchronized (lines) {
             lines.clear();
         }
+        Stats.reset();
         startForeground(NOTIFY_ID, notification(getString(R.string.status_connecting)));
+        ticker.post(tick);
         final Listener forward = new Listener() {
             @Override
             public void line(String s) {
@@ -92,6 +123,7 @@ public final class TunnelService extends VpnService implements VPN {
             @Override
             public void done(long rc, String text) {
                 running = false;
+                Usage.flush(TunnelService.this);
                 Listener l = MainActivity.sink;
                 if (l != null) {
                     l.done(rc, text);
@@ -103,7 +135,11 @@ public final class TunnelService extends VpnService implements VPN {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                Mobile.joinTunnel(invite, forward, TunnelService.this, all);
+                if (connect) {
+                    Mobile.connect(forward, TunnelService.this, all);
+                } else {
+                    Mobile.joinTunnel(invite, forward, TunnelService.this, all, remember);
+                }
             }
         }, "postqpn-tunnel").start();
         return START_NOT_STICKY;

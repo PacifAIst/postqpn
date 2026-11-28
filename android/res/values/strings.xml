@@ -9,6 +9,15 @@
     <string name="disconnect">Disconnect</string>
     <string name="all_traffic">Use as VPN: all internet traffic goes through the other device (when it offers it)</string>
     <string name="notify_running">Tap to open. Disconnect in the app.</string>
+    <string name="remember">Remember this server: next time, connect with one tap, no codes (if the server allows it)</string>
+    <string name="connect_saved">Connect to %1$s</string>
+    <string name="forget">Forget %1$s</string>
+    <string name="forgotten">Forgotten. The next connection needs a new invite.</string>
+    <string name="remembered">Server remembered: next time, tap Connect.</string>
+    <string name="status_known">The server knows this phone: no codes needed.</string>
+    <string name="speed">Speed: ↓ %1$s   ↑ %2$s</string>
+    <string name="usage">Data used: today %1$s · this month %2$s</string>
+    <string name="no_session">No connection running.</string>
     <string name="details">Details</string>
     <string name="status_idle">Not connected</string>
     <string name="status_connecting">Connecting…</string>

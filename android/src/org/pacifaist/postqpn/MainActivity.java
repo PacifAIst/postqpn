@@ -13,6 +13,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,6 +26,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.Calendar;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,11 +35,12 @@ import org.pacifaist.postqpn.mobile.Mobile;
 
 /**
  * The app's one screen, kept simple for anyone: paste the invite, copy the
- * reply code back, compare the safety number, disconnect. The switch sends
- * all internet traffic through the other device when it offers that (an
- * exit node, such as your VPS). The session runs in TunnelService, in the
- * background; reopening the screen shows it again. The technical log is
- * under "Details". No lambdas: the build compiles against android.jar.
+ * reply code back, compare the safety number, disconnect. With "Remember
+ * this server" (and a server started with --remember) the next connection
+ * is one tap: Connect to SERVER, no codes. Below: speed, data used today
+ * and this month, a graph of both, and the details. The session runs in
+ * TunnelService, in the background; reopening the screen shows it again.
+ * No lambdas: the build compiles against android.jar.
  */
 public final class MainActivity extends Activity {
     private static final int REQ_VPN = 1;
@@ -48,27 +52,46 @@ public final class MainActivity extends Activity {
     /** Where the running session's output goes (TunnelService forwards to it). */
     static volatile Listener sink;
 
+    private final Handler ticker = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            refreshStats();
+            ticker.postDelayed(this, 1000);
+        }
+    };
+
     private TextView status;
     private TextView detail;
     private TextView safety;
     private TextView log;
-    private ScrollView logScroll;
+    private TextView details;
+    private LinearLayout detailsBox;
+    private Button connectSaved;
     private Button connect;
     private Button copy;
     private Button disconnect;
+    private Button forget;
     private Switch allTraffic;
+    private Switch rememberSwitch;
+    private TextView speedText;
+    private Charts.Bars speedBars;
+    private TextView usageText;
+    private Charts.Bars usageBar;
+    private Charts.Graph graph;
     private String reply = "";
     private String pending = "";
+    private boolean pendingConnect;
     private boolean viaRelay;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Mobile.setStateDir(getFilesDir().getAbsolutePath());
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(Color.rgb(0xF4, 0xF6, 0xF8));
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -101,6 +124,12 @@ public final class MainActivity extends Activity {
         cardParams.topMargin = dp(16);
         root.addView(card, cardParams);
 
+        connectSaved = button("", true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                connectRemembered();
+            }
+        });
         connect = button(R.string.paste_connect, true, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -121,45 +150,85 @@ public final class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams first = full();
         first.topMargin = dp(16);
-        root.addView(connect, first);
+        root.addView(connectSaved, first);
+        root.addView(connect, full());
         root.addView(copy, full());
         root.addView(disconnect, full());
 
-        allTraffic = new Switch(this);
-        allTraffic.setText(R.string.all_traffic);
-        allTraffic.setTextSize(14);
-        allTraffic.setTextColor(INK);
-        allTraffic.setChecked(true);
+        allTraffic = toggle(R.string.all_traffic, true);
         LinearLayout.LayoutParams sw = full();
         sw.topMargin = dp(14);
         root.addView(allTraffic, sw);
-
-        Button details = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        details.setText(R.string.details);
-        details.setAllCaps(false);
-        details.setTextSize(13);
-        details.setTextColor(MUTED);
-        details.setOnClickListener(new View.OnClickListener() {
+        rememberSwitch = toggle(R.string.remember, false);
+        root.addView(rememberSwitch, full());
+        forget = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        forget.setAllCaps(false);
+        forget.setTextSize(13);
+        forget.setTextColor(MUTED);
+        forget.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                logScroll.setVisibility(logScroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                Mobile.forget();
+                Toast.makeText(MainActivity.this, R.string.forgotten, Toast.LENGTH_LONG).show();
+                refreshRemembered();
             }
         });
-        root.addView(details);
+        root.addView(forget);
 
+        // (1) speed, (2) data used, (3) the graph of both, (4) details.
+        speedText = text(14, true, INK);
+        LinearLayout.LayoutParams sp = full();
+        sp.topMargin = dp(18);
+        root.addView(speedText, sp);
+        speedBars = new Charts.Bars(this);
+        root.addView(speedBars, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)));
+        usageText = text(14, true, INK);
+        LinearLayout.LayoutParams up = full();
+        up.topMargin = dp(14);
+        root.addView(usageText, up);
+        usageBar = new Charts.Bars(this);
+        root.addView(usageBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
+        graph = new Charts.Graph(this);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
+        gp.topMargin = dp(14);
+        root.addView(graph, gp);
+
+        Button toggleDetails = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        toggleDetails.setText(R.string.details);
+        toggleDetails.setAllCaps(false);
+        toggleDetails.setTextSize(13);
+        toggleDetails.setTextColor(MUTED);
+        toggleDetails.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                detailsBox.setVisibility(detailsBox.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                refreshStats();
+            }
+        });
+        root.addView(toggleDetails);
+        detailsBox = new LinearLayout(this);
+        detailsBox.setOrientation(LinearLayout.VERTICAL);
+        detailsBox.setVisibility(View.GONE);
+        details = text(12, false, INK);
+        details.setTypeface(Typeface.MONOSPACE);
+        details.setTextIsSelectable(true);
+        detailsBox.addView(details);
         log = text(11, false, INK);
         log.setTypeface(Typeface.MONOSPACE);
         log.setTextIsSelectable(true);
-        logScroll = new ScrollView(this);
-        logScroll.addView(log);
-        logScroll.setVisibility(View.GONE);
-        root.addView(logScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        log.setPadding(0, dp(8), 0, 0);
+        detailsBox.addView(log);
+        root.addView(detailsBox, full());
 
         TextView version = text(11, false, MUTED);
         version.setText(getString(R.string.experimental) + "  ·  " + Mobile.version());
+        version.setPadding(0, dp(12), 0, 0);
         root.addView(version);
 
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.rgb(0xF4, 0xF6, 0xF8));
+        scroll.addView(root);
+        setContentView(scroll);
         idle();
         if (TunnelService.running) { // the session ran on while the screen was away
             sink = new UiListener();
@@ -170,6 +239,19 @@ public final class MainActivity extends Activity {
             reply = TunnelService.reply;
             enable(copy, !reply.isEmpty());
         }
+        refreshStats();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ticker.post(tick);
+    }
+
+    @Override
+    protected void onPause() {
+        ticker.removeCallbacks(tick);
+        super.onPause();
     }
 
     @Override
@@ -188,6 +270,15 @@ public final class MainActivity extends Activity {
         return t;
     }
 
+    private Switch toggle(int label, boolean on) {
+        Switch s = new Switch(this);
+        s.setText(label);
+        s.setTextSize(14);
+        s.setTextColor(INK);
+        s.setChecked(on);
+        return s;
+    }
+
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
@@ -199,15 +290,25 @@ public final class MainActivity extends Activity {
     }
 
     private Button button(int text, boolean primary, View.OnClickListener l) {
+        Button b = button("", primary, l);
+        b.setText(text);
+        return b;
+    }
+
+    private Button button(String text, boolean primary, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(text);
         b.setTextSize(15);
         b.setAllCaps(false);
         b.setMinHeight(dp(48));
-        b.setTextColor(primary ? Color.WHITE : BLUE);
-        b.setBackground(rounded(primary ? BLUE : Color.WHITE, primary ? 0 : Color.rgb(0xC8, 0xD2, 0xDA), 12));
+        style(b, primary);
         b.setOnClickListener(l);
         return b;
+    }
+
+    private void style(Button b, boolean primary) {
+        b.setTextColor(primary ? Color.WHITE : BLUE);
+        b.setBackground(rounded(primary ? BLUE : Color.WHITE, primary ? 0 : Color.rgb(0xC8, 0xD2, 0xDA), 12));
     }
 
     private LinearLayout.LayoutParams full() {
@@ -229,17 +330,58 @@ public final class MainActivity extends Activity {
         v.setAlpha(on ? 1f : 0.45f);
     }
 
+    /** Shows "Connect to SERVER" and "Forget" when a server is remembered. */
+    private void refreshRemembered() {
+        String server = Mobile.rememberedServer();
+        boolean has = !server.isEmpty();
+        connectSaved.setVisibility(has ? View.VISIBLE : View.GONE);
+        connectSaved.setText(getString(R.string.connect_saved, server));
+        forget.setVisibility(has && !TunnelService.running ? View.VISIBLE : View.GONE);
+        forget.setText(getString(R.string.forget, server));
+        style(connect, !has); // the remembered server is the main button then
+    }
+
     private void idle() {
+        enable(connectSaved, true);
         enable(connect, true);
         enable(copy, false);
         enable(disconnect, false);
         allTraffic.setEnabled(true);
+        rememberSwitch.setEnabled(true);
+        refreshRemembered();
     }
 
     private void busy() {
+        enable(connectSaved, false);
         enable(connect, false);
         enable(disconnect, true);
         allTraffic.setEnabled(false);
+        rememberSwitch.setEnabled(false);
+        forget.setVisibility(View.GONE);
+    }
+
+    /** Speed, usage, graph and details, once a second while the screen is shown. */
+    private void refreshStats() {
+        long[][] h = Stats.history();
+        long max = 1;
+        for (long[] s : h) {
+            for (long v : s) {
+                max = Math.max(max, v);
+            }
+        }
+        long d = TunnelService.running ? Stats.rateDown : 0;
+        long u = TunnelService.running ? Stats.rateUp : 0;
+        speedText.setText(getString(R.string.speed, Stats.speed(d), Stats.speed(u)));
+        speedBars.set(new float[] {(float) d / max, (float) u / max}, new int[] {Charts.DOWN, Charts.UP});
+        long today = Usage.today(this);
+        long month = Usage.thisMonth(this);
+        usageText.setText(getString(R.string.usage, Stats.gb(today), Stats.gb(month)));
+        usageBar.set(new float[] {month > 0 ? (float) today / month : 0f}, new int[] {Charts.UP});
+        graph.set(h, Usage.days(this), Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
+        if (detailsBox.getVisibility() == View.VISIBLE) {
+            String s = Mobile.details();
+            details.setText(s.isEmpty() ? getString(R.string.no_session) : s);
+        }
     }
 
     /** Takes the invite from the clipboard (copied from the messenger) and connects. */
@@ -259,15 +401,29 @@ public final class MainActivity extends Activity {
             Toast.makeText(this, R.string.copy_invite_first, Toast.LENGTH_LONG).show();
             return;
         }
+        pending = invite;
+        pendingConnect = false;
+        askVpnThenStart();
+    }
+
+    private void connectRemembered() {
+        if (TunnelService.running || Mobile.rememberedServer().isEmpty()) {
+            return;
+        }
+        pending = "";
+        pendingConnect = true;
+        askVpnThenStart();
+    }
+
+    private void askVpnThenStart() {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2); // the "connected" notification
         }
-        pending = invite;
         Intent consent = VpnService.prepare(this);
         if (consent != null) {
             startActivityForResult(consent, REQ_VPN); // Android asks once
         } else {
-            begin(invite);
+            begin();
         }
     }
 
@@ -275,8 +431,8 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == REQ_VPN) {
-            if (result == RESULT_OK && !pending.isEmpty()) {
-                begin(pending);
+            if (result == RESULT_OK && (pendingConnect || !pending.isEmpty())) {
+                begin();
             } else {
                 status.setText(R.string.status_idle);
                 detail.setText(R.string.vpn_refused);
@@ -284,7 +440,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void begin(String invite) {
+    private void begin() {
         viaRelay = false;
         reply = "";
         log.setText("");
@@ -295,7 +451,12 @@ public final class MainActivity extends Activity {
         enable(copy, false);
         sink = new UiListener();
         Intent i = new Intent(this, TunnelService.class);
-        i.putExtra(TunnelService.EXTRA_INVITE, invite);
+        if (pendingConnect) {
+            i.putExtra(TunnelService.EXTRA_CONNECT, true);
+        } else {
+            i.putExtra(TunnelService.EXTRA_INVITE, pending);
+            i.putExtra(TunnelService.EXTRA_REMEMBER, rememberSwitch.isChecked());
+        }
         i.putExtra(TunnelService.EXTRA_ALL, allTraffic.isChecked());
         if (Build.VERSION.SDK_INT >= 26) {
             startForegroundService(i);
@@ -319,6 +480,8 @@ public final class MainActivity extends Activity {
         if (s.contains("Invite decrypted")) {
             status.setText(R.string.status_reply);
             detail.setText(R.string.step_reply);
+        } else if (s.contains("no codes needed")) {
+            detail.setText(R.string.status_known);
         } else if (s.contains("goes through your relay")) {
             viaRelay = true;
         } else if (s.contains("Tunnel up")) {
@@ -328,6 +491,8 @@ public final class MainActivity extends Activity {
             detail.setText(R.string.status_all_traffic);
         } else if (s.contains("does not offer to be an exit node")) {
             detail.setText(R.string.status_no_exit);
+        } else if (s.contains("This server is remembered")) {
+            Toast.makeText(this, R.string.remembered, Toast.LENGTH_LONG).show();
         }
         Matcher m = SAFETY.matcher(s);
         if (m.find()) {
@@ -370,6 +535,7 @@ public final class MainActivity extends Activity {
                     log.append(rc == 0 ? "✔ " + getString(R.string.ended) + "\n" : "✖ " + text + " (exit code " + rc + ")\n");
                     safety.setVisibility(View.GONE);
                     idle();
+                    refreshStats();
                 }
             });
         }

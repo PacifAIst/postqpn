@@ -46,14 +46,32 @@ Needs Android 8 or newer.
 Check it: open <https://ipleak.net> on the phone. It must show your
 server's address.
 
+## Next time with one tap: remember the server
+
+If the server was started with `--remember` and runs `postqpn serve`
+(the PC scripts' `deploy` sets that up; see [vpn.md](vpn.md)), turn on
+**Remember this server** before you tap **Paste invite and connect**. The
+app says when the server is remembered. From then on the screen shows
+**Connect to …**: one tap, no codes. **Forget …** removes the server from
+the phone. Without the switch, the app stores nothing.
+
 ## While connected
 
 - PostQPN keeps running when you switch apps or turn off the screen. The
   notification shows that it is on. Tap the notification to open the app.
+- Under the buttons: the **speed** (download and upload, every second),
+  the **data used** today and this month (it starts again at zero each
+  month), and a **graph** of the last two minutes' speed and of each day's
+  data this month. Only what goes through PostQPN is counted.
+- **Details** opens the connection's details (path, server address,
+  post-quantum key epoch, last WireGuard handshake) and the log.
 - **Disconnect** ends the connection, and the keys are erased. To connect
-  again, make a new invite on the server.
+  again: **Connect to …** if the server is remembered, otherwise a new
+  invite from the server.
 - With **Use as VPN** off, only the private tunnel to the other device is
   used. The phone's other traffic goes out as usual.
+- The phone's hotspot does not share the VPN: Android sends hotspot
+  traffic around every VPN app. Run PostQPN on the laptop itself instead.
 
 ## If something goes wrong
 

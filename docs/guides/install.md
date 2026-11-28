@@ -121,5 +121,6 @@ On Windows you also need `wintun.dll` next to `postqpn.exe`. Get it from
 <https://www.wintun.net> (version 0.14.1, folder `bin/amd64` or
 `bin/arm64`).
 
-Next: [use your VPS as a VPN](vpn.md), or [connect two of your
-devices](two-devices.md).
+Next: [use your VPS as a VPN](vpn.md) (the easy way: `deploy.bat` and
+`run.bat` in the download, or `bash deploy.sh` and `bash run.sh`), or
+[connect two of your devices](two-devices.md).

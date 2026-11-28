@@ -38,6 +38,9 @@ code, which scripts can read.
 | `The other device does not offer to be an exit node` | The server was not started with `--offer-exit` ([vpn.md](vpn.md)) |
 | `IPv6 could not be kept off` | Your system refused the IPv6 routes. If you have IPv6, websites may see your IPv6 address. Please report it with your system's name and version |
 | `DNS: …` warnings | Your device's DNS lookups may not go through the tunnel. The message says what to change. Then check with <https://dnsleaktest.com> |
+| `The remembered server (…) did not answer` (5) | `postqpn serve` is not running on the VPS, or UDP port 51900 is closed in its firewall (or in the provider's panel). On Windows: run deploy.bat again. If the VPS was reinstalled or forgot this device: pair again (`run.bat -Pair`, `bash run.sh --pair`, or a new invite with `--remember`) |
+| `No server is remembered on this device yet` (2) | Pair once with `--remember` on both devices (the scripts do it the first time) |
+| `… sent a reconnect that its current keys do not open: an old copy of its record` (on the server) | A copy of a device's record was used after the device itself had reconnected, or the record is damaged. If you did not expect it: `postqpn forget ID` on the server, then pair that device again |
 | `Stopped. Keys were erased from memory.` (130) | You pressed Ctrl+C. Everything was cleaned up |
 | Windows, after PostQPN crashed: local names (your router's, a work network's) do not resolve | PostQPN's DNS rule was left behind. The next VPN session removes it, or remove it now in PowerShell as administrator: `Get-DnsClientNrptRule \| Where-Object Comment -eq 'PostQPN' \| Remove-DnsClientNrptRule -Force` |
 

@@ -148,6 +148,57 @@ jobs:
             sudo POSTQPN_TUN_TEST=1 ./tunnel-test.exe -test.run TestRealExitClient -test.v
           fi
 
+  scripts:
+    # The home scripts (docs/PHASE4.md U1): shellcheck and the PowerShell
+    # parser on every push, and the VPS side for real: vps-setup.sh on this
+    # runner (a VM with systemd), run twice (an update must be safe) and then
+    # uninstalled, with the service and its port checked in between.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: shellcheck
+        run: shellcheck scripts/home/*.sh
+      - name: PowerShell scripts parse
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem scripts/home/*.ps1) {
+            $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            if ($e) { $e | ForEach-Object { Write-Output "$($f.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; $bad++ }
+            $nonAscii = ([IO.File]::ReadAllBytes($f.FullName) | Where-Object { $_ -gt 127 }).Count
+            if ($nonAscii) { Write-Output "$($f.Name): $nonAscii non-ASCII bytes (Windows PowerShell 5.1 would misread them)"; $bad++ }
+          }
+          if ($bad) { exit 1 }
+      - name: vps-setup.sh for real (install, update, uninstall)
+        run: |
+          set -e
+          CGO_ENABLED=0 go build -o /tmp/pq ./cmd/postqpn
+          cp /tmp/pq /tmp/postqpn-upload
+          sudo bash scripts/home/vps-setup.sh /tmp/postqpn-upload
+          systemctl is-active postqpn-serve
+          sleep 1
+          sudo ss -Hulpn 'sport = :51900' | grep -q postqpn
+          test "$(stat -c %a /usr/local/bin/postqpn)" = 755
+          cp /tmp/pq /tmp/postqpn-upload
+          sudo bash scripts/home/vps-setup.sh /tmp/postqpn-upload | tee /tmp/second.txt
+          grep -q 'already up to date' /tmp/second.txt
+          systemctl is-active postqpn-serve
+          sudo journalctl -u postqpn-serve -n 5 --no-pager
+          sudo bash scripts/home/vps-setup.sh --uninstall
+          ! systemctl is-active postqpn-serve
+          test ! -e /usr/local/bin/postqpn
+          echo "vps-setup.sh: install, update and uninstall OK"
+
   natlab:
     # The NAT lab (scripts/natlab.sh) needs root, network namespaces and
     # iptables: a GitHub Ubuntu runner has all three. It runs the full NAT

@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/PacifAIst/postqpn/internal/session"
@@ -123,7 +124,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 		defer func() { fmt.Fprintf(rw, "\n(report ends)\n") }()
 	}
 	out := ui.NewPrinter(stdout)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	// SIGTERM too: a service stop, and on Windows closing the window (run.bat),
+	// so the session still ends cleanly (routes, DNS rule, keys).
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	var err error
