@@ -35,7 +35,10 @@ Needs Android 8 or newer.
    phone, long-press the message and **Copy** it.
 3. Open PostQPN. Keep **Use as VPN** on. Tap **Paste invite and connect**.
    The first time, Android asks whether PostQPN may create a VPN: tap
-   **OK**.
+   **OK**. Or, without copying: long-press the invite message in your
+   messenger, tap **Share**, and choose **PostQPN**. The card under the
+   logo always says what the app is doing; if something goes wrong, it
+   says what, and **Details** has the full log.
 4. The app copies the **reply code** for you. Send it back (paste it to
    yourself in the messenger), copy it on the computer, and paste it into
    the server's window, then press Enter.

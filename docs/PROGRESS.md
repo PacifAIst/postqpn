@@ -772,3 +772,14 @@ Implementation-level choices:
   5.1 down that path (against github.com, which refuses every key): green
   in 9e1662b, with `scripts`. The owner was told to change the VPS
   password, which appeared in the chat.
+- **2026-11-28, Android: Paste invite and connect did nothing on the
+  owner's phone** (Windows through run.bat works; Ctrl+C ends it). Not
+  reproduced on an emulator (Android 13, x86-64 core added to the build
+  for it): the same flow there reaches "Send the reply code back". The
+  code had one silent path (a session marked running) and only toasts for
+  the others. New build (this commit's parent): every step is shown in the
+  card and the log, errors with their trace; invites can also be shared
+  from the messenger (Share > PostQPN, no clipboard); the notification
+  question comes at start (on Android 13 it opened together with the VPN
+  dialog); a pending invite survives Android recreating the screen.
+  Waiting for the owner's retest (or the phone's log over USB).
