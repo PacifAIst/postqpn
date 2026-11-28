@@ -16,20 +16,19 @@ import (
 // becomes the VpnService interface once the address range is agreed.
 func androidTunnel(vpn VPN) (*session.TunnelOptions, error) {
 	d := newDeferredTUN()
-	return &session.TunnelOptions{
-		Dev:  d,
-		Name: "PostQPN",
-		Configure: func(p netip.Prefix, own, peer netip.Addr) error {
-			fd := vpn.Establish(p.String(), own.String(), peer.String())
-			if fd < 0 {
-				return errors.New("mobile: the VPN interface could not be created")
-			}
-			dev, _, err := tun.CreateUnmonitoredTUNFromFD(fd)
-			if err != nil {
-				return err
-			}
-			d.set(dev)
-			return nil
-		},
-	}, nil
+	opts := &session.TunnelOptions{Dev: d, Name: "PostQPN"}
+	opts.Configure = func(p netip.Prefix, own, peer netip.Addr) error {
+		// AllTraffic is set by the session when the exit node is on (row P4).
+		fd := vpn.Establish(p.String(), own.String(), peer.String(), opts.AllTraffic)
+		if fd < 0 {
+			return errors.New("mobile: the VPN interface could not be created")
+		}
+		dev, _, err := tun.CreateUnmonitoredTUNFromFD(fd)
+		if err != nil {
+			return err
+		}
+		d.set(dev)
+		return nil
+	}
+	return opts, nil
 }

@@ -160,6 +160,7 @@ func (s *Server) flowOptions(req Request) (session.FlowOptions, error) {
 	o.STUN, o.NoLAN, o.Port = n.STUN, n.NoLAN, n.Port
 	o.NoTunnel = o.NoTunnel || n.NoTunnel
 	o.NoPortMap = o.NoPortMap || n.NoPortMap
+	o.OfferExit = n.OfferExit
 	o.Dir = "" // invite files are written by the CLI (DeliverInvite)
 	if n.Overlay != "" {
 		p, err := netip.ParsePrefix(n.Overlay)

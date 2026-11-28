@@ -66,8 +66,10 @@ func (s *Session) startOverlay(now time.Time) {
 		s.ov.mine = overlay.Info{NoTunnel: true}
 	} else {
 		s.ov.mine = overlay.Info{
-			Collide: overlay.Bitmap(s.ov.cands, s.localAddrs(), s.localRoutes()),
-			Forced:  s.cfg.Overlay,
+			Collide:   overlay.Bitmap(s.ov.cands, s.localAddrs(), s.localRoutes()),
+			Forced:    s.cfg.Overlay,
+			ExitOffer: s.cfg.OfferExit && s.cfg.Tunnel.StartExit != nil,
+			ExitWant:  s.cfg.WantExit,
 		}
 	}
 	s.ov.deadline = now.Add(OverlayTimeout)
@@ -162,6 +164,7 @@ func (s *Session) agreeOverlay() error {
 		line += " (" + s.ov.note + ")"
 	}
 	s.out.OK("%s.", line)
+	s.decideExit()
 	if err := s.tryStartTunnel(); err != nil {
 		return err
 	}

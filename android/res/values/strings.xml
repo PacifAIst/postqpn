@@ -2,15 +2,25 @@
 <!-- SPDX-License-Identifier: MIT -->
 <resources>
     <string name="app_name">PostQPN</string>
-    <string name="tagline">Private, post-quantum connection to your own devices. Experimental, unaudited.</string>
-    <string name="code_hint">Paste the invite your friend sent you (a PQN1-… code or a link)</string>
-    <string name="paste">Paste</string>
-    <string name="join">Join</string>
-    <string name="share_reply">Send reply code</string>
-    <string name="stop">Stop</string>
-    <string name="step_reply">Send this reply code back to your friend (same messenger). They paste it into their PostQPN window.</string>
-    <string name="reply_copied">Reply code copied</string>
-    <string name="ended">Session ended.</string>
-    <string name="tunnel">Tunnel (VPN): this phone joins the private network (10.77.0.x)</string>
-    <string name="vpn_refused">The VPN permission was not given, so the tunnel cannot start. Join again, or untick Tunnel.</string>
+    <string name="experimental">Experimental, unaudited</string>
+    <string name="how_to">1. Copy the invite you received in your messenger.\n2. Tap Paste invite and connect.\n3. Send the reply code back the same way.</string>
+    <string name="paste_connect">Paste invite and connect</string>
+    <string name="copy_reply">Copy reply code</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="all_traffic">Send all internet traffic through the other device (if it offers it)</string>
+    <string name="details">Details</string>
+    <string name="status_idle">Not connected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_reply">Send the reply code back</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_connected_relay">Connected through your relay</string>
+    <string name="status_private">Private tunnel to the other device is up.</string>
+    <string name="status_all_traffic">All internet traffic goes through the other device: websites see its address.</string>
+    <string name="status_no_exit">The other device does not offer to carry all traffic, so only the private tunnel is used.</string>
+    <string name="step_reply">The reply code is copied. Paste it into the other device\'s PostQPN window (send it through your messenger).</string>
+    <string name="safety">Safety number: %1$s\nIt must match the other screen.</string>
+    <string name="copy_invite_first">Copy the invite code (PQN1-…) or link from your messenger first, then tap again.</string>
+    <string name="reply_copied">Reply code copied: send it to the other device</string>
+    <string name="vpn_refused">PostQPN needs the VPN permission to connect. Tap Paste invite and connect again and allow it.</string>
+    <string name="ended">Disconnected. The keys were erased.</string>
 </resources>

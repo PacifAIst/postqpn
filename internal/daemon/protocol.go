@@ -43,8 +43,9 @@ type NetOptions struct {
 	NoTunnel  bool     `json:"no_tunnel,omitempty"`
 	Overlay   string   `json:"overlay,omitempty"`
 	NoPortMap bool     `json:"no_port_mapping,omitempty"`
-	Relay     string   `json:"relay,omitempty"`     // invite --relay, resolved by the CLI to ip:port
-	RelayKey  []byte   `json:"relay_key,omitempty"` // the key the CLI read from --relay-key-file (the daemon reads no files)
+	Relay     string   `json:"relay,omitempty"`      // invite --relay, resolved by the CLI to ip:port
+	RelayKey  []byte   `json:"relay_key,omitempty"`  // the key the CLI read from --relay-key-file (the daemon reads no files)
+	OfferExit bool     `json:"offer_exit,omitempty"` // --offer-exit (Linux; the CLI printed the warning)
 }
 
 // Event is one line from the daemon.

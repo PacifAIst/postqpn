@@ -124,6 +124,8 @@ type Config struct {
 	Tunnel     *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
 	Overlay    netip.Prefix        // --overlay: force this range (docs/PROTOCOL.md 9.8)
 	Order      OrderSignal         // who probes first (order.go; the mailbox's go1/go2). nil: static-file and text pairing
+	OfferExit  bool                // --offer-exit: the peer may send all its traffic out through this device (exit.go, row P4)
+	WantExit   bool                // send all of this device's traffic through the peer, if it offers (row P4)
 
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
@@ -139,6 +141,14 @@ type TunnelOptions struct {
 	Dev       tun.Device
 	Name      string
 	Configure func(p netip.Prefix, own, peer netip.Addr) error // nil for in-memory test interfaces
+	// AllTraffic is set by the session before Configure when this device
+	// sends all its traffic through the peer (exit client, row P4); Configure
+	// then routes everything into the tunnel.
+	AllTraffic bool
+	// StartExit makes this device the peer's exit (row P4): forwarding and
+	// masquerading of the overlay range p out of this device's own address.
+	// It returns the function that undoes it. nil: not supported here.
+	StartExit func(p netip.Prefix, iface string) (stop func(), err error)
 }
 
 // Snapshot is the read-only status of a session. It never contains keys.
@@ -286,6 +296,8 @@ type Session struct {
 	curWG          pqkex.Key // wgpsk of the installed epoch
 	haveCurWG      bool
 	ov             overlayState
+	exitRole       overlay.ExitRole // decided with the overlay (row P4)
+	exitStop       func()           // undoes StartExit
 
 	stopCh   chan struct{} // closed by Stop (postqpn down)
 	stopOnce sync.Once
@@ -471,6 +483,10 @@ func (s *Session) shutdown() {
 	}
 	s.isShut = true
 	s.state = StateClosed
+	if s.exitStop != nil {
+		s.exitStop() // forwarding and masquerading off before the interface goes
+		s.exitStop = nil
+	}
 	switch {
 	case s.tun != nil:
 		s.tun.Close() // also closes the interface
@@ -774,7 +790,7 @@ func (s *Session) tryStartTunnel() error {
 		PeerPublic: s.peer.PeerWG,
 		PSK:        s.curWG,
 		Endpoint:   s.remote,
-		PeerIPs:    []netip.Prefix{netip.PrefixFrom(s.peerIP, 32)},
+		PeerIPs:    s.peerIPs(), // all of IPv4 for an exit client (exit.go)
 		Keepalive:  25,
 		// Exactly one side starts the first WireGuard handshake: R. I's
 		// socket holds R's initiation until I's tunnel is up
@@ -788,6 +804,9 @@ func (s *Session) tryStartTunnel() error {
 	s.tun = t
 	s.tunStart = time.Now()
 	s.announceTunnel = true
+	if err := s.startExit(p); err != nil {
+		return ui.ExitFailed
+	}
 	return nil
 }
 

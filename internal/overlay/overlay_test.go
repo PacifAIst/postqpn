@@ -139,8 +139,18 @@ func TestMessageRoundTrip(t *testing.T) {
 			t.Fatalf("%+v → %x → %+v %v", in, b, out, err)
 		}
 	}
+	// The exit flags (row P4) round-trip, and decide the roles.
+	for _, in := range []Info{{ExitOffer: true}, {ExitWant: true}, {ExitOffer: true, HaveYour: true}} {
+		if out, err := Parse(in.Marshal()); err != nil || out != in {
+			t.Fatalf("exit flags: %+v → %+v %v", in, out, err)
+		}
+	}
+	if Exit(Info{ExitWant: true}, Info{ExitOffer: true}) != ExitClient || Exit(Info{ExitOffer: true}, Info{ExitWant: true}) != ExitServer ||
+		Exit(Info{ExitWant: true}, Info{}) != ExitNone || Exit(Info{ExitOffer: true}, Info{ExitOffer: true}) != ExitNone {
+		t.Fatal("exit roles")
+	}
 	for _, bad := range [][]byte{
-		make([]byte, 7), {0, 0x08, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 1},
+		make([]byte, 7), {0, 0x20, 0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0, 0, 1}, // 0x08 and 0x10 are the exit flags (row P4)
 		{0, FlagForced, 10, 0, 0, 1, 24, 0}, {0, 0, 10, 0, 0, 0, 0, 0},
 	} {
 		if _, err := Parse(bad); err == nil {

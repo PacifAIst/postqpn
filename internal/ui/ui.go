@@ -284,6 +284,16 @@ var (
 		Do:   "Try again. If it keeps failing, report it with your operating system and version.",
 		Code: CodeTunnel,
 	}
+	ExitFailed = &Problem{
+		What: "This device could not become the exit node: forwarding the other device's traffic needs iptables and administrator rights.",
+		Do:   "Run postqpn as root on Linux with iptables installed, or start without --offer-exit.",
+		Code: CodeTunnel,
+	}
+	ExitUnsupported = &Problem{
+		What: "--offer-exit works on Linux only in this version (docs/RELAY.md).",
+		Do:   "Run the exit on a Linux machine, for example your VPS.",
+		Code: CodeUsage,
+	}
 	TunnelUnsupported = &Problem{
 		What: "This operating system is not supported for the tunnel yet (Linux, Windows and macOS are).",
 		Do:   "Use --no-tunnel to test the connection without a tunnel.",

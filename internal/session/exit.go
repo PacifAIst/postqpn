@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+
+package session
+
+import (
+	"net/netip"
+
+	"github.com/PacifAIst/postqpn/internal/overlay"
+)
+
+// The exit node (docs/PHASE4.md P4, PROTOCOL.md 9.8 and row P4). Both ends
+// opt in: one offers (--offer-exit, Linux), the other wants (the Android
+// app's "all traffic" switch). The roles follow from the two OVERLAY
+// messages, so both devices agree:
+//
+//   - the exit client routes all its traffic into the tunnel, and its
+//     WireGuard accepts every address from the peer;
+//   - the exit server forwards and masquerades the overlay range out of its
+//     own address once the tunnel is up, and undoes it when the session ends.
+
+// allIPv4 is what the exit client's WireGuard accepts from the exit.
+var allIPv4 = netip.MustParsePrefix("0.0.0.0/0")
+
+// decideExit sets the exit role once both OVERLAY messages are known, and
+// says what it means.
+func (s *Session) decideExit() {
+	s.exitRole = overlay.Exit(s.ov.mine, *s.ov.peer)
+	switch {
+	case s.exitRole == overlay.ExitClient:
+		s.cfg.Tunnel.AllTraffic = true
+		s.out.OK("All internet traffic of this device goes through the other device (exit node): websites see its address, and it sees which sites you visit.")
+	case s.exitRole == overlay.ExitServer:
+		s.out.OK("The other device sends its internet traffic out through this one (exit node).")
+	case s.ov.mine.ExitWant:
+		s.out.Warn("The other device does not offer to be an exit node, so only the private network goes through the tunnel; other traffic goes out as usual.")
+	case s.ov.mine.ExitOffer && !s.ov.peer.ExitWant:
+		s.out.Info("  The other device did not ask to use this one as its exit node.")
+	}
+}
+
+// peerIPs is what WireGuard accepts from the peer.
+func (s *Session) peerIPs() []netip.Prefix {
+	if s.exitRole == overlay.ExitClient {
+		return []netip.Prefix{allIPv4}
+	}
+	return []netip.Prefix{netip.PrefixFrom(s.peerIP, 32)}
+}
+
+// startExit turns this device into the peer's exit, once the tunnel is up.
+func (s *Session) startExit(p netip.Prefix) error {
+	if s.exitRole != overlay.ExitServer || s.cfg.Tunnel.StartExit == nil {
+		return nil
+	}
+	stop, err := s.cfg.Tunnel.StartExit(p, s.cfg.Tunnel.Name)
+	if err != nil {
+		return err
+	}
+	s.exitStop = stop
+	return nil
+}

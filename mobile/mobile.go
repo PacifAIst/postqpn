@@ -51,21 +51,27 @@ func Version() string { return version }
 // device's address and the peer's) and returns its file descriptor, or -1
 // if it could not. The core owns the descriptor from then on.
 type VPN interface {
-	Establish(prefix, own, peer string) int
+	// all: this phone sends all its traffic through the other device (exit
+	// node, row P4), so the interface takes every route, not only the
+	// tunnel's range.
+	Establish(prefix, own, peer string, all bool) int
 }
 
 // Join joins an invite (a PQN1-… code or an invite link) without a tunnel
 // (stage 1: pairing, post-quantum keys and encrypted pings) and runs the
 // session until it ends or Stop is called. It blocks, so the app calls it
 // from a background thread. A running session is stopped first.
-func Join(invite string, l Listener) { run(invite, l, nil) }
+func Join(invite string, l Listener) { run(invite, l, nil, false) }
 
 // JoinTunnel is Join with the tunnel (stage 2): once the post-quantum key
 // exists and the range is agreed, the core asks vpn for the interface and
-// runs WireGuard on it.
-func JoinTunnel(invite string, l Listener, vpn VPN) { run(invite, l, vpn) }
+// runs WireGuard on it. allTraffic asks the other device to be this phone's
+// exit node; it takes effect only if that device offers it (--offer-exit).
+func JoinTunnel(invite string, l Listener, vpn VPN, allTraffic bool) {
+	run(invite, l, vpn, allTraffic)
+}
 
-func run(invite string, l Listener, vpn VPN) {
+func run(invite string, l Listener, vpn VPN, allTraffic bool) {
 	ctx, c := context.WithCancel(context.Background())
 	mu.Lock()
 	if cancel != nil {
@@ -85,6 +91,7 @@ func run(invite string, l Listener, vpn VPN) {
 		PrintPings: true,
 		NoTunnel:   vpn == nil,
 		NoPortMap:  true, // phones are rarely behind a router they could ask
+		WantExit:   vpn != nil && allTraffic,
 	}
 	if vpn != nil {
 		o.NewTunnel = func() (*session.TunnelOptions, error) { return androidTunnel(vpn) }

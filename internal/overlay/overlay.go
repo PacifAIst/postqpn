@@ -21,11 +21,35 @@ const MsgSize = 8
 
 // Message flags (docs/PROTOCOL.md section 9.8).
 const (
-	FlagForced   = 0x01 // the sender was given --overlay
-	FlagHaveYour = 0x02 // the sender has received the receiver's OVERLAY
-	FlagNoTunnel = 0x04 // the sender runs without a tunnel
-	knownFlags   = FlagForced | FlagHaveYour | FlagNoTunnel
+	FlagForced    = 0x01 // the sender was given --overlay
+	FlagHaveYour  = 0x02 // the sender has received the receiver's OVERLAY
+	FlagNoTunnel  = 0x04 // the sender runs without a tunnel
+	FlagExitOffer = 0x08 // the sender offers to be the receiver's exit node (row P4)
+	FlagExitWant  = 0x10 // the sender wants to send all its traffic through the receiver (row P4)
+	knownFlags    = FlagForced | FlagHaveYour | FlagNoTunnel | FlagExitOffer | FlagExitWant
 )
+
+// ExitRole is this side's part in an exit node (row P4): active only when
+// one side offers and the other wants.
+type ExitRole int
+
+// Exit roles.
+const (
+	ExitNone   ExitRole = iota
+	ExitClient          // this device sends all its traffic through the peer
+	ExitServer          // the peer's traffic leaves through this device
+)
+
+// Exit decides this side's exit role from both OVERLAY messages.
+func Exit(mine, peer Info) ExitRole {
+	switch {
+	case mine.ExitWant && peer.ExitOffer:
+		return ExitClient
+	case mine.ExitOffer && peer.ExitWant:
+		return ExitServer
+	}
+	return ExitNone
+}
 
 // Errors.
 var (
@@ -104,10 +128,12 @@ func Bitmap(cands [Count]netip.Prefix, addrs []netip.Addr, routes []netip.Prefix
 
 // Info is one side's contribution, carried in the OVERLAY message.
 type Info struct {
-	Collide  uint8        // bit i: candidate i is in use on the sender
-	Forced   netip.Prefix // valid if the sender was given --overlay
-	HaveYour bool
-	NoTunnel bool
+	Collide   uint8        // bit i: candidate i is in use on the sender
+	Forced    netip.Prefix // valid if the sender was given --overlay
+	HaveYour  bool
+	NoTunnel  bool
+	ExitOffer bool // --offer-exit (row P4)
+	ExitWant  bool // the sender wants the receiver as its exit (row P4)
 }
 
 // CheckForced validates an --overlay range, ours or the peer's: IPv4, /8 to
@@ -141,6 +167,12 @@ func (i Info) Marshal() []byte {
 	if i.NoTunnel {
 		b[1] |= FlagNoTunnel
 	}
+	if i.ExitOffer {
+		b[1] |= FlagExitOffer
+	}
+	if i.ExitWant {
+		b[1] |= FlagExitWant
+	}
 	return b
 }
 
@@ -149,7 +181,8 @@ func Parse(b []byte) (Info, error) {
 	if len(b) != MsgSize || b[1]&^knownFlags != 0 || b[7] != 0 {
 		return Info{}, ErrMalformed
 	}
-	i := Info{Collide: b[0], HaveYour: b[1]&FlagHaveYour != 0, NoTunnel: b[1]&FlagNoTunnel != 0}
+	i := Info{Collide: b[0], HaveYour: b[1]&FlagHaveYour != 0, NoTunnel: b[1]&FlagNoTunnel != 0,
+		ExitOffer: b[1]&FlagExitOffer != 0, ExitWant: b[1]&FlagExitWant != 0}
 	if b[1]&FlagForced != 0 {
 		p := netip.PrefixFrom(netip.AddrFrom4([4]byte(b[2:6])), int(b[6]))
 		if CheckForced(p) != nil {

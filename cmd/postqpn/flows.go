@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"runtime"
 	"time"
 
 	"github.com/PacifAIst/postqpn/internal/bundle"
@@ -32,6 +33,7 @@ type netFlags struct {
 	noTunnel   bool
 	foreground bool
 	overlay    string
+	offerExit  bool
 }
 
 func (n *netFlags) register(fs *flag.FlagSet) {
@@ -47,6 +49,7 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.BoolVar(&n.noTunnel, "no-tunnel", false, "connect and exchange encrypted pings only (no admin rights)")
 	fs.BoolVar(&n.foreground, "foreground", false, "run the session in this window instead of the daemon")
 	fs.StringVar(&n.overlay, "overlay", "", "force the tunnel's address range, for example 10.123.0.0/24")
+	fs.BoolVar(&n.offerExit, "offer-exit", false, "let the other device send all its internet traffic out through this one (Linux; docs/RELAY.md)")
 	fs.String("report", "", "also write a redacted copy of the output to this file")
 }
 
@@ -84,7 +87,18 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 	if n.orderDir != "" {
 		order = session.FileSignal{Dir: n.orderDir}
 	}
+	if n.offerExit {
+		switch {
+		case runtime.GOOS != "linux":
+			return session.FlowOptions{}, ui.ExitUnsupported
+		case n.noTunnel:
+			return session.FlowOptions{}, ui.Usage("--offer-exit needs the tunnel; it does not work with --no-tunnel.")
+		}
+		// The legal warning, at the moment of consent (owner, D2 on P4).
+		out.Warn("Exit node offered: if the other device uses it, its internet traffic leaves through this device's public address and looks like yours to the rest of the Internet. You are responsible for that traffic; offer it only to devices you trust (docs/RELAY.md).")
+	}
 	return session.FlowOptions{
+		OfferExit:  n.offerExit,
 		Order:      order,
 		Overlay:    forced,
 		Out:        out,

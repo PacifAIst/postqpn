@@ -52,6 +52,8 @@ type FlowOptions struct {
 	NoPortMap  bool         // --no-port-mapping: do not ask the router to forward the port
 	Order      OrderSignal  // who probes first (order.go); nil: static-file and text pairing
 	Relay      *RelayConfig // invite --relay: offer this relay in the invite (relaypath.go); the joiner learns it from the invite
+	OfferExit  bool         // --offer-exit: offer to be the other device's exit node (exit.go, Linux)
+	WantExit   bool         // send all traffic through the other device if it offers (the Android app)
 
 	// Set by the daemon (docs/PHASE4.md item B); nil in the foreground.
 	Status        *Status                                         // status and down for this flow; no local status socket then
@@ -216,7 +218,7 @@ func openTunnel(o FlowOptions) (*TunnelOptions, error) {
 	switch {
 	case err == nil:
 		o.Out.OK("Tunnel interface %s created (it gets its address once the post-quantum key exists).", iface.Name)
-		return &TunnelOptions{Dev: iface.Dev, Name: iface.Name, Configure: iface.Configure}, nil
+		return &TunnelOptions{Dev: iface.Dev, Name: iface.Name, Configure: iface.Configure, StartExit: tunnel.StartExit}, nil
 	case errors.Is(err, tunnel.ErrPrivileges):
 		return nil, ui.NeedAdmin
 	case errors.Is(err, tunnel.ErrDriver):
@@ -235,7 +237,8 @@ func closeUnused(t **TunnelOptions) {
 }
 
 func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
-	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay, OnReady: o.OnReady, Order: o.Order}
+	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay, OnReady: o.OnReady, Order: o.Order,
+		OfferExit: o.OfferExit, WantExit: o.WantExit}
 	if o.ExitAfter > 0 {
 		n := o.ExitAfter
 		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }
