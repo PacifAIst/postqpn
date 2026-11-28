@@ -758,3 +758,17 @@ Implementation-level choices:
   job green except `scripts` (the shellcheck directive), fixed in
   dc06dbc, where `scripts` is green (shellcheck, PowerShell parse,
   vps-setup.sh install, update and uninstall on a real VM).
+- **2026-11-28, deploy.bat failed on the owner's PC** (`NativeCommandError`
+  at the first, password-free SSH check). Cause, reproduced locally:
+  Windows PowerShell 5.1 with `$ErrorActionPreference = 'Stop'` turns
+  anything ssh.exe writes to its error output into a crash, even with
+  `2>$null`, so the expected "no key yet" answer stopped the script before
+  it could install the key. Fixed in both .ps1 scripts (Continue, every
+  result checked explicitly). Also found: PowerShell's `-match` ignores
+  case, so the user-name check now uses `-cmatch` and catches a password
+  typed at the user prompt (it happened); the key is uploaded with its CR
+  stripped, with single quotes only (5.1 mangles double quotes in native
+  arguments). New CI job `scripts-windows` runs deploy.ps1 in PowerShell
+  5.1 down that path (against github.com, which refuses every key): green
+  in 9e1662b, with `scripts`. The owner was told to change the VPS
+  password, which appeared in the chat.
