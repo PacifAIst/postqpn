@@ -94,7 +94,16 @@ public final class TunnelService extends VpnService implements VPN {
             lines.clear();
         }
         Stats.reset();
-        startForeground(NOTIFY_ID, notification(getString(R.string.status_connecting)));
+        try {
+            startForeground(NOTIFY_ID, notification(getString(R.string.status_connecting)));
+        } catch (Throwable t) {
+            // Without the foreground service Android may stop the session in
+            // the background, but the connection itself can still start: say so.
+            Listener l = MainActivity.sink;
+            if (l != null) {
+                l.line("! Android refused the background notification (" + t + "); keep the app open while connected.");
+            }
+        }
         ticker.post(tick);
         final Listener forward = new Listener() {
             @Override

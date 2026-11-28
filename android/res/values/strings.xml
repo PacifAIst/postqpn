@@ -18,6 +18,13 @@
     <string name="speed">Speed: ↓ %1$s   ↑ %2$s</string>
     <string name="usage">Data used: today %1$s · this month %2$s</string>
     <string name="no_session">No connection running.</string>
+    <string name="step_clipboard">Reading the invite from the clipboard: %1$d characters.</string>
+    <string name="step_shared">Invite received from your messenger.</string>
+    <string name="step_running">A connection is already running. Tap Disconnect first.</string>
+    <string name="step_vpn_permission">Asking Android for permission to create the VPN…</string>
+    <string name="step_starting">Starting the connection…</string>
+    <string name="step_again">Permission given. Tap Paste invite and connect again.</string>
+    <string name="step_error">Something went wrong: %1$s. Open Details and send a screenshot.</string>
     <string name="details">Details</string>
     <string name="status_idle">Not connected</string>
     <string name="status_connecting">Connecting…</string>

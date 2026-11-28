@@ -88,6 +88,10 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Mobile.setStateDir(getFilesDir().getAbsolutePath());
+        if (state != null) { // Android closed this screen while it asked for the VPN permission
+            pending = state.getString("pending", "");
+            pendingConnect = state.getBoolean("pendingConnect", false);
+        }
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -240,6 +244,40 @@ public final class MainActivity extends Activity {
             enable(copy, !reply.isEmpty());
         }
         refreshStats();
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            // Asked here, once, and not together with the VPN permission: two
+            // system dialogs at the same moment confuse Android 13 and later.
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2);
+        }
+        handleShare(getIntent());
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("pending", pending);
+        out.putBoolean("pendingConnect", pendingConnect);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShare(intent);
+    }
+
+    /** An invite shared from the messenger (Share > PostQPN): no clipboard needed. */
+    private void handleShare(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) {
+            return;
+        }
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        intent.setAction(Intent.ACTION_MAIN); // handled once, not again after a rotation
+        try {
+            useInvite(text == null ? "" : text.trim(), getString(R.string.step_shared));
+        } catch (Throwable t) {
+            failed(t);
+        }
     }
 
     @Override
@@ -384,20 +422,51 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Shows a step in the status card and in the log under Details. */
+    private void step(String s) {
+        detail.setText(s);
+        log.append("· " + s + "\n");
+    }
+
+    /** Anything unexpected is shown, never swallowed. */
+    private void failed(Throwable t) {
+        status.setText(R.string.status_idle);
+        step(getString(R.string.step_error, t.toString()));
+        for (StackTraceElement e : t.getStackTrace()) {
+            log.append("    at " + e + "\n");
+        }
+        idle();
+    }
+
     /** Takes the invite from the clipboard (copied from the messenger) and connects. */
     private void pasteAndConnect() {
+        try {
+            String invite = "";
+            ClipboardManager cm = clipboard();
+            ClipData clip = cm == null ? null : cm.getPrimaryClip();
+            if (clip != null && clip.getItemCount() > 0) {
+                CharSequence t = clip.getItemAt(0).coerceToText(this);
+                if (t != null) {
+                    invite = t.toString().trim();
+                }
+            }
+            useInvite(invite, getString(R.string.step_clipboard, invite.length()));
+        } catch (Throwable t) {
+            failed(t);
+        }
+    }
+
+    /** Starts joining invite (from the clipboard or shared), or says why not. */
+    private void useInvite(String invite, String how) {
+        log.setText("");
+        step(how);
         if (TunnelService.running) {
+            step(getString(R.string.step_running));
+            Toast.makeText(this, R.string.step_running, Toast.LENGTH_LONG).show();
             return;
         }
-        String invite = "";
-        ClipboardManager cm = clipboard();
-        if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
-            CharSequence t = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
-            if (t != null) {
-                invite = t.toString().trim();
-            }
-        }
         if (!invite.contains("PQN1-") && !invite.startsWith("http")) {
+            step(getString(R.string.copy_invite_first));
             Toast.makeText(this, R.string.copy_invite_first, Toast.LENGTH_LONG).show();
             return;
         }
@@ -407,20 +476,29 @@ public final class MainActivity extends Activity {
     }
 
     private void connectRemembered() {
-        if (TunnelService.running || Mobile.rememberedServer().isEmpty()) {
-            return;
+        try {
+            log.setText("");
+            if (TunnelService.running) {
+                step(getString(R.string.step_running));
+                return;
+            }
+            if (Mobile.rememberedServer().isEmpty()) {
+                step(getString(R.string.forgotten));
+                refreshRemembered();
+                return;
+            }
+            pending = "";
+            pendingConnect = true;
+            askVpnThenStart();
+        } catch (Throwable t) {
+            failed(t);
         }
-        pending = "";
-        pendingConnect = true;
-        askVpnThenStart();
     }
 
     private void askVpnThenStart() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2); // the "connected" notification
-        }
         Intent consent = VpnService.prepare(this);
         if (consent != null) {
+            step(getString(R.string.step_vpn_permission));
             startActivityForResult(consent, REQ_VPN); // Android asks once
         } else {
             begin();
@@ -431,11 +509,17 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == REQ_VPN) {
-            if (result == RESULT_OK && (pendingConnect || !pending.isEmpty())) {
-                begin();
-            } else {
-                status.setText(R.string.status_idle);
-                detail.setText(R.string.vpn_refused);
+            try {
+                if (result == RESULT_OK && (pendingConnect || !pending.isEmpty())) {
+                    begin();
+                } else if (result == RESULT_OK) {
+                    step(getString(R.string.step_again)); // the invite was lost while Android asked
+                } else {
+                    status.setText(R.string.status_idle);
+                    step(getString(R.string.vpn_refused));
+                }
+            } catch (Throwable t) {
+                failed(t);
             }
         }
     }
@@ -446,7 +530,7 @@ public final class MainActivity extends Activity {
         log.setText("");
         safety.setVisibility(View.GONE);
         status.setText(R.string.status_connecting);
-        detail.setText("");
+        step(getString(R.string.step_starting));
         busy();
         enable(copy, false);
         sink = new UiListener();
@@ -463,6 +547,7 @@ public final class MainActivity extends Activity {
         } else {
             startService(i);
         }
+        pending = "";
     }
 
     private void copyReply() {
