@@ -9,6 +9,8 @@
 #   ./run.sh          connect
 #   ./run.sh --pair   pair again (after the VPS was reinstalled or forgot this computer)
 set -uo pipefail
+# The remote command is built here on purpose (sudo or not):
+# shellcheck disable=SC2029
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}/postqpn/vps.txt

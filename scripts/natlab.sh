@@ -582,6 +582,7 @@ exit_test() {
 
 # --- Remembered devices (P5) and several devices on one VPS (L1) ---------
 
+LOGDIR=${NATLAB_KEEP:-$WORK} # the remember and multi cells write their logs here directly
 LABFLAGS=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status --foreground)
 
 check_eq() { # check_eq WHAT GOT WANT: counts into the caller's $fails
@@ -609,6 +610,30 @@ start_whoami() {
 
 whoami_of() { nsx "pq-host-$1" curl -s -m 5 "http://$WEB:8081/" || true; }
 
+# wait_or_kill PID SECONDS: wait for a background job, killing it (and its
+# children) if it runs longer; returns the job's exit code. A backgrounded
+# nsx is a subshell, so the program may be its child.
+wait_or_kill() {
+  local pid=$1 secs=$2 rc=0
+  if ! timeout "$secs" tail --pid="$pid" -f /dev/null; then
+    echo "(still running after ${secs}s: stopped)"
+    pkill -TERM -P "$pid" 2>/dev/null || true
+    kill -TERM "$pid" 2>/dev/null || true
+    sleep 2
+    pkill -KILL -P "$pid" 2>/dev/null || true
+    kill -KILL "$pid" 2>/dev/null || true
+  fi
+  wait "$pid" || rc=$?
+  return $rc
+}
+
+# stop_serve PID: Ctrl+C for A's postqpn serve (signalled by its command
+# line: $! of the backgrounded nsx is a subshell that would not pass it on).
+stop_serve() {
+  pkill -INT -f -- "serve --offer-exit --state-dir $WORK/state-a" 2>/dev/null || true
+  wait_or_kill "$1" 30 || true
+}
+
 # add_side NAME I: one more home network, an easy NAT with a WAN firewall
 # like side b's (public 198.18.I.2, LAN 10.I.0.0/24). Its namespaces must
 # be in NS before setup.
@@ -631,20 +656,19 @@ add_host_behind() {
 # pair_remember HOST: HOST pairs with A, both with --remember, HOST wanting
 # A as its exit. Each device keeps its records in $WORK/state-NAME.
 pair_remember() {
-  local h=$1 out_a=$WORK/pair.$1.a out_h=$WORK/pair.$1.h fifo=$WORK/pair.$1.fifo code reply
+  local h=$1 out_a=$LOGDIR/pair.$1.a out_h=$LOGDIR/pair.$1.h fifo=$WORK/pair.$1.fifo code reply
   mkfifo "$fifo"
   nsx pq-host-a "$POSTQPN_BIN" invite --text --expires 2m --exit-after-pings 3 --offer-exit --remember \
     --state-dir "$WORK/state-a" "${LABFLAGS[@]}" <"$fifo" >"$out_a" 2>&1 &
   local pid=$!
-  exec 4>"$fifo"
+  exec 4<>"$fifo" # read-write: never blocks, even if the invite already ended
   code=$(waitgrep "$out_a" 'PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}' 15) || { echo "FAIL: no invite for $h"; cat "$out_a"; return 1; }
   nsx pq-host-$h "$POSTQPN_BIN" join --remember --exit-via-peer --state-dir "$WORK/state-$h" "${LABFLAGS[@]}" "$code" >"$out_h" 2>&1 &
   local pid_h=$!
   reply=$(waitgrep "$out_h" 'PQR1-[A-Za-z0-9_-]{360}' 15) || { echo "FAIL: no reply code from $h"; cat "$out_h"; return 1; }
   echo "$reply" >&4
-  timeout 60 tail --pid=$pid -f /dev/null || true
-  wait $pid || true
-  wait $pid_h || true
+  wait_or_kill $pid 60 || true
+  wait_or_kill $pid_h 20 || true
   exec 4>&-
   grep -q 'This server is remembered' "$out_h" || { echo "FAIL: $h did not remember A"; tail -6 "$out_a" "$out_h"; return 1; }
   echo "ok: $h paired once with A, both remembered"
@@ -661,34 +685,32 @@ remember_test() {
   start_whoami
   pair_remember b || return 1
   cp -r "$WORK/state-b" "$WORK/state-b-old"
-  nsx pq-host-a "$POSTQPN_BIN" serve --offer-exit --state-dir "$WORK/state-a" >"$WORK/serve.a" 2>&1 &
+  nsx pq-host-a "$POSTQPN_BIN" serve --offer-exit --state-dir "$WORK/state-a" >"$LOGDIR/serve.a" 2>&1 &
   local pid_s=$! i rc
   sleep 0.5
   for i in 1 2; do
-    nsx pq-host-b "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings 8 --state-dir "$WORK/state-b" >"$WORK/connect.b$i" 2>&1 &
+    nsx pq-host-b "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings 8 --state-dir "$WORK/state-b" >"$LOGDIR/connect.b$i" 2>&1 &
     local pid_c=$!
-    if waitgrep "$WORK/connect.b$i" 'IPv6 (is kept off|could not be kept off)' 40 >/dev/null; then
-      grep -q 'no codes needed' "$WORK/connect.b$i" && echo "ok: reconnect $i without codes" || { echo "FAIL: reconnect $i"; fails=$((fails + 1)); }
+    if waitgrep "$LOGDIR/connect.b$i" 'IPv6 (is kept off|could not be kept off)' 40 >/dev/null; then
+      grep -q 'no codes needed' "$LOGDIR/connect.b$i" && echo "ok: reconnect $i without codes" || { echo "FAIL: reconnect $i"; fails=$((fails + 1)); }
       check_eq "B's address on the Internet while reconnected ($i)" "$(whoami_of b)" $addr_a
     else
-      echo "FAIL: reconnect $i did not route B's traffic into the tunnel"; tail -8 "$WORK/connect.b$i" "$WORK/serve.a"; fails=$((fails + 1))
+      echo "FAIL: reconnect $i did not route B's traffic into the tunnel"; tail -8 "$LOGDIR/connect.b$i" "$LOGDIR/serve.a"; fails=$((fails + 1))
     fi
-    timeout 60 tail --pid=$pid_c -f /dev/null || true
-    rc=0; wait $pid_c || rc=$?
+    rc=0
+    wait_or_kill $pid_c 60 || rc=$?
     check_eq "reconnect $i exit code" "$rc" 0
     sleep 1 # A's session ends and stores B's next key
   done
   check_eq "B's address after" "$(whoami_of b)" $nat_b
   rc=0
-  nsx pq-host-b timeout 40 "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings 3 --state-dir "$WORK/state-b-old" >"$WORK/connect.old" 2>&1 || rc=$?
+  nsx pq-host-b timeout 40 "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings 3 --state-dir "$WORK/state-b-old" >"$LOGDIR/connect.old" 2>&1 || rc=$?
   check_eq "an old copy of B's record (exit 5: no answer)" "$rc" 5
-  grep -q 'do not open: an old copy' "$WORK/serve.a" && echo "ok: the server reported the old copy" ||
+  grep -q 'do not open: an old copy' "$LOGDIR/serve.a" && echo "ok: the server reported the old copy" ||
     { echo "FAIL: the server did not report the old copy"; fails=$((fails + 1)); }
-  kill -INT $pid_s 2>/dev/null || true
-  wait $pid_s || true
+  stop_serve $pid_s
   check_eq "A's exit rules left over" "$(nsx pq-host-a iptables-save | grep -c postqpn-exit || true)" 0
   check_eq "A's IPv4 forwarding after" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 0
-  cp "$WORK"/pair.* "$WORK"/connect.* "$WORK/serve.a" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
   result
 }
 
@@ -704,41 +726,37 @@ multi_test() {
   nsx pq-host-a sysctl -qw net.ipv4.ip_forward=0
   start_whoami
   for h in b c b2; do pair_remember $h || return 1; done
-  nsx pq-host-a "$POSTQPN_BIN" serve --offer-exit --state-dir "$WORK/state-a" >"$WORK/serve.a" 2>&1 &
+  nsx pq-host-a "$POSTQPN_BIN" serve --offer-exit --state-dir "$WORK/state-a" >"$LOGDIR/serve.a" 2>&1 &
   local pid_s=$!
   sleep 0.5
   declare -A pid
   for h in b c b2; do
     local n=45
     [ $h = b2 ] && n=12
-    nsx pq-host-$h "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings $n --state-dir "$WORK/state-$h" >"$WORK/multi.$h" 2>&1 &
+    nsx pq-host-$h "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings $n --state-dir "$WORK/state-$h" >"$LOGDIR/multi.$h" 2>&1 &
     pid[$h]=$!
   done
   for h in b c b2; do
-    waitgrep "$WORK/multi.$h" 'IPv6 (is kept off|could not be kept off)' 40 >/dev/null ||
-      { echo "FAIL: $h did not connect"; tail -8 "$WORK/multi.$h"; fails=$((fails + 1)); }
+    waitgrep "$LOGDIR/multi.$h" 'IPv6 (is kept off|could not be kept off)' 40 >/dev/null ||
+      { echo "FAIL: $h did not connect"; tail -8 "$LOGDIR/multi.$h"; fails=$((fails + 1)); }
   done
   for h in b c b2; do check_eq "$h's address with three devices connected" "$(whoami_of $h)" $addr_a; done
   check_eq "A's tunnel interfaces" "$(nsx pq-host-a ip -o link show | grep -c ': pqn' || true)" 3
   check_eq "A's exit sessions (masquerading rules)" "$(nsx pq-host-a iptables -t nat -S POSTROUTING | grep -c postqpn-exit || true)" 3
   echo "A's tunnel ranges: $(nsx pq-host-a ip -o -4 addr show | grep -oE 'pqn[0-9]+ +inet [0-9./]+' | tr -s ' ' | tr '\n' ';')"
-  timeout 60 tail --pid=${pid[b2]} -f /dev/null || true
-  wait ${pid[b2]} || true
+  wait_or_kill "${pid[b2]}" 60 || true
   echo "b2 has left"
   sleep 1
   for h in b c; do check_eq "$h's address after b2 left" "$(whoami_of $h)" $addr_a; done
   check_eq "A's IPv4 forwarding while b and c remain" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 1
   for h in b c; do
-    timeout 90 tail --pid=${pid[$h]} -f /dev/null || true
-    wait ${pid[$h]} || true
+    wait_or_kill "${pid[$h]}" 90 || true
   done
   sleep 1
-  kill -INT $pid_s 2>/dev/null || true
-  wait $pid_s || true
+  stop_serve $pid_s
   check_eq "A's tunnel interfaces after" "$(nsx pq-host-a ip -o link show | grep -c ': pqn' || true)" 0
   check_eq "A's exit rules after" "$(nsx pq-host-a iptables-save | grep -c postqpn-exit || true)" 0
   check_eq "A's IPv4 forwarding after" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 0
-  cp "$WORK"/pair.* "$WORK"/multi.* "$WORK/serve.a" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
   result
 }
 

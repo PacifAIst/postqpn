@@ -9,6 +9,8 @@
 #   ./deploy.sh               set up or update the VPS
 #   ./deploy.sh --uninstall   remove PostQPN from the VPS
 set -uo pipefail
+# The remote commands are built here on purpose (sudo or not):
+# shellcheck disable=SC2029
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 CFG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/postqpn
@@ -23,7 +25,9 @@ fail() {
 
 echo "PostQPN: setting up your VPS"
 echo
-command -v ssh >/dev/null && command -v scp >/dev/null || fail "the SSH client is missing" "install it (Debian/Ubuntu: sudo apt install openssh-client; macOS has it)"
+if ! command -v ssh >/dev/null || ! command -v scp >/dev/null; then
+  fail "the SSH client is missing" "install it (Debian/Ubuntu: sudo apt install openssh-client; macOS has it)"
+fi
 for f in linux-amd64/postqpn linux-arm64/postqpn vps-setup.sh; do
   [ -f "$HERE/$f" ] || fail "this folder is incomplete: $f is missing" "unzip the whole postqpn-desktop download again and run deploy.sh from it"
 done

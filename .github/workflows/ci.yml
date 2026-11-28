@@ -206,7 +206,7 @@ jobs:
     # records the lab's "Internet" link; tools/pcapcheck.py then checks that
     # only WireGuard, PostQPN control and STUN packets crossed it.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     defaults:
       run:
         shell: bash
@@ -282,8 +282,9 @@ jobs:
           mkdir -p natlab-out/remember
           rc=0
           sudo NATLAB_KEEP="$PWD/natlab-out/remember" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
-            bash scripts/natlab.sh remember > natlab-out/remember/result.txt 2>&1 || rc=$?
+            timeout 600 bash scripts/natlab.sh remember > natlab-out/remember/result.txt 2>&1 || rc=$?
           cat natlab-out/remember/result.txt
+          if [ "$rc" != 0 ]; then for f in natlab-out/remember/*; do echo "--- $f"; tail -n 30 "$f"; done; fi
           { echo "## Remembered devices"; echo; echo '```'; cat natlab-out/remember/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - name: "several devices on one VPS (docs/PHASE4.md L1): three at once, two behind one NAT, one leaves, nothing left after"
@@ -292,8 +293,9 @@ jobs:
           mkdir -p natlab-out/multi
           rc=0
           sudo NATLAB_KEEP="$PWD/natlab-out/multi" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
-            bash scripts/natlab.sh multi > natlab-out/multi/result.txt 2>&1 || rc=$?
+            timeout 900 bash scripts/natlab.sh multi > natlab-out/multi/result.txt 2>&1 || rc=$?
           cat natlab-out/multi/result.txt
+          if [ "$rc" != 0 ]; then for f in natlab-out/multi/*; do echo "--- $f"; tail -n 30 "$f"; done; fi
           { echo "## Several devices on one VPS"; echo; echo '```'; cat natlab-out/multi/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - name: T1 model without the home routers' WAN firewall (informational, never fails; the lab path is only 5 hops, shorter than TTL 7)
