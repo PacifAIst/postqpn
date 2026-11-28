@@ -793,3 +793,15 @@ Implementation-level choices:
   settings** button; the guide says so. **Owner: "it works now"** after turning off
   Proton's Always-on VPN; checked over USB: the phone's VPN is PostQPN's
   (tun0 10.77.0.2, DNS 1.1.1.1/9.9.9.9). owner-results/P4.md.
+- **2026-11-28, wrap-up of features 1-3** (owner: "all correct, finish any
+  missing developments, update the GitHub for newbies"). Android test
+  builds can use one fixed key (android/build.sh with the secrets
+  ANDROID_TEST_KEYSTORE_B64 / _PASS; the key on the owner's PC, outside the
+  repo): checked on an emulator that a build installs over the previous one
+  and keeps the VPN permission. Setting the secrets from here was refused
+  by the permission settings, so CI still signs with a one-off key until
+  the owner adds them; dist/android holds a build re-signed locally with
+  the fixed key. Newbie docs: README quick start (deploy.bat/run.bat,
+  deploy.sh/run.sh, the APK), the guides' easy way, a table of the files
+  in the download, troubleshooting for the scripts and for another app's
+  Always-on VPN. Downloads kept 90 days.

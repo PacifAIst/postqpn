@@ -51,6 +51,20 @@ Known limits of the test build:
 - If the phone changes network (Wi-Fi to mobile data), the session may
   end; connect again with a new invite.
 
+## Signing (test builds)
+
+A fixed test key (RSA 3072, certificate `CN=PostQPN test builds`, SHA-256
+`903d76bf…f418db`) lets each build install over the previous one and
+keep Android's VPN permission. It is kept outside the repository, on the
+maintainer's PC (`%USERPROFILE%\postqpn\android-test.keystore` and its
+`.pass` file). `android/build.sh` uses it when `ANDROID_TEST_KEYSTORE_B64`
+(the keystore in base64) and `ANDROID_TEST_KEYSTORE_PASS` are set, as
+GitHub secrets in the `android` workflow; without them it signs with a
+one-off key, as before. A CI build can also be re-signed locally:
+`apksigner sign --ks android-test.keystore --ks-pass file:android-test.keystore.pass --out OUT.apk IN.apk`.
+Checked on an emulator (2026-11-28): a re-signed build installed over an
+older re-signed one without uninstalling, and the VPN permission stayed.
+
 ## Building it
 
 `bash android/build.sh` with Go, a JDK, the Android SDK (build-tools and a
