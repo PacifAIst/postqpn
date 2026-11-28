@@ -11,7 +11,10 @@
 
 param([switch]$Pair)
 
-$ErrorActionPreference = 'Stop'
+# Not 'Stop': in Windows PowerShell 5.1 that turns anything ssh.exe writes to
+# its error output into a crash (NativeCommandError), even with 2>$null.
+# Every result is checked explicitly instead ($LASTEXITCODE, -ErrorAction Stop).
+$ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $cfg = Join-Path (Join-Path $env:APPDATA 'PostQPN') 'vps.txt'
@@ -32,7 +35,7 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
     if ($Pair) { $argList += '-Pair' }
     try {
-        Start-Process powershell.exe -Verb RunAs -ArgumentList $argList
+        Start-Process powershell.exe -Verb RunAs -ErrorAction Stop -ArgumentList $argList
     } catch {
         Fail 'PostQPN needs administrator rights to create the tunnel, and Windows did not give them.' 'Run run.bat again and click Yes when Windows asks.'
     }

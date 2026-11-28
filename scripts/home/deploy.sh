@@ -42,8 +42,16 @@ fi
 read -r -p "Your VPS address (its IP address or name)${VPS:+ [$VPS]}: " in
 [ -n "$in" ] && VPS=$in
 [ -n "$VPS" ] || fail "no VPS address given" "your VPS provider shows it in its panel, for example 203.0.113.10"
-read -r -p "Login user on the VPS [$USER_NAME]: " in
-[ -n "$in" ] && USER_NAME=$in
+for try in 1 2 3; do
+  read -r -p "Login user on the VPS: press Enter for $USER_NAME (not the password: SSH asks for it later): " in
+  [ -z "$in" ] && break
+  if [[ $in =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]]; then
+    USER_NAME=$in
+    break
+  fi
+  echo "That does not look like a user name (if it was the password: do not type it here, SSH asks for it later)."
+  [ "$try" = 3 ] && fail "no valid user name given" "press Enter for root, or type the user name your VPS provider gave you"
+done
 TARGET="$USER_NAME@$VPS"
 OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=10)
 

@@ -175,8 +175,13 @@ jobs:
             $e = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
             if ($e) { $e | ForEach-Object { Write-Output "$($f.Name):$($_.Extent.StartLineNumber): $($_.Message)" }; $bad++ }
-            $nonAscii = ([IO.File]::ReadAllBytes($f.FullName) | Where-Object { $_ -gt 127 }).Count
+            $bytes = [IO.File]::ReadAllBytes($f.FullName)
+            $nonAscii = ($bytes | Where-Object { $_ -gt 127 }).Count
             if ($nonAscii) { Write-Output "$($f.Name): $nonAscii non-ASCII bytes (Windows PowerShell 5.1 would misread them)"; $bad++ }
+            if ($bytes -contains 13) { Write-Output "$($f.Name): a carriage-return byte inside the file"; $bad++ }
+            if ((Get-Content $f.FullName -Raw) -match "ErrorActionPreference\s*=\s*'Stop'") {
+              Write-Output "$($f.Name): ErrorActionPreference Stop turns ssh.exe's error output into a crash in Windows PowerShell 5.1"; $bad++
+            }
           }
           if ($bad) { exit 1 }
       - name: vps-setup.sh for real (install, update, uninstall)
@@ -198,6 +203,31 @@ jobs:
           ! systemctl is-active postqpn-serve
           test ! -e /usr/local/bin/postqpn
           echo "vps-setup.sh: install, update and uninstall OK"
+
+  scripts-windows:
+    # deploy.ps1 in Windows PowerShell 5.1 (as on a home PC) down the path
+    # that crashed on the owner's PC (2026-11-28): the first, password-free
+    # SSH attempt fails, and the script must go on to install its key.
+    # github.com refuses every key and offers no password, so the run ends at
+    # the "still asks for a password" check without hanging.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: deploy.ps1 survives the refused SSH login
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force t/linux-amd64, t/linux-arm64 | Out-Null
+          Copy-Item scripts/home/* t/
+          Set-Content t/linux-amd64/postqpn 'placeholder'
+          Set-Content t/linux-arm64/postqpn 'placeholder'
+          $out = "github.com`nXk29PqLmZ7rT4vNb`ngit`n`n" | powershell.exe -NoProfile -ExecutionPolicy Bypass -File t/deploy.ps1 2>&1 | Out-String
+          Write-Output $out
+          if ($out -match 'NativeCommandError') { throw 'deploy.ps1 crashed on ssh output' }
+          if ($out -notmatch 'does not look like a user name') { throw 'a password typed as the user name was not caught' }
+          if ($out -notmatch 'still asks for a password') { throw 'deploy.ps1 did not reach the key check' }
 
   natlab:
     # The NAT lab (scripts/natlab.sh) needs root, network namespaces and
