@@ -750,3 +750,11 @@ Implementation-level choices:
   `scripts` job failed on three shellcheck notices. Both fixed in
   c4c1bf4 (bounded waits, serve stopped by its command line, logs kept,
   per-cell timeouts, job limit 50 min).
+  **CI c4c1bf4: natlab green with the new cells:** `remember` PASS (two
+  reconnects without codes, the exit's address each time, an old copy
+  refused and reported, nothing left) and `multi` PASS (three devices at
+  once on pqn0/pqn1/pqn2 with 10.77.0/1/2.0/24, b2 left while b and c
+  kept working with forwarding on, nothing left at the end); every other
+  job green except `scripts` (the shellcheck directive), fixed in
+  dc06dbc, where `scripts` is green (shellcheck, PowerShell parse,
+  vps-setup.sh install, update and uninstall on a real VM).
