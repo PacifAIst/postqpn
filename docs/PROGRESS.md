@@ -631,3 +631,14 @@ Implementation-level choices:
   until answered. Owner (2026-11-27): getting a VPS for tests later, so
   V1 (the relay on a VPS, two real networks) is the open P3 item. Next by
   the owner's order: P2's mailbox (attempt 1 only), then P1, then P4.
+- **2026-11-28, V1a and the Android app.** V1a passed (relay on the
+  owner's VPS rescued the T1 topology; tunnel and ping through it).
+  Android app (owner: "let's try to have an android app running today"):
+  stage 1 (join without a tunnel) and stage 2 (the tunnel through
+  VpnService) built in CI (android.yml run 46122121384, APK 6.2 MB, arm64
+  and armv7, test-signed). Go core via gomobile (`mobile`, x/mobile pinned
+  at 1977704), plain-Java screen, no Gradle; logo `assets/logo.svg` (also
+  for the website). The first CI build failed on Java lambdas against
+  android.jar; fixed with anonymous classes, compiled and dexed locally
+  before the second push. Next: the owner's first phone test
+  (docs/ANDROID.md).

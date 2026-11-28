@@ -5,14 +5,14 @@ A simple app so that anyone can join a PostQPN pairing from a phone
 command line (package `mobile`): pairing, NAT traversal, the relay and the
 post-quantum key exchange are the same code.
 
-**Status: stage 1, a test build.** Experimental, unaudited, not in any app
-store.
+**Status: stages 1 and 2, a test build.** Experimental, unaudited, not in
+any app store.
 
 | Stage | What it does | State |
 |---|---|---|
-| 1 | Join an invite made on a PC (paste a `PQN1-…` code or a link), send the reply code back with one tap, see the path (direct or your relay), the post-quantum key, the safety number and encrypted pings. No tunnel yet (like `postqpn join --no-tunnel`) | Built in CI |
-| 2 | The tunnel: Android's `VpnService` with the core's WireGuard, the phone at 10.77.0.2 | Next |
-| Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), a store build | — |
+| 1 | Join an invite made on a PC (paste a `PQN1-…` code or a link), send the reply code back with one tap, see the path (direct or your relay), the post-quantum key, the safety number and encrypted pings (untick "Tunnel": like `postqpn join --no-tunnel`) | Built in CI |
+| 2 | "Tunnel (VPN)", on by default: Android asks once for the VPN permission; once the post-quantum key exists, the app's `VpnService` creates the interface (the phone at 10.77.0.2, a route for the tunnel's /24 only, MTU 1280) and the core runs WireGuard on it. The phone's other traffic is untouched | Built in CI, first phone test next |
+| Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), running in the background with a notification, a store build | — |
 
 ## Installing the test build
 
@@ -32,9 +32,16 @@ your messenger. On the phone: **Paste**, **Join**. The reply code is copied
 at once; **Send reply code** opens the share sheet to send it back. Compare
 the safety number with the PC's.
 
-Known limits of stage 1: Android 11 and later do not let apps list the
-network interfaces, so the phone offers no LAN address (the public address
-from STUN, and your relay, still work).
+Known limits of the test build:
+
+- Android 11 and later do not let apps list the network interfaces, so the
+  phone offers no LAN address (the public address from STUN, and your
+  relay, still work). Android may also refuse to show the route table, so
+  the phone cannot tell whether 10.77.0.0/24 is in use on its side (the
+  PC still checks its own side).
+- Keep the app open while the session runs: it does not yet run as a
+  background service with a notification, so Android may stop it when
+  the screen is off for long.
 
 ## Building it
 
