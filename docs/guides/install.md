@@ -28,6 +28,24 @@ free GitHub account to download it):
 Not sure which Windows you have? Settings > System > About > "System
 type". Not sure about the Mac? Apple menu > About This Mac > "Chip".
 
+### What's in the download
+
+| File | What it does |
+|---|---|
+| `deploy.bat` (Windows) | Double-click once: sets up your VPS (runs `deploy.ps1`) |
+| `run.bat` (Windows) | Double-click to connect: all traffic through the VPS (runs `run.ps1`); close the window or press Ctrl+C to disconnect |
+| `deploy.ps1`, `run.ps1` | The PowerShell scripts behind the `.bat` files (Windows blocks double-clicked `.ps1` files, so use the `.bat` files) |
+| `deploy.sh`, `run.sh` | The same for Linux and macOS: `bash deploy.sh` once, then `bash run.sh` |
+| `vps-setup.sh` | Runs on the VPS (`deploy` copies it there): installs PostQPN as a service, opens UDP port 51900, checks the VPS can do tunnels |
+| `windows-amd64/`, `windows-arm64/`, `macos-*/`, `linux-*/` | The program itself, one folder per system |
+| `SHA256SUMS` | Checksums; `run` checks them before starting |
+| `README.txt` | A short version of this table |
+
+The Android app is a separate download: `postqpn-android-apk`, from the
+`android` workflow (see [android.md](android.md)).
+
+Everything below is the manual way, if you do not use the scripts.
+
 ## 2. Open a terminal as administrator
 
 The tunnel changes network settings, so PostQPN needs administrator

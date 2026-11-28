@@ -27,6 +27,23 @@ always-on peer, a relay for difficult networks, or an internet exit.
 - Website (coming later): <https://postqpn.com>
 - Licence: [MIT](LICENSE)
 
+## Quick start: your own VPN in two double-clicks
+
+You need a Linux VPS (any cheap one, with `root` login) and the PostQPN
+download (see [docs/guides/install.md](docs/guides/install.md): the
+`postqpn-desktop` zip and the `postqpn-android-apk`, from this repository's
+Actions page).
+
+| Device | Once | Every time |
+|---|---|---|
+| **Windows** | Double-click **`deploy.bat`**: it asks for the VPS address and its password (once), sets up the VPS, and installs PostQPN there as a service | Double-click **`run.bat`**: all your traffic goes through the VPS until you close the window or press Ctrl+C |
+| **Linux, macOS** | `bash deploy.sh` | `bash run.sh` |
+| **Android** | Install the APK; pair once with an invite from the VPS, with **Remember this server** on | Tap **Connect to (your VPS)** |
+
+The scripts check everything on the way (administrator rights, missing
+programs, an old session, another VPN, the VPS's firewall, …) and say what
+to do when something is wrong. Step by step: [docs/guides/vpn.md](docs/guides/vpn.md).
+
 ## How it will work
 
 1. **Invite.** On device A, run `postqpn invite`. It writes a small encrypted
@@ -134,7 +151,7 @@ yourself). The full walkthrough, including what each message means, is in
 | 1 | Core modules and an in-process self-test ✔ |
 | 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) ✔ |
 | 3 | The real tunnel on Linux, Windows and macOS ✔ |
-| 4 | Router port mapping ✔, background service ✔, your own relay ✔, exit node (your VPS as your VPN) ✔, automatic invite exchange (mailbox), IPv6 inside the tunnel (in progress) |
+| 4 | Router port mapping ✔, background service ✔, your own relay ✔, exit node (your VPS as your VPN) ✔, remembered devices (reconnect without codes) ✔, scripts for home users ✔, several devices on one VPS ✔, automatic invite exchange (mailbox), IPv6 inside the tunnel (in progress) |
 | 5 | Linux packages, Microsoft Store, website |
 | 6 | Simple GUI, reproducible builds |
 

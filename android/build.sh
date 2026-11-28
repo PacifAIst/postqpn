@@ -67,11 +67,22 @@ cp -r "$OUT/aar/jni/." "$OUT/apk/stage/lib/"
 (cd "$OUT/apk/stage" && zip -q -r "$OUT/apk/unaligned.apk" lib)
 "$BT/zipalign" -f -p 4 "$OUT/apk/unaligned.apk" "$OUT/apk/aligned.apk"
 
-# 7. Sign with a throwaway key.
-keytool -genkeypair -keystore "$OUT/test.keystore" -storepass postqpn-test -keypass postqpn-test \
-  -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=PostQPN test build" -noprompt >/dev/null 2>&1
-"$BT/apksigner" sign --ks "$OUT/test.keystore" --ks-pass pass:postqpn-test --key-pass pass:postqpn-test \
-  --out "$OUT/postqpn-android.apk" "$OUT/apk/aligned.apk"
+# 7. Sign. With the fixed test key (ANDROID_TEST_KEYSTORE_B64 and
+# ANDROID_TEST_KEYSTORE_PASS, GitHub secrets in CI) every build installs over
+# the previous one and keeps Android's VPN permission. Without it, a
+# throwaway key made for this build: the previous build must be uninstalled.
+if [ -n "${ANDROID_TEST_KEYSTORE_B64:-}" ] && [ -n "${ANDROID_TEST_KEYSTORE_PASS:-}" ]; then
+  printf '%s' "$ANDROID_TEST_KEYSTORE_B64" | base64 -d >"$OUT/test.keystore"
+  "$BT/apksigner" sign --ks "$OUT/test.keystore" --ks-pass env:ANDROID_TEST_KEYSTORE_PASS --key-pass env:ANDROID_TEST_KEYSTORE_PASS \
+    --out "$OUT/postqpn-android.apk" "$OUT/apk/aligned.apk"
+  echo "signed with the fixed test key"
+else
+  keytool -genkeypair -keystore "$OUT/test.keystore" -storepass postqpn-test -keypass postqpn-test \
+    -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=PostQPN test build" -noprompt >/dev/null 2>&1
+  "$BT/apksigner" sign --ks "$OUT/test.keystore" --ks-pass pass:postqpn-test --key-pass pass:postqpn-test \
+    --out "$OUT/postqpn-android.apk" "$OUT/apk/aligned.apk"
+  echo "signed with a throwaway key (no fixed test key configured)"
+fi
 "$BT/apksigner" verify "$OUT/postqpn-android.apk"
 rm -f "$OUT/test.keystore"
 ls -l "$OUT/postqpn-android.apk"

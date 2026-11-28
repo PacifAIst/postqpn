@@ -34,10 +34,14 @@ jobs:
           ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms"
           java -version 2>&1 | head -1
       - name: build the APK
+        env:
+          # The fixed test key, if the repository has these secrets (android/build.sh).
+          ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
+          ANDROID_TEST_KEYSTORE_PASS: ${{ secrets.ANDROID_TEST_KEYSTORE_PASS }}
         run: bash android/build.sh
       - name: publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: postqpn-android-apk
           path: android/build/postqpn-android.apk
-          retention-days: 30
+          retention-days: 90

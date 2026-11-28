@@ -17,8 +17,11 @@ screen and three buttons.
 2. Copy the file to the phone (USB cable, or send it to yourself), and
    open it on the phone. Android asks to allow installing apps from that
    source: allow it, then tap **Install**.
-3. **Updating:** each test version is signed differently. Uninstall the
-   old PostQPN app first, then install the new one.
+3. **Updating:** a build signed with the project's fixed test key installs
+   over the previous one and keeps the VPN permission. A build signed with
+   a one-off key (Android then says "App not installed" or "conflicts with
+   an existing package") needs the old app uninstalled first; Android then
+   asks for the VPN permission again.
 
 Needs Android 8 or newer.
 

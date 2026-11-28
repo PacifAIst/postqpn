@@ -8,6 +8,15 @@ company sits in the middle.
 > **Experimental, unaudited.** PostQPN is a test version. Do not rely on it
 > where your safety depends on it.
 
+## The easy way
+
+The download has scripts that do everything, with every check on the way:
+**`deploy.bat`** once and then **`run.bat`** on Windows, **`bash deploy.sh`**
+and **`bash run.sh`** on Linux and macOS. The VPS is set up over SSH; your
+device pairs with it once, then connects with a double-click. On Android:
+pair once with **Remember this server**, then tap **Connect**. Details:
+[vpn.md](vpn.md); the files: [install.md](install.md#whats-in-the-download).
+
 ## What do you want to do?
 
 | I want to… | Guide |

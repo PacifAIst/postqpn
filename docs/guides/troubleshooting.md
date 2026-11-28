@@ -15,6 +15,20 @@ code, which scripts can read.
 | Windows: "cannot be loaded because running scripts is disabled" | That is about scripts, not PostQPN. Run `.\postqpn.exe` itself, not a `.ps1` file |
 | Mac: "cannot be opened because the developer cannot be verified" | Run `xattr -d com.apple.quarantine postqpn` in its folder ([install.md](install.md)) |
 
+## With the scripts (deploy, run)
+
+| Message | What to do |
+|---|---|
+| `That does not look like a user name` | At "Login user", press Enter for `root`. Do not type the password there: SSH asks for it afterwards (`root@…'s password:`), and nothing appears while you type it |
+| `… does not answer on port 22 (SSH)` | Check the VPS address and that the VPS is running; SSH must be allowed in its firewall |
+| `The login to … still asks for a password` | The password was wrong, or the VPS allows only SSH keys: add the key shown in the message in your provider's panel |
+| `… cannot use sudo without a password` | Log in as `root`, or allow passwordless sudo for that user |
+| `/dev/net/tun is missing` or `iptables cannot use the NAT table` | This VPS type (OpenVZ, LXC containers) cannot run tunnels: ask the provider to enable TUN, or use a KVM VPS |
+| `PostQPN is already running on this PC` | Answer `yes` to stop the old session and connect again |
+| `another VPN seems to be on` | Turn the other VPN off: two VPNs at once fight over the routes |
+| `The VPS did not answer` (after run worked before) | The VPS was restarted without the service, or reinstalled: run `deploy` again, then `run.bat -Pair` (`bash run.sh --pair`) |
+| Windows: "Windows protected your PC" | Click **More info**, then **Run anyway** (the test build is not signed) |
+
 ## While pairing
 
 | Message | What to do |
@@ -42,6 +56,7 @@ code, which scripts can read.
 | `No server is remembered on this device yet` (2) | Pair once with `--remember` on both devices (the scripts do it the first time) |
 | `… sent a reconnect that its current keys do not open: an old copy of its record` (on the server) | A copy of a device's record was used after the device itself had reconnected, or the record is damaged. If you did not expect it: `postqpn forget ID` on the server, then pair that device again |
 | `Stopped. Keys were erased from memory.` (130) | You pressed Ctrl+C. Everything was cleaned up |
+| Android: `Android closed the VPN permission at once` | Another VPN app (for example Proton VPN) is set as **Always-on VPN**, so Android allows no other VPN. In PostQPN tap **Open VPN settings**, tap the gear next to that app, turn off Always-on VPN, and try again |
 | Windows, after PostQPN crashed: local names (your router's, a work network's) do not resolve | PostQPN's DNS rule was left behind. The next VPN session removes it, or remove it now in PowerShell as administrator: `Get-DnsClientNrptRule \| Where-Object Comment -eq 'PostQPN' \| Remove-DnsClientNrptRule -Force` |
 
 ## Reporting a problem
