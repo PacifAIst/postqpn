@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Builds the Android test app (docs/ANDROID.md) with the Android SDK's own
+# tools and no Gradle: the Go core with gomobile (an AAR), the screen with
+# aapt2, javac and d8, then zipalign and apksigner. Output:
+# android/build/postqpn-android.apk (signed with a throwaway key made for
+# this build, so a new build replaces an old one only after uninstalling it).
+#
+# Needs: Go (the version in go.mod), a JDK (javac, keytool), ANDROID_HOME
+# with build-tools and a platform, and the NDK (ANDROID_NDK_HOME, or
+# ANDROID_NDK_LATEST_HOME as on GitHub's runners).
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+OUT=${OUT:-$ROOT/android/build}
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+[ -n "$SDK" ] || { echo "android/build.sh: set ANDROID_HOME" >&2; exit 2; }
+export ANDROID_HOME=$SDK
+export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}
+[ -n "$ANDROID_NDK_HOME" ] || { echo "android/build.sh: set ANDROID_NDK_HOME (the NDK)" >&2; exit 2; }
+BT=$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)
+PLATFORM=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)
+JAR=$PLATFORM/android.jar
+MOBILE=$(cd "$ROOT" && go list -m -f '{{.Version}}' golang.org/x/mobile) # the version pinned in go.mod
+VERSION=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)
+MIN_API=26
+TARGET_API=35
+echo "build-tools $(basename "$BT"), platform $(basename "$PLATFORM"), NDK $(basename "$ANDROID_NDK_HOME"), x/mobile $MOBILE, core $VERSION"
+
+rm -rf "$OUT"
+mkdir -p "$OUT/bin" "$OUT/aar" "$OUT/res" "$OUT/gen" "$OUT/classes" "$OUT/dex" "$OUT/apk"
+
+# 1. gomobile and gobind, at the x/mobile version of go.mod.
+GOBIN="$OUT/bin" go install "golang.org/x/mobile/cmd/gomobile@$MOBILE" "golang.org/x/mobile/cmd/gobind@$MOBILE"
+export PATH="$OUT/bin:$PATH"
+gomobile init
+
+# 2. The Go core as an Android library: package mobile, as org.pacifaist.postqpn.mobile.
+(cd "$ROOT" && gomobile bind -target=android/arm64,android/arm -androidapi $MIN_API \
+  -javapkg org.pacifaist.postqpn -trimpath \
+  -ldflags "-s -w -X github.com/PacifAIst/postqpn/mobile.version=0.1.0-android+$VERSION" \
+  -o "$OUT/postqpn.aar" ./mobile)
+(cd "$OUT/aar" && unzip -q ../postqpn.aar)
+
+# 3. Resources and manifest.
+"$BT/aapt2" compile --dir "$ROOT/android/res" -o "$OUT/res/res.zip"
+"$BT/aapt2" link -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" --java "$OUT/gen" \
+  --min-sdk-version $MIN_API --target-sdk-version $TARGET_API \
+  --version-code 1 --version-name "0.1.0-$VERSION" \
+  -o "$OUT/apk/unaligned.apk" "$OUT/res/res.zip"
+
+# 4. The screen (Java), against android.jar and the core's Java classes.
+javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR" \
+  -classpath "$OUT/aar/classes.jar" -d "$OUT/classes" \
+  $(find "$ROOT/android/src" "$OUT/gen" -name '*.java')
+
+# 5. Dalvik bytecode.
+"$BT/d8" --release --min-api $MIN_API --lib "$JAR" --output "$OUT/dex" \
+  $(find "$OUT/classes" -name '*.class') "$OUT/aar/classes.jar"
+
+# 6. The APK: resources, classes.dex and the core's native libraries.
+(cd "$OUT/dex" && zip -q "$OUT/apk/unaligned.apk" classes.dex)
+mkdir -p "$OUT/apk/stage/lib"
+cp -r "$OUT/aar/jni/." "$OUT/apk/stage/lib/"
+(cd "$OUT/apk/stage" && zip -q -r "$OUT/apk/unaligned.apk" lib)
+"$BT/zipalign" -f -p 4 "$OUT/apk/unaligned.apk" "$OUT/apk/aligned.apk"
+
+# 7. Sign with a throwaway key.
+keytool -genkeypair -keystore "$OUT/test.keystore" -storepass postqpn-test -keypass postqpn-test \
+  -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=PostQPN test build" -noprompt >/dev/null 2>&1
+"$BT/apksigner" sign --ks "$OUT/test.keystore" --ks-pass pass:postqpn-test --key-pass pass:postqpn-test \
+  --out "$OUT/postqpn-android.apk" "$OUT/apk/aligned.apk"
+"$BT/apksigner" verify "$OUT/postqpn-android.apk"
+rm -f "$OUT/test.keystore"
+ls -l "$OUT/postqpn-android.apk"
+sha256sum "$OUT/postqpn-android.apk"

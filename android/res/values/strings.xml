@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <string name="app_name">PostQPN</string>
+    <string name="tagline">Private, post-quantum connection to your own devices. Experimental, unaudited.</string>
+    <string name="code_hint">Paste the invite your friend sent you (a PQN1-… code or a link)</string>
+    <string name="paste">Paste</string>
+    <string name="join">Join</string>
+    <string name="share_reply">Send reply code</string>
+    <string name="stop">Stop</string>
+    <string name="step_reply">Send this reply code back to your friend (same messenger). They paste it into their PostQPN window.</string>
+    <string name="reply_copied">Reply code copied</string>
+    <string name="ended">Session ended.</string>
+</resources>

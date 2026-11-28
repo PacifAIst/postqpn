@@ -4,6 +4,10 @@
 /dist/
 /natbin/
 /natlab-out/
+/android/build/
+*.apk
+*.aar
+*.keystore
 *.test
 *.out
 

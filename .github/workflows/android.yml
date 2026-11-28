@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Builds the Android test app (docs/ANDROID.md) on GitHub's Ubuntu runner,
+# which has the Android SDK, the NDK and a JDK. The APK is an artifact
+# (postqpn-android-apk) to sideload on a phone; it is a test build, signed
+# with a throwaway key.
+name: android
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: tools on the runner
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "NDK=${ANDROID_NDK_LATEST_HOME:-none}"
+          ls "$ANDROID_HOME/build-tools" "$ANDROID_HOME/platforms"
+          java -version 2>&1 | head -1
+      - name: build the APK
+        run: bash android/build.sh
+      - name: publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postqpn-android-apk
+          path: android/build/postqpn-android.apk
+          retention-days: 30

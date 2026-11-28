@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<resources>
+    <color name="logo_background">#0B3D5C</color>
+    <color name="accent">#5FD3C6</color>
+</resources>

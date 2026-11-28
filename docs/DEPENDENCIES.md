@@ -296,6 +296,17 @@ wintun.net, refuses it unless its SHA-256 equals the value above, and copies
 interface. That is use, not redistribution: nothing from the zip is
 committed or published.
 
+## 5a. `golang.org/x/mobile` (Android app, 2026-11-28)
+
+| | |
+|---|---|
+| Version | **v0.0.0-20261011034528-197770444867** (commit `1977704`, 2026-10-11; the newest commit was 11 days old when chosen, so the last one older than two weeks was taken) |
+| Licence | BSD-3-Clause (permissive) |
+| Why | `gomobile bind` turns package `mobile` into an Android library (`android/build.sh`); the generated code imports `golang.org/x/mobile/bind`, kept in `go.mod` by `mobile/tools.go` (build tag `tools`) |
+| Compiled in | Only into the Android app (the bind glue). The command-line binaries import nothing from it |
+| Brings in (module graph only, build tooling) | `golang.org/x/mod` v0.42.0, `golang.org/x/sync` v0.24.0, `golang.org/x/tools` v0.52.0, all BSD-3-Clause; used by gomobile's code generation, not compiled into any binary. `golang.org/x/sys` became a direct requirement (it already was in practice) |
+| Android build tools | The SDK's own `aapt2`, `d8`, `zipalign`, `apksigner` and the NDK, from the build machine (GitHub's runner has them); no Gradle, no AndroidX, no Maven downloads |
+
 ## 6. Development tools (not module dependencies)
 
 Installed with `GOTOOLCHAIN=go1.27.4 go install …` so they understand the
