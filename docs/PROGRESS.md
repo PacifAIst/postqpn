@@ -642,3 +642,9 @@ Implementation-level choices:
   android.jar; fixed with anonymous classes, compiled and dexed locally
   before the second push. Next: the owner's first phone test
   (docs/ANDROID.md).
+- **2026-11-28, Android app works on the owner's phone**: phone on mobile
+  data joined an invite from the PC (relay offered), tunnel up, ping from
+  the PC to 10.77.0.2 through it 4/4 (134-310 ms; path not reported).
+  Owner: "the interface is terrible"; UI v2 proposed (docs/ANDROID.md).
+  Owner asked whether "what is my IP" changes: no (only the tunnel's /24
+  goes through the VPN); that is the exit node, P4.

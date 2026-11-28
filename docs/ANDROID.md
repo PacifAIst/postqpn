@@ -11,8 +11,15 @@ any app store.
 | Stage | What it does | State |
 |---|---|---|
 | 1 | Join an invite made on a PC (paste a `PQN1-…` code or a link), send the reply code back with one tap, see the path (direct or your relay), the post-quantum key, the safety number and encrypted pings (untick "Tunnel": like `postqpn join --no-tunnel`) | Built in CI |
-| 2 | "Tunnel (VPN)", on by default: Android asks once for the VPN permission; once the post-quantum key exists, the app's `VpnService` creates the interface (the phone at 10.77.0.2, a route for the tunnel's /24 only, MTU 1280) and the core runs WireGuard on it. The phone's other traffic is untouched | Built in CI, first phone test next |
+| 2 | "Tunnel (VPN)", on by default: Android asks once for the VPN permission; once the post-quantum key exists, the app's `VpnService` creates the interface (the phone at 10.77.0.2, a route for the tunnel's /24 only, MTU 1280) and the core runs WireGuard on it. The phone's other traffic is untouched | **Works on the owner's phone (2026-11-28):** the phone on mobile data joined an invite from the PC (offering the VPS relay), the tunnel came up, and the PC pinged the phone at 10.77.0.2 through it, 4 of 4 (134–310 ms) |
+| UI v2 | Owner: "the interface is terrible". Proposed: invites arrive from the messenger (share menu or link, no paste), a status card (connecting / connected direct or via the relay, the safety number in large type, Disconnect), the log under "Details", the logo's colours, a notification while connected | Proposed |
 | Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), running in the background with a notification, a store build | — |
+
+**What "what is my IP" shows.** The phone's normal public address: the VPN
+carries only the tunnel's range (10.77.0.0/24), so the phone's other
+traffic goes out as before. Sending all of it out through one of your own
+devices (so that sites see that device's address) is the exit node, Phase
+4 item P4.
 
 ## Installing the test build
 
