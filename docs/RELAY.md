@@ -107,6 +107,34 @@ The relay key file is like a password for your relay: anyone who has it
 can use the relay (not read your traffic). Keep it private; if it leaks,
 make a new key.
 
+## Exit node: all of a device's traffic through your server
+
+A relay only carries the private tunnel. To make a device (today: the
+Android app) send **all** its internet traffic through your server, so
+that websites see the server's address, your server joins the pairing as
+the other device and offers to be the **exit node**:
+
+```sh
+postqpn invite --foreground --text --offer-exit      # as root, on Linux
+```
+
+> **Legal warning.** With the exit on, the other device's internet traffic
+> leaves through your server's public address and looks like yours to the
+> rest of the Internet. **You are responsible for that traffic.** Offer
+> the exit only to devices you trust. Your VPS provider's terms apply.
+
+PostQPN prints that warning when you give `--offer-exit`; the phone's
+"Send all internet traffic through the other device" switch is the other
+side's consent. The exit is on only when both sides opted in. While it
+runs, the server forwards and masquerades the tunnel's range (iptables
+and IPv4 forwarding); when the session ends, it undoes both.
+
+What the exit sees: the sites the device visits (and the content of
+anything that is not encrypted, such as plain HTTP). What stays hidden
+from the phone's own network: everything inside the tunnel.
+
+Needs: Linux, root, `iptables`. Windows and macOS exits come later.
+
 ## 3. If the relay is not used
 
 - `No direct path to the other device was found` and the failure summary
