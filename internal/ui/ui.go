@@ -289,6 +289,11 @@ var (
 		Do:   "Run postqpn as root on Linux with iptables installed, or start without --offer-exit.",
 		Code: CodeTunnel,
 	}
+	ExitRoutesFailed = &Problem{
+		What: "The tunnel is up, but this device's traffic could not be sent through it: changing the routes failed.",
+		Do:   "Run postqpn as administrator (root on Linux and macOS), or start without --exit-via-peer. If it keeps failing, report it with your operating system and version.",
+		Code: CodeTunnel,
+	}
 	ExitUnsupported = &Problem{
 		What: "--offer-exit works on Linux only in this version (docs/RELAY.md).",
 		Do:   "Run the exit on a Linux machine, for example your VPS.",

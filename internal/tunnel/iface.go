@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -80,9 +81,12 @@ func LocalAddrs() []netip.Addr {
 }
 
 // run executes a system networking command without a shell. Its output is
-// only used in error messages; it never contains keys.
+// only used in error messages; it never contains keys. LC_ALL=C keeps the
+// messages that the exit client reads (allroutes.go) untranslated.
 func run(name string, args ...string) error {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if len(msg) > 300 {

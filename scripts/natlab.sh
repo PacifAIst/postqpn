@@ -8,6 +8,7 @@
 #   sudo scripts/natlab.sh                 # full matrix
 #   sudo scripts/natlab.sh easy:hard       # one scenario
 #   sudo scripts/natlab.sh tunnel          # Phase 3: real TUN, ping, 100 MB transfer
+#   sudo scripts/natlab.sh exit            # P4: the exit node end to end ("what is my IP")
 #
 # Needs: Linux (or WSL2), root, iproute2, iptables (for NAT scenarios).
 # Binaries: built with `go` if available, otherwise set POSTQPN_BIN and
@@ -133,6 +134,7 @@ fi
 cleanup() {
   for n in "${NS[@]}"; do ip netns pids "$n" 2>/dev/null | xargs -r kill 2>/dev/null || true; done
   for n in "${NS[@]}"; do ip netns del "$n" 2>/dev/null || true; done
+  rm -rf /etc/netns/pq-host-b # exit_test's resolv.conf for B
 }
 trap 'cleanup; rm -rf "$WORK"' EXIT
 
@@ -502,8 +504,81 @@ tunnel_test() {
   if [ "$fails" -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($fails checks failed)"; return 1; fi
 }
 
+# exit: the exit node end to end (docs/PHASE4.md P4). A, on a public
+# address like a VPS, offers the exit (--offer-exit); B, behind a home NAT,
+# asks for it (--exit-via-peer). A "what is my IP" web server in the lab's
+# Internet must see B's NAT address before the session, A's address during
+# it, and B's again after it. B's DNS must go to its (public) resolv.conf
+# server through the tunnel; at the end B's routes and A's forwarding
+# rules must be gone.
+exit_test() {
+  local out_a=$WORK/exit.a out_b=$WORK/exit.b fifo=$WORK/exit.fifo fails=0
+  local nat_b=198.18.2.2 addr_a=198.18.11.2 whoami=http://$WEB:8081/
+  mkdir -p /etc/netns/pq-host-b
+  echo "nameserver 198.18.100.53" >/etc/netns/pq-host-b/resolv.conf # bind-mounted by ip netns exec
+  setup none easy
+  nsx pq-inet ip addr add $WEB/32 dev lo
+  printf '%s\n' \
+    'import http.server' \
+    'class H(http.server.BaseHTTPRequestHandler):' \
+    '    def do_GET(self):' \
+    '        b = self.client_address[0].encode()' \
+    '        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)' \
+    '    def log_message(self, *a): pass' \
+    "http.server.HTTPServer(('$WEB', 8081), H).serve_forever()" >"$WORK/whoami.py"
+  nsx pq-inet python3 -I "$WORK/whoami.py" >"$WORK/whoami.log" 2>&1 &
+  sleep 0.7
+  check() { # check WHAT GOT WANT
+    if [ "$2" = "$3" ]; then echo "ok: $1: $2"; else echo "FAIL: $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+  }
+  check "B's address seen on the Internet before" "$(nsx pq-host-b curl -s -m 5 $whoami || true)" $nat_b
+
+  local flags=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status --foreground)
+  mkfifo "$fifo"
+  nsx pq-host-a "$POSTQPN_BIN" invite --text --expires 2m --exit-after-pings 25 --offer-exit "${flags[@]}" <"$fifo" >"$out_a" 2>&1 &
+  local pid_a=$!
+  exec 3>"$fifo"
+  local code reply
+  code=$(waitgrep "$out_a" 'PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}' 15) || { echo "FAIL: no invite"; cat "$out_a"; return 1; }
+  nsx pq-host-b "$POSTQPN_BIN" join --exit-via-peer "${flags[@]}" "$code" >"$out_b" 2>&1 &
+  local pid_b=$!
+  reply=$(waitgrep "$out_b" 'PQR1-[A-Za-z0-9_-]{360}' 15) || { echo "FAIL: no reply code"; cat "$out_b"; return 1; }
+  echo "$reply" >&3
+  waitgrep "$out_b" 'IPv6 (is kept off|could not be kept off)' 40 >/dev/null ||
+    { echo "FAIL: B's traffic was not routed into the tunnel"; tail -8 "$out_a" "$out_b"; return 1; }
+  echo "A: $(grep -m1 -E 'sends its internet traffic out through this one' "$out_a" | sed 's/^ *//')"
+  echo "B: $(grep -m1 -E 'All internet traffic of this device' "$out_b" | sed 's/^ *//')"
+  echo "B: $(grep -m1 -E 'DNS lookups go to|DNS:' "$out_b" | sed 's/^ *//')"
+  echo "B: $(grep -m1 -E 'IPv6 (is kept off|could not be kept off)' "$out_b" | sed 's/^ *//')"
+  grep -q 'DNS lookups go to 198.18.100.53, through the tunnel' "$out_b" ||
+    { echo "FAIL: B's DNS line"; fails=$((fails + 1)); }
+  check "B's address seen on the Internet while connected" "$(nsx pq-host-b curl -s -m 5 $whoami || true)" $addr_a
+  nsx pq-host-b ping -c 3 -i 0.2 -W 2 $WEB | tail -1 || { echo "FAIL: ping through the exit"; fails=$((fails + 1)); }
+  check "B's route to A (the pin)" "$(nsx pq-host-b ip -o route show $addr_a/32 | awk '{print $1, $2, $3}')" "$addr_a via 10.2.0.1"
+
+  local rc_a=0 rc_b=0
+  timeout 90 tail --pid=$pid_a -f /dev/null || true
+  wait $pid_a || rc_a=$?
+  timeout 20 tail --pid=$pid_b -f /dev/null || true
+  wait $pid_b || rc_b=$?
+  exec 3>&-
+  echo "exit codes: A $rc_a, B $rc_b (B ends when A closes the session: 7)"
+  [ "$rc_a" -eq 0 ] || fails=$((fails + 1))
+  [ "$rc_b" -eq 7 ] || fails=$((fails + 1))
+  check "B's address seen on the Internet after" "$(nsx pq-host-b curl -s -m 5 $whoami || true)" $nat_b
+  check "B's routes left over" "$(nsx pq-host-b ip route show | grep -cE '^(0\.0\.0\.0/1|128\.0\.0\.0/1|198\.18\.11\.2 )' || true)" 0
+  check "A's exit rules left over" "$(nsx pq-host-a iptables-save | grep -c '10\.77\.' || true)" 0
+  check "A's IPv4 forwarding after" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 0
+  cp "$out_a" "$out_b" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
+  if [ "$fails" -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($fails checks failed)"; return 1; fi
+}
+
 if [ "${1:-}" = tunnel ]; then
   tunnel_test
+  exit $?
+fi
+if [ "${1:-}" = exit ]; then
+  exit_test
   exit $?
 fi
 

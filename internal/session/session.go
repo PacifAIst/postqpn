@@ -149,6 +149,17 @@ type TunnelOptions struct {
 	// masquerading of the overlay range p out of this device's own address.
 	// It returns the function that undoes it. nil: not supported here.
 	StartExit func(p netip.Prefix, iface string) (stop func(), err error)
+	// RouteAll sends all of this device's traffic into the tunnel, except
+	// the packets to the peer's address, for an exit client on a desktop
+	// (row P4; tunnel.RouteAll). nil: Configure does it (Android).
+	RouteAll func(iface string, peer netip.Addr) (Router, error)
+}
+
+// Router is a desktop exit client's routing (tunnel.AllRoutes).
+type Router interface {
+	Repin(peer netip.Addr) error // the peer's address changed (roaming)
+	Close()                      // removes what the interface does not take with it
+	Report() (dns []netip.Addr, dnsNote string, ipv6Off bool)
 }
 
 // Snapshot is the read-only status of a session. It never contains keys.
@@ -298,6 +309,7 @@ type Session struct {
 	ov             overlayState
 	exitRole       overlay.ExitRole // decided with the overlay (row P4)
 	exitStop       func()           // undoes StartExit
+	allRoutes      Router           // an exit client's routing (RouteAll)
 
 	stopCh   chan struct{} // closed by Stop (postqpn down)
 	stopOnce sync.Once
@@ -487,6 +499,10 @@ func (s *Session) shutdown() {
 		s.exitStop() // forwarding and masquerading off before the interface goes
 		s.exitStop = nil
 	}
+	if s.allRoutes != nil {
+		s.allRoutes.Close() // the pin to the peer; the interface takes its own routes
+		s.allRoutes = nil
+	}
 	switch {
 	case s.tun != nil:
 		s.tun.Close() // also closes the interface
@@ -628,6 +644,7 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 	s.lastHeard = now
 	if s.locked && m.Newest && pkt.From != s.remote && m.Type != ctrl.TypeProbe && m.Type != ctrl.TypeProbeReply {
 		s.remote = pkt.From // roaming (docs/PROTOCOL.md section 7.5)
+		s.repinExit()
 	}
 	s.apply(s.pump.Observe(m.Epoch), now)
 
@@ -806,6 +823,9 @@ func (s *Session) tryStartTunnel() error {
 	s.announceTunnel = true
 	if err := s.startExit(p); err != nil {
 		return ui.ExitFailed
+	}
+	if err := s.routeAll(); err != nil {
+		return ui.ExitRoutesFailed
 	}
 	return nil
 }

@@ -53,7 +53,7 @@ type FlowOptions struct {
 	Order      OrderSignal  // who probes first (order.go); nil: static-file and text pairing
 	Relay      *RelayConfig // invite --relay: offer this relay in the invite (relaypath.go); the joiner learns it from the invite
 	OfferExit  bool         // --offer-exit: offer to be the other device's exit node (exit.go, Linux)
-	WantExit   bool         // send all traffic through the other device if it offers (the Android app)
+	WantExit   bool         // send all traffic through the other device if it offers (--exit-via-peer, the Android app)
 
 	// Set by the daemon (docs/PHASE4.md item B); nil in the foreground.
 	Status        *Status                                         // status and down for this flow; no local status socket then
@@ -218,7 +218,7 @@ func openTunnel(o FlowOptions) (*TunnelOptions, error) {
 	switch {
 	case err == nil:
 		o.Out.OK("Tunnel interface %s created (it gets its address once the post-quantum key exists).", iface.Name)
-		return &TunnelOptions{Dev: iface.Dev, Name: iface.Name, Configure: iface.Configure, StartExit: tunnel.StartExit}, nil
+		return &TunnelOptions{Dev: iface.Dev, Name: iface.Name, Configure: iface.Configure, StartExit: tunnel.StartExit, RouteAll: routeAll}, nil
 	case errors.Is(err, tunnel.ErrPrivileges):
 		return nil, ui.NeedAdmin
 	case errors.Is(err, tunnel.ErrDriver):
@@ -227,6 +227,15 @@ func openTunnel(o FlowOptions) (*TunnelOptions, error) {
 		return nil, ui.TunnelUnsupported
 	}
 	return nil, ui.TunnelFailed
+}
+
+// routeAll is tunnel.RouteAll as a Router (an exit client on a desktop).
+func routeAll(iface string, peer netip.Addr) (Router, error) {
+	r, err := tunnel.RouteAll(iface, peer)
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // closeUnused closes an interface that never reached a session.

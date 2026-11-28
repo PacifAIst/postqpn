@@ -140,6 +140,13 @@ jobs:
           else
             sudo POSTQPN_TUN_TEST=1 ./tunnel-test.exe -test.run TestRealInterface -test.v
           fi
+      - name: real exit client test (all traffic into the tunnel, administrator)
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            POSTQPN_TUN_TEST=1 ./tunnel-test.exe -test.run TestRealExitClient -test.v
+          else
+            sudo POSTQPN_TUN_TEST=1 ./tunnel-test.exe -test.run TestRealExitClient -test.v
+          fi
 
   natlab:
     # The NAT lab (scripts/natlab.sh) needs root, network namespaces and
@@ -207,6 +214,16 @@ jobs:
           rc=0; python3 -I tools/natlabcheck.py natlab-out/t1/matrix.md t1 > natlab-out/t1/verdict.md || rc=$?
           cat natlab-out/t1/verdict.md
           { echo "## T1 model (double NAT, port-changing carrier NAT, 60 s paste delay)"; echo; cat natlab-out/t1/matrix.md; echo; echo "### Against theory"; echo; cat natlab-out/t1/verdict.md; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: "exit node end to end (docs/PHASE4.md P4): the Internet sees the exit's address while connected, and nothing is left after"
+        if: always()
+        run: |
+          mkdir -p natlab-out/exit
+          rc=0
+          sudo NATLAB_KEEP="$PWD/natlab-out/exit" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh exit > natlab-out/exit/result.txt 2>&1 || rc=$?
+          cat natlab-out/exit/result.txt
+          { echo "## Exit node end to end"; echo; echo '```'; cat natlab-out/exit/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - name: T1 model without the home routers' WAN firewall (informational, never fails; the lab path is only 5 hops, shorter than TTL 7)
         if: always()

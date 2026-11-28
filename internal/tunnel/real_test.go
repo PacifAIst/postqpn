@@ -9,9 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/PacifAIst/postqpn/internal/netroute"
 )
 
 // TestRealInterface creates this operating system's real tunnel interface,
@@ -100,6 +103,122 @@ func TestRealInterface(t *testing.T) {
 	if first > 2*time.Second {
 		t.Errorf("the OS's first packet needed %v although WireGuard was ready: the interface was not routing yet", first.Round(time.Millisecond))
 	}
+}
+
+// TestRealExitClient is TestRealInterface for the desktop exit client
+// (allroutes.go). With RouteAll on: the OS's own ping to an Internet address
+// (198.51.100.7, a documentation address that nobody answers) must go into
+// the tunnel and get the in-process peer's answer; the pin must keep the
+// peer's address (here 203.0.113.9) on the path it had; and once the
+// session ends, no route of the exit client may be left. While it runs, all
+// of the machine's traffic goes into the test tunnel for a few seconds. CI
+// runs it on all six systems (opt-in like TestRealInterface).
+func TestRealExitClient(t *testing.T) {
+	if os.Getenv("POSTQPN_TUN_TEST") != "1" {
+		t.Skip("set POSTQPN_TUN_TEST=1 and run with administrator rights")
+	}
+	pinned := netip.MustParseAddr("203.0.113.9")
+	far := netip.MustParseAddr("198.51.100.7")
+	before, err := pathTo(pinned)
+	if err != nil {
+		t.Skipf("no default route on this machine: %v", err)
+	}
+	t.Logf("path to %s before: gateway %v, interface %s", pinned, before.gw, before.dev)
+
+	iface, err := CreateInterface()
+	if err != nil {
+		t.Fatalf("creating the interface: %v", err)
+	}
+	if err := iface.Configure(OverlayNet, OverlayInviter, OverlayJoiner); err != nil {
+		iface.Dev.Close()
+		t.Fatalf("configuring: %v", err)
+	}
+	a, b := newSide(t, "10.77.0.1"), newSide(t, "10.77.0.2")
+	var psk [32]byte
+	rand.Read(psk[:])
+	ta, err := Start(iface.Dev, a.m.Bind(), &Config{
+		Initiate:   true,
+		PrivateKey: [32]byte(a.key.Bytes()), PeerPublic: [32]byte(b.key.PublicKey().Bytes()), PSK: psk,
+		Endpoint: netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), b.m.Port()),
+		PeerIPs:  []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0")}, Keepalive: 25, // an exit client's peer
+	})
+	if err != nil {
+		iface.Dev.Close()
+		t.Fatal(err)
+	}
+	tunOpen := true
+	defer func() {
+		if tunOpen {
+			ta.Close()
+		}
+	}()
+	b.startRole(t, a, psk, false)
+	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		if st, err := ta.Stats(); err == nil && st.LastHandshakeSec > 0 {
+			break
+		}
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("no WireGuard handshake within 10 s")
+		}
+	}
+
+	r, err := RouteAll(iface.Name, pinned)
+	if err != nil {
+		t.Fatalf("RouteAll: %v", err)
+	}
+	defer r.Close()
+	t.Logf("DNS %v %q, IPv6 kept off: %v", r.DNS, r.DNSNote, r.IPv6Off)
+	if h, err := pathTo(pinned); err != nil || h != before {
+		t.Errorf("the pinned address left its path: %+v (%v), want %+v", h, err, before)
+	}
+	if h, err := pathTo(far); err != nil || !r.isTunnel(h) {
+		t.Errorf("%s does not go into the tunnel: %+v (%v), tunnel %q", far, h, err, tunnelDev(iface.Name))
+	}
+
+	var answered atomic.Int32
+	go func() {
+		for pkt := range b.tun.Inbound {
+			if reply := echoReply(pkt); reply != nil {
+				answered.Add(1)
+				select {
+				case b.tun.Outbound <- reply:
+				case <-time.After(time.Second):
+				}
+			}
+		}
+	}()
+	args := []string{"-c", "3", far.String()}
+	if runtime.GOOS == "windows" {
+		args = []string{"-n", "3", far.String()}
+	}
+	out, err := exec.Command("ping", args...).CombinedOutput()
+	t.Logf("ping output:\n%s", out)
+	if err != nil || answered.Load() == 0 {
+		t.Fatalf("the OS's ping to %s did not go through the tunnel (err %v, %d echo requests answered)", far, err, answered.Load())
+	}
+
+	// The end of the session: the pin removed, the halves gone with the
+	// interface.
+	r.Close()
+	ta.Close()
+	tunOpen = false
+	var left []netip.Prefix
+	for start := time.Now(); time.Since(start) < 10*time.Second; time.Sleep(200 * time.Millisecond) {
+		rs, err := netroute.Table()
+		if err != nil {
+			t.Fatalf("reading the route table: %v", err)
+		}
+		left = nil
+		for _, rt := range rs {
+			if rt.Dst == hostPrefix(pinned) || slices.Contains(halves4, rt.Dst) {
+				left = append(left, rt.Dst)
+			}
+		}
+		if len(left) == 0 {
+			return
+		}
+	}
+	t.Fatalf("routes left after the session: %v", left)
 }
 
 // echoReply turns an IPv4 ICMP echo request into its reply, or returns nil.

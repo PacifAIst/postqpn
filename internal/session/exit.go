@@ -4,17 +4,19 @@ package session
 
 import (
 	"net/netip"
+	"strings"
 
 	"github.com/PacifAIst/postqpn/internal/overlay"
 )
 
 // The exit node (docs/PHASE4.md P4, PROTOCOL.md 9.8 and row P4). Both ends
 // opt in: one offers (--offer-exit, Linux), the other wants (the Android
-// app's "all traffic" switch). The roles follow from the two OVERLAY
-// messages, so both devices agree:
+// app's "Use as VPN" switch, --exit-via-peer on a desktop). The roles
+// follow from the two OVERLAY messages, so both devices agree:
 //
-//   - the exit client routes all its traffic into the tunnel, and its
-//     WireGuard accepts every address from the peer;
+//   - the exit client routes all its traffic into the tunnel (Android in
+//     Configure, a desktop with RouteAll), and its WireGuard accepts every
+//     address from the peer;
 //   - the exit server forwards and masquerades the overlay range out of its
 //     own address once the tunnel is up, and undoes it when the session ends.
 
@@ -44,6 +46,54 @@ func (s *Session) peerIPs() []netip.Prefix {
 		return []netip.Prefix{allIPv4}
 	}
 	return []netip.Prefix{netip.PrefixFrom(s.peerIP, 32)}
+}
+
+// routeAll sends all of an exit client's traffic into the tunnel, on a
+// desktop (on Android, Configure has done it), and says what it covers.
+func (s *Session) routeAll() error {
+	if s.exitRole != overlay.ExitClient || s.cfg.Tunnel.RouteAll == nil {
+		return nil
+	}
+	r, err := s.cfg.Tunnel.RouteAll(s.cfg.Tunnel.Name, s.remote.Addr())
+	if err != nil {
+		return err
+	}
+	s.allRoutes = r
+	dns, note, v6Off := r.Report()
+	switch {
+	case len(dns) > 0:
+		s.out.OK("DNS lookups go to %s, through the tunnel.", addrList(dns))
+		if note != "" {
+			s.out.Info("  %s", note)
+		}
+	case note != "":
+		s.out.Warn("%s", note)
+	}
+	if v6Off {
+		s.out.Info("  IPv6 is kept off while connected (the tunnel carries IPv4 for now), so it cannot leak around the tunnel; apps use IPv4.")
+	} else {
+		s.out.Warn("IPv6 could not be kept off: if this device has an IPv6 address, websites may still see it.")
+	}
+	return nil
+}
+
+// repinExit keeps the tunnel's own packets out of the tunnel when the peer
+// roams to a new address.
+func (s *Session) repinExit() {
+	if s.allRoutes == nil {
+		return
+	}
+	if err := s.allRoutes.Repin(s.remote.Addr()); err != nil {
+		s.out.Warn("The other device's address changed and the route to it could not follow (%v); if the tunnel stops, connect again.", err)
+	}
+}
+
+func addrList(as []netip.Addr) string {
+	s := make([]string, len(as))
+	for i, a := range as {
+		s[i] = a.String()
+	}
+	return strings.Join(s, " and ")
 }
 
 // startExit turns this device into the peer's exit, once the tunnel is up.
