@@ -95,3 +95,13 @@ func resolvConfServers(conf string) []netip.Addr {
 
 // resolvedStub is systemd-resolved's local stub resolver.
 var resolvedStub = netip.MustParseAddr("127.0.0.53")
+
+// stubIn reports whether /proc/net/udp (its content) has a socket bound to
+// 127.0.0.53:53: then systemd-resolved serves this network namespace. In
+// another namespace (a container, the NAT lab), resolv.conf may still name
+// the stub while resolvectl reaches the host's resolver and would set the
+// DNS of an unrelated host interface. The kernel prints the address as the
+// raw 32-bit value: byte-reversed on little-endian machines.
+func stubIn(procUDP string) bool {
+	return strings.Contains(procUDP, "3500007F:0035") || strings.Contains(procUDP, "7F000035:0035")
+}

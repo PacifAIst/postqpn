@@ -93,6 +93,13 @@ func TestResolvConfServers(t *testing.T) {
 	if s := joinAddrs(ExitDNS); s != "1.1.1.1 and 9.9.9.9" {
 		t.Errorf("joinAddrs = %q", s)
 	}
+	// /proc/net/udp with systemd-resolved's stub (little-endian), and without.
+	withStub := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops\n" +
+		"  3: 3500007F:0035 00000000:0000 07 00000000:00000000 00:00000000 00000000   991        0 21070 2 0000000000000000 0\n"
+	without := "  sl  local_address rem_address   st\n  7: 00000000:14E9 00000000:0000 07 00000000:00000000\n"
+	if !stubIn(withStub) || stubIn(without) || !stubIn("  1: 7F000035:0035 00000000:0000 07") {
+		t.Error("stubIn misreads /proc/net/udp")
+	}
 }
 
 // The halves cover every address except none, and never the default route.

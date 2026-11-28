@@ -514,9 +514,14 @@ tunnel_test() {
 exit_test() {
   local out_a=$WORK/exit.a out_b=$WORK/exit.b fifo=$WORK/exit.fifo fails=0
   local nat_b=198.18.2.2 addr_a=198.18.11.2 whoami=http://$WEB:8081/
+  setup none easy # its cleanup removes /etc/netns/pq-host-b, so B's resolv.conf comes after
   mkdir -p /etc/netns/pq-host-b
   echo "nameserver 198.18.100.53" >/etc/netns/pq-host-b/resolv.conf # bind-mounted by ip netns exec
-  setup none easy
+  # A new namespace inherits the host's IPv4 forwarding (a CI runner with
+  # Docker has it on). Start A with it off: the exit turns it on and must
+  # turn it off again at the end.
+  nsx pq-host-a sysctl -qw net.ipv4.ip_forward=0
+  local fwd_a=0
   nsx pq-inet ip addr add $WEB/32 dev lo
   printf '%s\n' \
     'import http.server' \
@@ -568,7 +573,7 @@ exit_test() {
   check "B's address seen on the Internet after" "$(nsx pq-host-b curl -s -m 5 $whoami || true)" $nat_b
   check "B's routes left over" "$(nsx pq-host-b ip route show | grep -cE '^(0\.0\.0\.0/1|128\.0\.0\.0/1|198\.18\.11\.2 )' || true)" 0
   check "A's exit rules left over" "$(nsx pq-host-a iptables-save | grep -c '10\.77\.' || true)" 0
-  check "A's IPv4 forwarding after" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 0
+  check "A's IPv4 forwarding after (as before)" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" "$fwd_a"
   cp "$out_a" "$out_b" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
   if [ "$fails" -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($fails checks failed)"; return 1; fi
 }

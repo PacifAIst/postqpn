@@ -62,7 +62,8 @@ func tunnelDev(iface string) string { return iface }
 func setDNS(iface string, servers []netip.Addr) ([]netip.Addr, string) {
 	conf, _ := os.ReadFile("/etc/resolv.conf")
 	ns := resolvConfServers(string(conf))
-	if slices.Contains(ns, resolvedStub) {
+	udp, _ := os.ReadFile("/proc/net/udp")
+	if slices.Contains(ns, resolvedStub) && stubIn(string(udp)) {
 		args := []string{"dns", iface}
 		for _, s := range servers {
 			args = append(args, s.String())
