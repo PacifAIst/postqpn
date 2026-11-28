@@ -231,6 +231,7 @@ jobs:
           if ($out -match 'NativeCommandError') { throw 'deploy.ps1 crashed on ssh output' }
           if ($out -notmatch 'does not look like a user name') { throw 'a password typed as the user name was not caught' }
           if ($out -notmatch 'still asks for a password') { throw 'deploy.ps1 did not reach the key check' }
+          exit 0 # deploy.ps1 itself ends with 1 here (github.com is not a VPS); the checks above are the test
 
   natlab:
     # The NAT lab (scripts/natlab.sh) needs root, network namespaces and
