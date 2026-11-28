@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2029
+# (SC2029: the remote commands are built here on purpose, with sudo or not.)
 # SPDX-License-Identifier: MIT
 #
 # PostQPN: set up your VPS once, from a Linux PC or a Mac. It asks for the
@@ -9,8 +11,6 @@
 #   ./deploy.sh               set up or update the VPS
 #   ./deploy.sh --uninstall   remove PostQPN from the VPS
 set -uo pipefail
-# The remote commands are built here on purpose (sudo or not):
-# shellcheck disable=SC2029
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 CFG_DIR=${XDG_CONFIG_HOME:-$HOME/.config}/postqpn

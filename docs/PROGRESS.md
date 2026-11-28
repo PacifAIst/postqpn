@@ -26,8 +26,8 @@ and open questions between work sessions. The brief itself
 | P3 | Relay (`postqpn relay`, HMAC tickets) | ✅ **Built 2026-11-27** (commits 9c38b4a … fe9ac0e; PROTOCOL.md 8.6 and row P3; docs/RELAY.md). Owner's conditions met and tested: the relay holds no session key and forwards only end-to-end encrypted packets; tickets are bound to the pairing's `session_id`; no, wrong and expired tickets get no answer; the key is printed once (D3). **NAT lab (CI gate, run 45987721771): `hard:hard` connected through the relay, and so did the T1 failure topology in text mode.** Open: **V1, the owner's VPS test** (below). Deviations in row P3: BOUND needed a mux rule (2 bytes); BIND repeats every 1 s until answered |
 | P1 | IPv6 inside the tunnel (configure the ULA) | After P3; **must not jump ahead of P2** (owner). PROTOCOL.md must state whether it changes the wire (analysis: it does not) |
 | P4 | Exit node (Linux exit first, both sides opt in, legal warning at consent and in docs/RELAY.md) | **Pulled forward by the owner (2026-11-28: "make sure it is a full VPN tunnel … like a proper VPN on the VPS").** Built (53eb337): OVERLAY flags 0x08/0x10 (PROTOCOL.md 9.8, row P4), Linux exit (`--offer-exit`, forwarding, masquerading, MSS clamping, undone at the end, the legal warning), **Android exit client** (all IPv4 and DNS through the tunnel, IPv6 kept off, the app excluded). **Owner's VPS test passed** (2026-11-28: the phone's leak test shows the VPS, no IPv6, no WebRTC leak, DNS in the VPS's country). **Desktop exit clients built** (2026-11-28, owner: "full VPN-like access for Windows, Linux etc. in the console"): `--exit-via-peer` on Windows, Linux and macOS (PHASE4.md P4 "Built"; tests TESTING.md section 6: TestRealExitClient on six CI systems, the NAT lab's exit cell). **Owner's Windows PC through the VPS passed** (2026-11-28, [owner-results/P4.md](owner-results/P4.md)): the VPS's address, DNS only Quad9 (Frankfurt), no ISP resolver, so no DNS leak on Windows 10 (brief decision #1 answered for this PC). **Open:** the Android background retest, a real Linux or Mac client. **Beginner guides** in `docs/guides/` (owner, 2026-11-28), with desktop downloads from the `desktop` workflow |
-| P5 | Remembered devices, opt-in (`--allow-remember` on the server, `--remember` on the client; one-time pairing stays the default) | **Proposed** 2026-11-28 (PHASE4.md P5). The owner approves the written design before any code; then PROTOCOL.md row P5 |
-| U1, U2, L1, H1 | Scripts that check every condition (Windows, Linux, macOS, the VPS remotely); the app's speed and usage bars, graph and details box; several devices on one VPS (lab); hotspot sharing options | **Planned** 2026-11-28 (PHASE4.md section 3b), after P5 in the owner's order |
+| P5 | Remembered devices, opt-in (`--remember` on both sides; one-time pairing stays the default) | **Built 2026-11-28** (owner approved the design: "--remember, your proposal"; PHASE4.md P5 "Built", PROTOCOL.md 8.7 and row P5). `postqpn serve`, `connect`, `devices`, `forget`. Unit, session and CLI tests green; NAT lab `remember` cell in CI. **Open:** the owner's test (Windows through the scripts; Android's Connect button) |
+| U1, U2, L1, H1 | Scripts that check every condition (Windows, Linux, macOS, the VPS remotely); the app's speed and usage bars, graph and details box; several devices on one VPS (lab); hotspot sharing options | **Built 2026-11-28** (PHASE4.md "Status of section 3b"): `scripts/home/` in the desktop download, CI job `scripts`; the app's usage and speed; NAT lab `multi` cell; H1: owner chose (a), nothing changed. **Open:** the owner's tests |
 
 T3 (Windows-to-Windows) **passed** on 2026-11-27, before P2 as the owner
 asked, so the Phase 3 STOP is closed. T4 (Mac) is skipped until Phase 6.
@@ -58,33 +58,24 @@ Done today: the exit node on Windows and Android through the VPS, both
 DNS rule (NRPT for ".") built at the owner's request (8dfdbe7), **owner
 retests it**.
 
-Next, in this order (designs in PHASE4.md sections P5 and 3b; owner,
-2026-11-28: "only plan and update md files" first, then develop):
+Built since (2026-11-28, the owner's order; details in PHASE4.md P5 and
+"Status of section 3b"):
 
-1. **P5, remembered devices, opt-in** (owner: keep today's one-time
-   pairing as the default, the more secure choice; a device may store the
-   pairing only if the server enabled it). Proposed: `--allow-remember` on
-   the server (the owner's placeholder: `--x`), `--remember` on the client
-   (the app: "Remember this server", off by default), a permanent server
-   (`postqpn serve`), reconnect without codes, ratchet and clone detection,
-   revocation. **The owner approves the written design before any code;
-   then PROTOCOL.md row P5.** It fixes: the VPN dying when the SSH session
-   closes, a new invite for every connection, reconnecting after a network
-   change.
-2. **U1, scripts** for Windows (`deploy.bat`/`deploy.ps1`,
-   `run.bat`/`run.ps1`) and Linux and macOS (`deploy.sh`, `run.sh`); the
-   VPS is set up remotely by `deploy`. They check **every condition**
-   (owner: "critical for the usage with ease"; the 16-point list in
-   PHASE4.md U1). `run` drives the VPS over SSH, so the PC needs no
-   copy-paste. **U2, the Android app:** speed bar (up and down, every
-   second), usage bar (GB today and this month, monthly reset), a graph
-   of both, and an expandable details box.
-3. **L1, several devices on one VPS** (lab cell: three clients behind
-   three NATs at once, plus two behind one NAT). **H1, sharing the phone's
-   VPN through its hotspot:** impossible for any VPN app without root
-   (Android design); options (a) each device runs PostQPN, (b) a proxy in
-   the app, (c) a gateway mode on a desktop. The owner chooses.
-4. **Paper:** after items 1–3, the paper plan is updated and the
+1. **P5, remembered devices** (owner: `--remember`, the proposed design,
+   one-time pairing stays the default): `--remember` on both sides,
+   `postqpn serve` / `connect` / `devices` / `forget`, PROTOCOL.md 8.7 and
+   row P5. Several devices on one server (interfaces `pqn%d`, a range per
+   session, shared forwarding).
+2. **U1, the scripts** (`scripts/home/`, in the desktop download) and
+   **U2, the app's** speed, usage, graph, details, remember switch and
+   one-tap Connect.
+3. **L1** (NAT lab `multi` cell) and the `remember` cell; **H1**: the
+   owner chose (a), nothing changed ("it works, don't break it").
+
+**Next: the owner tests** run.bat (Windows, after deploy.bat) and the new
+APK (remember, then Connect; the speed and usage). Then:
+
+4. **Paper:** now that items 1–3 are built, the paper plan is updated and the
    anonymised artifact bundle prepared (details outside the repo).
 5. Then, in the owner's earlier order: V1b (design A), the P2 mailbox
    (attempt 1 only, `extras/mailbox.php` on the web hosting), P1 (IPv6 in
@@ -740,3 +731,22 @@ Implementation-level choices:
   written before any code (owner: "only plan and update md files"): P5
   remembered devices (opt-in), U1 scripts, U2 app usage and speed, L1
   several devices on one VPS, H1 hotspot options (PHASE4.md P5 and 3b).
+- **2026-11-28, P5, U1, U2, L1 built.** Owner: "--remember, your
+  proposal, (a) don't touch it"; "start developing and testing, not
+  overcomplicating". Remembered devices (17bdd2c): OVERLAY bit `0x20`,
+  records after epoch 1, RESUME/RESUMED (`0x5E`) on `postqpn serve`'s UDP
+  51900, the key replaced after each reconnect with a pending key on the
+  server (an old copy is refused and reported), `connect`, `devices`,
+  `forget`; PROTOCOL.md 8.7 and row P5. Found while building it: one
+  server could run only one exit session (`pqn0` fixed, forwarding
+  restored by the first session to end); fixed with `pqn%d`, a range per
+  serve session and forwarding kept until the last one. Scripts and the
+  app (4feb303): `scripts/home/`, the app's remember switch, Connect,
+  speed, usage, graph, details; the CLI ends cleanly on SIGTERM. Unit,
+  session and CLI tests green locally (race clean for the new code). CI:
+  the first two runs' natlab job hit its time limit, because the
+  `remember` cell hung at its end (my lab bug: `kill -INT` reached the
+  subshell of a backgrounded `nsx`, and the wait had no bound); the
+  `scripts` job failed on three shellcheck notices. Both fixed in
+  c4c1bf4 (bounded waits, serve stopped by its command line, logs kept,
+  per-cell timeouts, job limit 50 min).

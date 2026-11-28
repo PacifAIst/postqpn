@@ -16,7 +16,8 @@ The step-by-step guide for new users is
 | Exit node (row P4) | "Use as VPN", on by default: when the other device offers to be the exit (`--offer-exit`, Linux, such as your VPS), **all** the phone's IPv4 traffic and its DNS go through the tunnel; IPv6 is routed into the VPN and dropped, so it cannot leak around it; the app's own packets stay outside the tunnel | **Works with the owner's VPS (2026-11-28):** a leak test on the phone showed the VPS's address, no IPv6 address, no WebRTC address, and DNS answered by Cloudflare in the VPS's country |
 | UI v2 | One screen: logo header, a status card (what to do next, connected directly or through the relay, the safety number), **Paste invite and connect**, **Copy reply code**, **Disconnect**, the "Use as VPN" switch, the log under "Details" | Built (53eb337); tidied (normal font sizes, the logo in the header, no title bar) |
 | Background | The session runs as a **foreground service** with a notification ("PostQPN: Connected"), so Android keeps it running when you switch apps or turn the screen off; reopening the app shows the running session | Built, waiting for the owner's phone test (owner, 2026-11-28: "when switched tabs it lost the connection") |
-| Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), a store build | — |
+| Remember and usage (P5, U2) | "Remember this server" switch (off by default), then **Connect to SERVER** with one tap and no codes, and **Forget**; speed bar (every second), data used today and this month (reset monthly), a graph of both, and a details box with the connection's status. The service samples the counters, so usage counts with the screen off | Built (2026-11-28), waiting for the owner's phone test |
+| Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), a store build, Keystore wrapping of the remembered key | — |
 
 ## Installing the test build
 

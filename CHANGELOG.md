@@ -5,6 +5,26 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 4, P5 and usability: remembered devices, scripts, the app's usage (2026-11-28)
+
+- `--remember` on both devices of a pairing stores it (nothing is stored
+  without it, as before). Then `postqpn serve` on the server and
+  `postqpn connect` on the device reconnect without codes; `postqpn
+  devices` lists, `postqpn forget` removes. Each reconnect gets fresh
+  post-quantum keys and replaces the stored key, so an old copy stops
+  working. Protocol: PROTOCOL.md 8.7, row P5.
+- Several devices can use one server at once (Linux interfaces `pqn0`,
+  `pqn1`, …; one tunnel range per session; forwarding kept on until the
+  last exit session ends).
+- Scripts for home users in the desktop download: `deploy.bat` and
+  `run.bat` on Windows, `deploy.sh` and `run.sh` on Linux and macOS. They
+  set up the VPS over SSH, pair once without copying codes, and then
+  connect with a double-click.
+- Android: "Remember this server" and one-tap Connect; speed, data used
+  today and this month, a graph, and a details box.
+- The command line also ends cleanly on SIGTERM (a service stop, or
+  closing the window on Windows).
+
 ### Phase 4, P4: the exit node, your own VPN (2026-11-28)
 
 - `postqpn invite --offer-exit` (Linux, root) lets the other device send

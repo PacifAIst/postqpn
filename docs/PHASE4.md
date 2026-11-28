@@ -421,6 +421,25 @@ codes. It can also reconnect by itself after a network change.
   restart; revoke; clone detection (old key refused after the ratchet);
   wrong key gets silence; a server with several remembered devices (lab,
   together with L1); the Android switch.
+- **Built (2026-11-28; owner: "--remember, your proposal").** One flag,
+  `--remember`, on both sides (instead of `--allow-remember` on the
+  server): the server's `--remember` allows it, the device's asks for it,
+  and only both together store anything. The opt-in bit is OVERLAY flag
+  `0x20`, not an invite flag, so invites and replies are unchanged; a side
+  sets it only with `--remember`. RESUME and RESUMED are `0x5E` messages
+  (op 1 and 2), not encrypted control messages: no session keys exist yet
+  when they are sent. The server is `postqpn serve` (UDP 51900, a systemd
+  service installed by the scripts, U1), with `postqpn connect`,
+  `postqpn devices` and `postqpn forget`; records are JSON files (0600,
+  root) in `/var/lib/postqpn` (Linux), `/Library/Application
+  Support/PostQPN` (macOS), the user's application data (Windows) and the
+  app's private folder (Android; Keystore wrapping not yet). Code:
+  `internal/remember`, `internal/session/remember.go`. A pairing through
+  the relay is not remembered (the device could not reach the server
+  directly). For several devices at once, the server gives each session
+  its own range (10.77.N.0/24), the Linux interfaces are `pqn%d`, and
+  IPv4 forwarding is restored only by the last exit session (L1).
+  PROTOCOL.md 8.7 and row P5. Tests: PROTOCOL.md row P5.
 
 ## 3b. Usability items (owner, 2026-11-28)
 
@@ -545,6 +564,34 @@ Options without root, for the owner to choose:
 The lab can test (b) and (c) with a proxy or LAN client namespace.
 Android's hotspot itself cannot be tested in CI (the emulator has no
 hotspot); that part is the owner's phone test.
+
+**Owner's choice (2026-11-28): (a), and leave the rest untouched** ("it
+works, don't break it"). The Android guide says that the hotspot does not
+share the VPN.
+
+### Status of section 3b (2026-11-28)
+
+- **U1 built:** `scripts/home/` (`deploy.bat`/`deploy.ps1`,
+  `run.bat`/`run.ps1`, `deploy.sh`, `run.sh`, `vps-setup.sh`), shipped
+  in the `postqpn-desktop` download. `deploy` sets the VPS up over SSH and
+  installs `postqpn serve --offer-exit` as a service; `run` pairs once
+  over SSH (the codes travel through the SSH connection, no copy-paste;
+  the safety numbers of both sides are compared) and then connects with
+  `postqpn connect`. The 16 conditions are checked as listed above, except
+  that clock skew is checked against the VPS's clock and antivirus
+  blocking is reported, not detected. CI job `scripts`: shellcheck, the
+  PowerShell parser plus an ASCII check (Windows PowerShell 5.1 misreads
+  UTF-8 without a BOM), and `vps-setup.sh` run for real on a runner
+  (install, update, uninstall). The Windows scripts end to end: the
+  owner's test.
+- **U2 built:** the app's service samples the tunnel's byte counters every
+  second (also with the screen off): speed bar, data used today and this
+  month (reset monthly), a graph of both, and the details box with the
+  session's status. With it: the "Remember this server" switch, "Connect
+  to SERVER" and "Forget".
+- **L1 built:** the NAT lab's `multi` cell (three devices at once, two
+  behind one NAT, one leaving) and `remember` cell, in CI.
+- **H1:** (a), see above.
 
 ## 4. Owner decisions (2026-11-26)
 
