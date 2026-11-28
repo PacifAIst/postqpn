@@ -39,6 +39,7 @@ code, which scripts can read.
 | `IPv6 could not be kept off` | Your system refused the IPv6 routes. If you have IPv6, websites may see your IPv6 address. Please report it with your system's name and version |
 | `DNS: …` warnings | Your device's DNS lookups may not go through the tunnel. The message says what to change. Then check with <https://dnsleaktest.com> |
 | `Stopped. Keys were erased from memory.` (130) | You pressed Ctrl+C. Everything was cleaned up |
+| Windows, after PostQPN crashed: local names (your router's, a work network's) do not resolve | PostQPN's DNS rule was left behind. The next VPN session removes it, or remove it now in PowerShell as administrator: `Get-DnsClientNrptRule \| Where-Object Comment -eq 'PostQPN' \| Remove-DnsClientNrptRule -Force` |
 
 ## Reporting a problem
 

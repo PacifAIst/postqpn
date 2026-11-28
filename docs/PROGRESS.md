@@ -63,9 +63,10 @@ OWNER_TASKS.md once the VPS exists.
    grinding) plus its evaluation (NAT lab, six CI systems, real devices).
    PoPETs is double-blind: the submission must not link this repo or
    name the owner (an anonymised artifact instead).
-3. Windows DNS did not leak on the owner's Windows 10, so no stronger
-   rule now. If a later test (Windows 11, another setup) shows a leak:
-   an NRPT rule for "." or WFP filters.
+3. Windows DNS did not leak on the owner's Windows 10; the owner asked
+   for the stronger rule anyway: **NRPT rule for "." built** (2026-11-28,
+   PHASE4.md P4), owner retests. Android through the VPS: passed (only
+   Cloudflare DNS, owner-results/P4.md).
 4. Then, in the owner's order: V1b (design A), the P2 mailbox (attempt 1
    only, `extras/mailbox.php` on the web hosting), P1 (IPv6 in the
    tunnel).

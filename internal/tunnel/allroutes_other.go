@@ -14,3 +14,4 @@ func delHost(netip.Addr, hop)                            {}
 func addOnLink(netip.Prefix, string) error               { return ErrUnsupported }
 func tunnelDev(iface string) string                      { return iface }
 func setDNS(string, []netip.Addr) ([]netip.Addr, string) { return nil, "" }
+func unsetDNS(string)                                    {}

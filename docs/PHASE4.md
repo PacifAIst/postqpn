@@ -354,8 +354,16 @@ Open: the owner's VPS test (PROGRESS.md, V1).
   belong to the tunnel interface and go with it, so a crash cannot leave
   the device without Internet. Tests: TESTING.md section 6. **Windows DNS
   (brief decision #1):** the owner's Windows 10 PC through the VPS showed
-  no DNS leak (only Quad9; owner-results/P4.md), so no stronger rule (NRPT
-  or WFP filters) for now; other Windows setups are untested.
+  no DNS leak with the adapter's settings alone (only Quad9;
+  owner-results/P4.md). The owner then asked for the stronger rule anyway
+  (2026-11-28): an NRPT rule for "." (Name Resolution Policy Table, via
+  PowerShell's DnsClient cmdlets) sends every lookup to the tunnel's DNS
+  servers only, so Windows cannot ask other adapters' servers in
+  parallel. Windows stores the rule, so it does not go with the interface:
+  Close removes it, a new session first removes any rule a crash left
+  (all marked with the comment `PostQPN`), and a stale rule only points at
+  public resolvers that still work outside the tunnel. WFP filters were not
+  needed.
 
 ## 4. Owner decisions (2026-11-26)
 

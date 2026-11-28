@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -141,7 +142,8 @@ func tunnelDev(iface string) string {
 }
 
 // setDNS gives the tunnel adapter the DNS servers and the lowest interface
-// metric, so Windows asks them first. Both go with the adapter.
+// metric, so Windows asks them first (both go with the adapter), and adds
+// the NRPT rule below, so Windows asks only them.
 func setDNS(iface string, servers []netip.Addr) ([]netip.Addr, string) {
 	if run("netsh", "interface", "ipv4", "set", "dnsservers", "name="+iface, "source=static",
 		"address="+servers[0].String(), "register=none", "validate=no") != nil {
@@ -152,5 +154,34 @@ func setDNS(iface string, servers []netip.Addr) ([]netip.Addr, string) {
 			"address="+s.String(), "index="+strconv.Itoa(i+2), "validate=no")
 	}
 	_ = run("netsh", "interface", "ipv4", "set", "interface", "interface="+iface, "metric=1")
-	return servers, "Check with a DNS leak test (docs/guides/vpn.md): Windows can also ask your usual DNS server."
+	if run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", nrptAdd(servers)) != nil {
+		return servers, "Windows did not take the rule that sends every DNS lookup to these servers, so it may also ask your usual DNS server: check with a DNS leak test (docs/guides/vpn.md)."
+	}
+	return servers, ""
+}
+
+// The stronger DNS rule (brief decision #1): a Name Resolution Policy Table
+// rule for "." sends every lookup to the tunnel's DNS servers only, so
+// Windows does not also ask the other adapters' DNS servers in parallel.
+// Unlike the adapter's settings, the rule is stored by Windows and does
+// not go with the interface: unsetDNS removes it, and nrptAdd first
+// removes any rule a crashed session left (all marked with nrptMark).
+const nrptMark = "PostQPN"
+
+const nrptRemove = "Get-DnsClientNrptRule | Where-Object Comment -eq '" + nrptMark + "' | Remove-DnsClientNrptRule -Force; "
+
+func nrptAdd(servers []netip.Addr) string {
+	q := make([]string, len(servers))
+	for i, s := range servers {
+		q[i] = "'" + s.String() + "'"
+	}
+	// Stop: a failed cmdlet ends the command with exit code 1 (otherwise
+	// the last command's success would hide it).
+	return "$ErrorActionPreference = 'Stop'; " + nrptRemove +
+		"Add-DnsClientNrptRule -Namespace '.' -NameServers " + strings.Join(q, ",") +
+		" -Comment '" + nrptMark + "'; Clear-DnsClientCache"
+}
+
+func unsetDNS(string) {
+	_ = run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", nrptRemove+"Clear-DnsClientCache")
 }

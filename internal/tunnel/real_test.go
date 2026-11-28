@@ -168,6 +168,9 @@ func TestRealExitClient(t *testing.T) {
 	}
 	defer r.Close()
 	t.Logf("DNS %v %q, IPv6 kept off: %v", r.DNS, r.DNSNote, r.IPv6Off)
+	if n, ok := exitDNSRules(t); ok && n != 1 {
+		t.Errorf("Windows DNS rules while connected: %d, want 1", n)
+	}
 	if h, err := pathTo(pinned); err != nil || h != before {
 		t.Errorf("the pinned address left its path: %+v (%v), want %+v", h, err, before)
 	}
@@ -200,6 +203,9 @@ func TestRealExitClient(t *testing.T) {
 	// The end of the session: the pin removed, the halves gone with the
 	// interface.
 	r.Close()
+	if n, ok := exitDNSRules(t); ok && n != 0 {
+		t.Errorf("Windows DNS rules left after the session: %d", n)
+	}
 	ta.Close()
 	tunOpen = false
 	var left []netip.Prefix

@@ -144,8 +144,15 @@ func (r *AllRoutes) unpin() {
 	r.pinned, r.pinHop, r.pinOwned = netip.Addr{}, hop{}, false
 }
 
-// Close removes the pin. The halves and DNS settings go with the interface.
-func (r *AllRoutes) Close() { r.unpin() }
+// Close removes the pin and Windows's DNS rule. The halves and the other
+// DNS settings go with the interface.
+func (r *AllRoutes) Close() {
+	r.unpin()
+	if r.DNS != nil {
+		unsetDNS(r.iface)
+		r.DNS = nil
+	}
+}
 
 // Report says what the routing covers, for the session's messages.
 func (r *AllRoutes) Report() (dns []netip.Addr, dnsNote string, ipv6Off bool) {

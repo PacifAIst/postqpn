@@ -88,3 +88,6 @@ func setDNS(iface string, servers []netip.Addr) ([]netip.Addr, string) {
 	}
 	return nil, fmt.Sprintf("DNS: this device asks %s, on your local network, so those lookups do not go through the tunnel. To send them through it, put \"nameserver 1.1.1.1\" in /etc/resolv.conf while connected.", joinAddrs(local))
 }
+
+// unsetDNS: nothing to undo here; the DNS settings go with the interface.
+func unsetDNS(string) {}

@@ -109,12 +109,16 @@ later: `tmux attach -t vpn`.
 |---|---|---|---|---|
 | All IPv4 traffic through the server | yes | yes | yes | yes |
 | IPv6 kept off (cannot leak around the tunnel) | yes | yes | yes | yes |
-| DNS through the tunnel (1.1.1.1, 9.9.9.9) | yes (no leak in the Windows 10 test); run the DNS leak test once on your PC | yes, with systemd-resolved (Ubuntu, Debian, Fedora); otherwise the servers in `/etc/resolv.conf` | no: set DNS to 1.1.1.1 in System Settings > Network while connected | yes |
+| DNS through the tunnel (1.1.1.1, 9.9.9.9) | yes: a Windows DNS rule sends every lookup to them only (no leak in the Windows 10 test) | yes, with systemd-resolved (Ubuntu, Debian, Fedora); otherwise the servers in `/etc/resolv.conf` | no: set DNS to 1.1.1.1 in System Settings > Network while connected | yes |
 | Survives switching apps, screen off | — | — | — | yes (notification) |
 
 **If PostQPN stops unexpectedly** (crash, power cut), your device does
 not lose its internet connection. The tunnel's routes belong to the
-tunnel's network interface and go with it.
+tunnel's network interface and go with it. On Windows, the DNS rule
+stays until the next PostQPN VPN session removes it. It points at public
+DNS servers that work without the tunnel too, so browsing works. Only
+names on your local network (your router's, a work network's) may stop
+resolving until then: see [troubleshooting.md](troubleshooting.md).
 
 ## If something goes wrong
 

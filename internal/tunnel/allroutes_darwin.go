@@ -66,3 +66,6 @@ func tunnelDev(iface string) string { return iface }
 func setDNS(string, []netip.Addr) ([]netip.Addr, string) {
 	return nil, "DNS: macOS keeps its usual DNS servers. If that is your router, your provider can see the names you look up; to avoid it, set DNS to 1.1.1.1 in System Settings > Network > (your network) > Details > DNS while connected."
 }
+
+// unsetDNS: nothing to undo here; the DNS settings go with the interface.
+func unsetDNS(string) {}
