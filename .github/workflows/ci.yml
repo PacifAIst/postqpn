@@ -228,8 +228,10 @@ jobs:
           Set-Content t/linux-arm64/postqpn 'placeholder'
           $out = "github.com`nXk29PqLmZ7rT4vNb`ngit`n`n" | powershell.exe -NoProfile -ExecutionPolicy Bypass -File t/deploy.ps1 2>&1 | Out-String
           Write-Output $out
-          if ($out -match 'NativeCommandError') { throw 'deploy.ps1 crashed on ssh output' }
+          # (This step's own 2>&1 labels the child's ssh error line "NativeCommandError";
+          # the proof that deploy.ps1 did not crash is that it reached the steps after it.)
           if ($out -notmatch 'does not look like a user name') { throw 'a password typed as the user name was not caught' }
+          if ($out -notmatch "Installing this PC's key") { throw 'deploy.ps1 stopped at the first, key-less login (the 5.1 crash)' }
           if ($out -notmatch 'still asks for a password') { throw 'deploy.ps1 did not reach the key check' }
           exit 0 # deploy.ps1 itself ends with 1 here (github.com is not a VPS); the checks above are the test
 
