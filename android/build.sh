@@ -37,7 +37,8 @@ export PATH="$OUT/bin:$PATH"
 gomobile init
 
 # 2. The Go core as an Android library: package mobile, as org.pacifaist.postqpn.mobile.
-(cd "$ROOT" && gomobile bind -target=android/arm64,android/arm -androidapi $MIN_API \
+# arm64 and arm for phones; amd64 (x86-64) for emulators, where the app is tested.
+(cd "$ROOT" && gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi $MIN_API \
   -javapkg org.pacifaist.postqpn -trimpath \
   -ldflags "-s -w -X github.com/PacifAIst/postqpn/mobile.version=0.1.0-android+$VERSION" \
   -o "$OUT/postqpn.aar" ./mobile)
