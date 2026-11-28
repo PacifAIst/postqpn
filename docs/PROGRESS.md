@@ -72,18 +72,32 @@ Built since (2026-11-28, the owner's order; details in PHASE4.md P5 and
 3. **L1** (NAT lab `multi` cell) and the `remember` cell; **H1**: the
    owner chose (a), nothing changed ("it works, don't break it").
 
-**Next: the owner tests** run.bat (Windows, after deploy.bat) and the new
-APK (remember, then Connect; the speed and usage). Then:
+**Owner's tests: all passed** (2026-11-28, "all correct"): `deploy.bat`
+then `run.bat` on Windows (pairs over SSH, connects, Ctrl+C ends it); the
+APK on the moto g72 (works once Proton's Always-on VPN is off; remember
+and one-tap Connect; speed and usage). Newbie docs updated (README quick
+start, guides, the download's files, troubleshooting). Android test builds
+can use one fixed key (see ANDROID.md "Signing"; the CI secrets are for the
+owner to add). **State at the end of 2026-11-28: the software for the
+paper is done.** Last fully green CI: 9e1662b; the later commits change
+only docs, the Android build script and workflow settings.
 
-4. **Paper:** now that items 1–3 are built, the paper plan is updated and the
-   anonymised artifact bundle prepared (details outside the repo).
+4. **Paper: next session.** The plan, the template rules, the proposed
+   title and abstract, and the anonymised artifact (uploaded, unpublished,
+   with a reviewer link) are kept outside the repo (`paper/`, untracked).
+   Drafting starts after the compaction (owner: not before everything
+   else was finished).
 5. Then, in the owner's earlier order: V1b (design A), the P2 mailbox
    (attempt 1 only, `extras/mailbox.php` on the web hosting), P1 (IPv6 in
    the tunnel; never ahead of P2).
-6. **No website yet** (owner, 2026-11-28): the project may be published
-   and the repo made private later, after the tests. (The guides' download
-   links point to GitHub Actions, which stop working for others if the
-   repo goes private.)
+6. **No website yet; the owner makes the repo private** after this
+   session. Consequences: the guides' download links (GitHub Actions
+   artifacts) then work only for people with access to the repo, and
+   GitHub Actions minutes become limited (the free plan has 2000 minutes a
+   month for private repos, Windows minutes count twice and macOS ten
+   times): one full CI run (six systems, macOS included, plus the NAT lab)
+   uses roughly 300-400 of them, so the heavy jobs should then run by hand
+   (workflow_dispatch) or on a schedule rather than on every push.
 
 ## Waiting on owner
 
