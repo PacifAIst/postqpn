@@ -219,6 +219,9 @@ jobs:
       - name: deploy.ps1 survives the refused SSH login
         shell: powershell
         run: |
+          # GitHub runs this step with ErrorActionPreference Stop: the same 5.1
+          # trap would turn the child's expected "Permission denied" into a crash here.
+          $ErrorActionPreference = 'Continue'
           New-Item -ItemType Directory -Force t/linux-amd64, t/linux-arm64 | Out-Null
           Copy-Item scripts/home/* t/
           Set-Content t/linux-amd64/postqpn 'placeholder'
