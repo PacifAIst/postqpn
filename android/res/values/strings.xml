@@ -24,6 +24,8 @@
     <string name="step_vpn_permission">Asking Android for permission to create the VPN…</string>
     <string name="step_starting">Starting the connection…</string>
     <string name="step_again">Permission given. Tap Paste invite and connect again.</string>
+    <string name="vpn_blocked">Android closed the VPN permission at once, without asking. That happens when another VPN app (for example Proton VPN) is set as "Always-on VPN": Android then allows no other VPN. Tap Open VPN settings, tap the gear next to that app, turn off Always-on VPN, then tap Paste invite and connect again.</string>
+    <string name="open_vpn_settings">Open VPN settings</string>
     <string name="step_error">Something went wrong: %1$s. Open Details and send a screenshot.</string>
     <string name="details">Details</string>
     <string name="status_idle">Not connected</string>

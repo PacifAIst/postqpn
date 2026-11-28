@@ -783,3 +783,11 @@ Implementation-level choices:
   question comes at start (on Android 13 it opened together with the VPN
   dialog); a pending invite survives Android recreating the screen.
   Waiting for the owner's retest (or the phone's log over USB).
+  **Cause found over USB** (the phone is a Motorola moto g72, Android 13,
+  not the Mi A1): Proton VPN is set as the phone's Always-on VPN, so
+  Android's VPN dialog closed itself about 0.27 s after it opened
+  (ConfirmDialog refuses a second VPN app while another is always-on), and
+  the app got RESULT_CANCELED. Not a PostQPN bug, but the app said
+  "allow it" when nobody had been asked. Fixed: a refusal within 1.5 s is
+  explained (another app is the Always-on VPN) with an **Open VPN
+  settings** button; the guide says so.

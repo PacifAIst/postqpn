@@ -78,6 +78,11 @@ the phone. Without the switch, the app stores nothing.
 
 ## If something goes wrong
 
+- **"Android closed the VPN permission at once"**: another VPN app (for
+  example Proton VPN) is set as **Always-on VPN**, and Android then allows
+  no other VPN. Tap **Open VPN settings**, tap the gear next to that app,
+  turn off **Always-on VPN**, and try again. (Only one VPN can run at a
+  time on Android anyway.)
 - **"Copy the invite code … first"**: the clipboard does not hold an
   invite. Copy the whole `PQN1-…` message again.
 - **It stays on "Connecting…"**: the invite may have expired (10 minutes)

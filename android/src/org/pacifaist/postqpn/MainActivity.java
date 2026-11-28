@@ -15,6 +15,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -72,6 +74,8 @@ public final class MainActivity extends Activity {
     private Button copy;
     private Button disconnect;
     private Button forget;
+    private Button vpnSettings;
+    private long askedAt; // when Android was asked for the VPN permission
     private Switch allTraffic;
     private Switch rememberSwitch;
     private TextView speedText;
@@ -178,6 +182,18 @@ public final class MainActivity extends Activity {
             }
         });
         root.addView(forget);
+        vpnSettings = button(R.string.open_vpn_settings, false, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));
+                } catch (Throwable t) {
+                    failed(t);
+                }
+            }
+        });
+        vpnSettings.setVisibility(View.GONE);
+        root.addView(vpnSettings, full());
 
         // (1) speed, (2) data used, (3) the graph of both, (4) details.
         speedText = text(14, true, INK);
@@ -496,9 +512,11 @@ public final class MainActivity extends Activity {
     }
 
     private void askVpnThenStart() {
+        vpnSettings.setVisibility(View.GONE);
         Intent consent = VpnService.prepare(this);
         if (consent != null) {
             step(getString(R.string.step_vpn_permission));
+            askedAt = SystemClock.elapsedRealtime();
             startActivityForResult(consent, REQ_VPN); // Android asks once
         } else {
             begin();
@@ -514,6 +532,12 @@ public final class MainActivity extends Activity {
                     begin();
                 } else if (result == RESULT_OK) {
                     step(getString(R.string.step_again)); // the invite was lost while Android asked
+                } else if (SystemClock.elapsedRealtime() - askedAt < 1500) {
+                    // Refused before anyone could tap: Android closes its VPN
+                    // dialog at once when another app is the Always-on VPN.
+                    status.setText(R.string.status_idle);
+                    step(getString(R.string.vpn_blocked));
+                    vpnSettings.setVisibility(View.VISIBLE);
                 } else {
                     status.setText(R.string.status_idle);
                     step(getString(R.string.vpn_refused));
