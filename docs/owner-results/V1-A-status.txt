@@ -1,0 +1,18 @@
+PostQPN report (redacted: no codes, secrets, domain or public IPs)
+Version: postqpn 0.1.0-phase3+9124f22, windows/amd64
+Time (UTC): 2026-11-28 07:21:15
+Command: postqpn status --report C:\DOWNLOAD\AI projects\PostQPN\docs\owner-results\V1-A-status.txt
+
+Session (process 19968)
+State:          Connected. Post-quantum key established (ML-KEM-768 + X25519). (connected)
+Role:           inviter (post-quantum initiator)
+Path:           relay to [public IPv4]:3478
+Post-quantum:   epoch 2, key age 1m41s
+Safety number:  481 642
+Round trip:     116.9ms (212 encrypted pings answered)
+Traffic:        31653 bytes in, 40917 bytes out
+Tunnel:         up on PostQPN: this device 10.77.0.1, peer 10.77.0.2
+Overlay:        10.77.0.0/24
+WireGuard:      last handshake 1m24s ago; 1352 bytes in, 1208 bytes out
+
+(report ends)

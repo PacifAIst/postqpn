@@ -34,6 +34,12 @@ asked, so the Phase 3 STOP is closed. T4 (Mac) is skipped until Phase 6.
 2026-11-27), so the mailbox cannot ship on top of a relay that is
 lab-green but was never run on a real server. V1 runs before the mailbox,
 on the owner's VPS (IPv4 and IPv6), **over both address families**.
+**V1a (IPv4) passed 2026-11-28** ([owner-results/V1.md](owner-results/V1.md)):
+the T1 topology connected through the relay, tunnel up, ping 4/4 through
+it (~112 ms via the VPS). **V1b (IPv6 / both families) is open**: this PC
+has no IPv6, so it needs the owner's decision on how the invite carries
+the relay (A: one relay candidate per family, resolved by the inviter; B:
+the hostname in the invite). P3 closes when V1b passes.
 
 **Phase 4 owner task V1 — the relay on a VPS** (owner, 2026-11-27: "I'm
 getting a VPS for tests later"). The Phase 4 acceptance asks for the relay
