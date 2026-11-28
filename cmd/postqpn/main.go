@@ -59,6 +59,10 @@ Commands:
                                    the PostQPN group, and return once the tunnel is up
   postqpn relay [--listen :3478]   Run a relay on a server both devices can reach, for pairings
                                    that find no direct path (prints its key once; docs/RELAY.md)
+  postqpn connect [NAME]           Reconnect to a remembered server, without codes (see --remember)
+  postqpn serve [--offer-exit]     On a server: let remembered devices reconnect (UDP port 51900)
+  postqpn devices                  List the remembered servers and devices
+  postqpn forget NAME              Forget a remembered server (its address) or device (its id)
   postqpn stun                     Show your public address and network type
   postqpn selftest                 Run two peers inside this process (no network, no admin rights)
   postqpn version                  Print the version
@@ -73,6 +77,8 @@ Flags for invite and join:
                      no administrator rights needed
   --foreground       Run the session in this window instead of the daemon (needs
                      administrator rights for the tunnel)
+  --remember         Remember this pairing if the other device does too; afterwards the
+                     device reconnects with postqpn connect, no codes (runs in this window)
   --overlay CIDR     Force the tunnel's address range (default: 10.77.0.0/24, or a free
                      alternative both devices agree on), for example 10.123.0.0/24
   --report FILE      Also write a redacted copy of the output to FILE (no codes,
@@ -138,6 +144,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 		err = cmdDaemon(args[1:], out)
 	case "relay":
 		err = cmdRelay(ctx, args[1:], out)
+	case "connect":
+		err = cmdConnect(ctx, args[1:], out)
+	case "serve":
+		err = cmdServe(ctx, args[1:], out)
+	case "devices":
+		err = cmdDevices(args[1:], stdout)
+	case "forget":
+		err = cmdForget(args[1:], stdout)
 	case "status":
 		err = cmdStatus(args[1:], stdout)
 	case "down":
@@ -153,7 +167,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 // support it.
 func reportPath(args []string) string {
 	switch args[0] {
-	case "invite", "join", "stun", "status":
+	case "invite", "join", "connect", "serve", "stun", "status":
 	default:
 		return ""
 	}

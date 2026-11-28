@@ -14,7 +14,7 @@ import (
 )
 
 func createTUN() (tun.Device, error) {
-	dev, err := tun.CreateTUN("pqn0", MTU)
+	dev, err := tun.CreateTUN("pqn%d", MTU) // the kernel picks pqn0, pqn1, …: several sessions (several devices on one server)
 	if err != nil {
 		if errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
 			return nil, ErrPrivileges

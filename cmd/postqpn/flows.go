@@ -35,6 +35,8 @@ type netFlags struct {
 	overlay    string
 	offerExit  bool
 	exitVia    bool
+	remember   bool
+	stateDir   string
 }
 
 func (n *netFlags) register(fs *flag.FlagSet) {
@@ -51,6 +53,8 @@ func (n *netFlags) register(fs *flag.FlagSet) {
 	fs.BoolVar(&n.foreground, "foreground", false, "run the session in this window instead of the daemon")
 	fs.StringVar(&n.overlay, "overlay", "", "force the tunnel's address range, for example 10.123.0.0/24")
 	fs.BoolVar(&n.offerExit, "offer-exit", false, "let the other device send all its internet traffic out through this one (Linux; docs/RELAY.md)")
+	fs.BoolVar(&n.remember, "remember", false, "remember this pairing if the other device does too: then reconnect without codes (postqpn serve / postqpn connect; docs/guides/vpn.md)")
+	fs.StringVar(&n.stateDir, "state-dir", "", "where remembered devices are kept (default: the system folder)")
 	fs.BoolVar(&n.exitVia, "exit-via-peer", false, "send all this device's internet traffic through the other device, like a VPN, when it offers it (--offer-exit; docs/guides/vpn.md)")
 	fs.String("report", "", "also write a redacted copy of the output to this file")
 }
@@ -100,28 +104,30 @@ func (n *netFlags) options(out *ui.Printer) (session.FlowOptions, error) {
 			return session.FlowOptions{}, ui.Usage("Use either --offer-exit (this device is the exit) or --exit-via-peer (the other device is), not both.")
 		}
 		// The legal warning, at the moment of consent (owner, D2 on P4).
-		out.Warn("Exit node offered: if the other device uses it, its internet traffic leaves through this device's public address and looks like yours to the rest of the Internet. You are responsible for that traffic; offer it only to devices you trust (docs/RELAY.md).")
+		out.Warn("%s", exitWarning)
 	}
 	if n.exitVia && n.noTunnel {
 		return session.FlowOptions{}, ui.Usage("--exit-via-peer needs the tunnel; it does not work with --no-tunnel.")
 	}
 	return session.FlowOptions{
-		OfferExit:  n.offerExit,
-		WantExit:   n.exitVia,
-		Order:      order,
-		Overlay:    forced,
-		Out:        out,
-		STUN:       servers,
-		NoLAN:      n.noLAN,
-		Port:       uint16(n.port),
-		Loopback:   n.loopback,
-		Timing:     session.DefaultTiming(),
-		UserAgent:  "postqpn/" + version,
-		NoStatus:   n.noStatus,
-		ExitAfter:  n.exitAfter,
-		PrintPings: true,
-		NoTunnel:   n.noTunnel,
-		NoPortMap:  n.noPortMap,
+		OfferExit:   n.offerExit,
+		WantExit:    n.exitVia,
+		Remember:    n.remember,
+		RememberDir: n.stateDir,
+		Order:       order,
+		Overlay:     forced,
+		Out:         out,
+		STUN:        servers,
+		NoLAN:       n.noLAN,
+		Port:        uint16(n.port),
+		Loopback:    n.loopback,
+		Timing:      session.DefaultTiming(),
+		UserAgent:   "postqpn/" + version,
+		NoStatus:    n.noStatus,
+		ExitAfter:   n.exitAfter,
+		PrintPings:  true,
+		NoTunnel:    n.noTunnel,
+		NoPortMap:   n.noPortMap,
 	}, nil
 }
 

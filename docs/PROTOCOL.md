@@ -9,8 +9,9 @@ section 14 and `testdata/vectors/`.
 and a row in section 15 saying what changed and why. Phase 4's additions
 are proposed and approved in docs/PHASE4.md before they enter this document.
 Phase 4 so far: section 8.3's port-mapping candidate (no wire change);
-section 8.5, the probe order of row P2 (in progress, not shipped); and
-section 8.6, the relay of row P3.
+section 8.5, the probe order of row P2 (in progress, not shipped);
+section 8.6, the relay of row P3; the exit node's OVERLAY flags (9.8, row
+P4); and section 8.7, remembered devices (row P5).
 Section 15 lists every change from the brief; there are no unlisted ones.
 
 Where the brief's sections went: brief §4.3 key schedule → section 4 here;
@@ -602,6 +603,62 @@ path: post-quantum pump, WireGuard and control packets are authenticated
 by the peers, and the relay can drop or delay them but not read or change
 them undetected.
 
+### 8.7 Remembered devices (row P5)
+
+Opt-in on both sides; without it nothing below happens and nothing is
+stored. Both devices of a pairing run with `--remember` and set OVERLAY flag
+`0x20` (section 9.8). When both flags are set and the path is direct (not
+through a relay), each side stores a record once epoch 1 is installed,
+deriving from that epoch's WireGuard PSK `wgpsk_1` and the pairing's
+`th_0`:
+
+    prk_r  = Extract(salt = "postqpn v1 remember", ikm = wgpsk_1)
+    id     = Expand(prk_r, "postqpn v1 remember id"  ‖ th_0, 16)
+    K_dev  = Expand(prk_r, "postqpn v1 remember key" ‖ th_0, 32)
+
+The inviter (the server) stores `id`, `K_dev` and the dates. The joiner
+(the client) stores `id`, `K_dev`, the server's address with port
+`RESUME_PORT`, and whether it wanted the exit. Records are files readable
+only by the administrator (root), one per peer.
+
+**Reconnect.** The server runs `postqpn serve`, listening on
+`RESUME_PORT`. The client opens a socket, makes a fresh WireGuard key pair
+and sends, with `k_r = Expand(Extract("postqpn v1 resume", K_dev),
+"postqpn v1 resume aead", 32)` and XChaCha20-Poly1305 with the header as
+associated data:
+
+| Message | Layout | Size |
+|---|---|---|
+| RESUME (client → server, every 1 s for up to 10 s) | `0x5E` ‖ `0x01` ‖ id 16 ‖ nonce_c 24 ‖ AEAD(time u64 ‖ wg_c 32 ‖ flags 1 = 0) | 99 B |
+| RESUMED (server → client) | `0x5E` ‖ `0x02` ‖ nonce_c 24 ‖ nonce_s 24 ‖ AEAD(wg_s 32 ‖ port u16 ‖ flags 1 = 0) | 101 B |
+
+The server accepts a RESUME only from a stored `id` whose current key (or
+pending key, below) opens it, with `time` within `SKEW`; anything else
+gets no answer. A repeated RESUME (same `nonce_c`) gets the same RESUMED.
+`port` is the port of the socket the server opened for this session. Both
+sides then derive:
+
+    psk_0 = Expand(Extract(salt = "postqpn v1 resume psk", ikm = K_dev),
+                   "postqpn v1 resume psk" ‖ nonce_c ‖ nonce_s ‖ wg_c ‖ wg_s, 32)
+    th_0  = SHA-256("postqpn v1 resume th" ‖ RESUME ‖ RESUMED)
+
+and run a normal session from section 7 on (the server in the inviter's
+role, the client as joiner, the server's session socket as the client's
+only candidate, the client's observed address as the server's): probing,
+round 0 of the pump at once, the overlay, WireGuard, the exit node if the
+server offers it (`postqpn serve --offer-exit`) and the client wanted it.
+There is no new safety number: the stored key authenticates both sides.
+
+**Key update.** When a reconnected session installs epoch 1, both sides
+compute `K_next = Expand(Extract(salt = K_dev, ikm = wgpsk_1), "postqpn v1
+remember next", 32)`. The client replaces its key with `K_next`. The server
+keeps `K_dev` as the confirmed key and `K_next` as pending, and accepts
+either; once a RESUME uses the pending key, it becomes the confirmed key
+and the old one stops working. A copy of an old client record therefore
+works only until the real device reconnects; after that its RESUME is
+refused and the server reports it. `postqpn forget` deletes a record on
+either side.
+
 ## 9. Post-quantum PSK pump
 
 ### 9.1 Shape
@@ -869,7 +926,7 @@ result is always the same.
   | Offset | Size | Field |
   |---|---|---|
   | 0 | 1 | collision bitmap: bit `i` set means candidate `i` collides on the sender |
-  | 1 | 1 | flags: `0x01` forced (`--overlay` given), `0x02` have-yours (the sender has received the receiver's OVERLAY), `0x04` no-tunnel (the sender runs with `--no-tunnel`), `0x08` exit offered (`--offer-exit`, row P4), `0x10` exit wanted (row P4); other bits must be 0. **Exit node:** a side that sent `0x10` and received `0x08` is the exit client: its WireGuard accepts `0.0.0.0/0` from the peer and its system routes all IPv4 into the tunnel (DNS too where the system lets it be set per interface; IPv6 is kept off the underlying network); a side that sent `0x08` and received `0x10` is the exit server: IPv4 forwarding and masquerading of the overlay range out of its own address, undone when the session ends. Otherwise no exit |
+  | 1 | 1 | flags: `0x01` forced (`--overlay` given), `0x02` have-yours (the sender has received the receiver's OVERLAY), `0x04` no-tunnel (the sender runs with `--no-tunnel`), `0x08` exit offered (`--offer-exit`, row P4), `0x10` exit wanted (row P4), `0x20` remember (`--remember`, row P5: the pairing is stored when both set it, section 8.7); other bits must be 0. A side sets `0x20` only with `--remember`, so sessions without it are unchanged. **Exit node:** a side that sent `0x10` and received `0x08` is the exit client: its WireGuard accepts `0.0.0.0/0` from the peer and its system routes all IPv4 into the tunnel (DNS too where the system lets it be set per interface; IPv6 is kept off the underlying network); a side that sent `0x08` and received `0x10` is the exit server: IPv4 forwarding and masquerading of the overlay range out of its own address, undone when the session ends. Otherwise no exit |
   | 2 | 4 | forced IPv4 network address (zero unless flag `0x01`) |
   | 6 | 1 | forced prefix length, 8–30 (zero unless flag `0x01`) |
   | 7 | 1 | zero |
@@ -990,6 +1047,8 @@ attempt, and each new attempt needs a new, human-visible invite.
 | `RELAY_BIND_RETRY` / `RELAY_BIND_INTERVAL` (8.6) | 1 s until `BOUND` / 25 s |
 | `RELAY_TICKET_GRACE` (ticket validity after the invite expires) | 24 h |
 | `RELAY_IDLE` / `RELAY_MAX_SESSIONS` (relay defaults) | 5 min / 64 |
+| `RESUME_PORT` (8.7, `postqpn serve`) | UDP 51900 |
+| RESUME retransmission / give up (8.7) | every 1 s / after 10 s |
 | STUN retransmissions | 0, 0.5, 1.5, 3.5 s; give up at 7.5 s |
 | STUN mapping refresh while waiting | 20 s |
 | Keepalive after lock | 25 s |
@@ -1222,6 +1281,7 @@ number 15 is not reused: it was the pre-contact TTL row, reverted on
 | P2 (part 1, probe order) | Section 8.4 only: the joiner probes from the start, so the order depends on when a person pastes the reply | Section 8.5, mailbox mode only: **the inviter goes first; causal order: it sends its first PROBE, then posts `go1`**; the joiner waits for `go1` or the inviter's PROBE. One attempt of `ORDER_ATTEMPT`; exit 5 with the role-swap suggestion when nothing came back, as in static and text pairing. The opposite-order retry is **parked** (2026-11-27; design kept in 8.5). No wire-format change | T1: some networks mishandle the joiner's early probes, so the order decides (docs/TESTING.md section 5). NAT lab: the T1 order connected 20 of 20 runs with the inviter-first, causal order (on 69d0131, whose first attempt is the one kept; the `natlab-order` gate repeats it on every push). The retry connected the mirror case in only 7 of 20 runs even with the causal order, so the owner parked it; the relay (P3) is the general fix. **In progress, not shipped:** behind a test-only signal until the mailbox exists |
 | P3 (relay) | Kind 5 (relay) candidates reserved and skipped; no relay | Section 8.6: `postqpn relay`; ticket = expiry ‖ HMAC-SHA256(K_r, "postqpn v1 relay" ‖ session_id ‖ expiry)[0..16]; invite flag `RELAY` (5.6) with one relay candidate and the ticket after the candidates; messages `0x5F` BIND / BOUND / DATA; the relay answers only a valid BIND and forwards DATA unchanged between the two bound roles; peers wrap what they send to the relay in DATA and probe the relay candidate at priority 4. Section 6: `0x5F` datagrams from 2 bytes are classified as control (2026-11-27: the approved design assumed the 28-byte control minimum let BOUND through; it does not). Peers repeat BIND every 1 s until BOUND (a refinement of the design's 25 s, so that a lost first BIND costs one second) | Pairs that find no direct path (two hard NATs; the T1 and mirror orders) still connect. Approved as P3 (owner, 2026-11-26, PHASE4.md D2: the relay cannot decrypt, tickets bound to the pairing, refusal of no, wrong and expired tickets tested; D3: the key is printed once). Tests: `internal/relay` (no / wrong / expired ticket refused with no answer, FuzzRelay), `TestRelayPathConnects`, `TestRelayWrongTicketNoPath`, NAT lab `hard:hard` and the T1 topology through the relay (CI gate) |
 | P4 (exit node) | No exit: each device's tunnel carries only the overlay range | Section 9.8: OVERLAY flags `0x08` (exit offered) and `0x10` (exit wanted); the exit is on only when one side offers and the other wants. Exit server (Linux, `--offer-exit` with the legal warning): forwarding, masquerading and TCP MSS clamping for the overlay range, undone at the end. Exit client (the Android app; Windows, Linux and macOS with `--exit-via-peer`): all IPv4 into the tunnel, DNS too where the system lets it be set per interface, IPv6 kept off the underlying network, the tunnel's own packets outside the tunnel; WireGuard accepts `0.0.0.0/0` from the exit. No change to any other message | Owner: the phone should act like a proper VPN through the VPS (2026-11-28). Approved as P4 (owner, 2026-11-26, D2: both sides opt in, the legal warning at consent and in docs/RELAY.md; D4: Linux exit first). Tests: `TestExitNode`, `TestExitWantedNotOffered`, overlay flag round trip. Desktop exit clients built 2026-11-28 (no wire change; `TestExitClientDesktop`, `TestRealExitClient` on six systems, the NAT lab's exit cell) |
+| P5 (remembered devices) | Every connection needs a new pairing; nothing is stored | Section 8.7: OVERLAY flag `0x20` (both sides opt in with `--remember`); records `id` and `K_dev` derived from epoch 1; `postqpn serve` on `RESUME_PORT`; RESUME / RESUMED (`0x5E`) sealed with a key from `K_dev`; the resumed session's `psk_0` from `K_dev`, both nonces and both fresh WireGuard keys; key update after each reconnect with a pending key on the server; silence for anything not from a stored device. Without `--remember` nothing changes | Owner (2026-11-28): keep the one-time pairing as the default, more secure; storing only if the server enabled it and the device opted in; flag name `--remember`. Tests: `TestResumeRoundTrip`, `TestResumeRejects`, `TestDeviceRatchet`, `TestStore`, `TestRememberNeedsBoth`, `TestRememberReconnect` (two reconnects, the key changes each time, an old copy refused), `TestCLIRemember`, the NAT lab's remember cell |
 
 ## 16. Open questions (no external review planned; kept for any future reader)
 

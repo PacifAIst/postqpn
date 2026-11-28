@@ -32,28 +32,30 @@ const MappingRefresh = 20 * time.Second
 
 // FlowOptions configure `postqpn invite` and `postqpn join`.
 type FlowOptions struct {
-	Out        *ui.Printer
-	In         io.Reader // where the inviter reads the pasted reply code
-	STUN       []string  // empty: --no-stun
-	NoLAN      bool
-	Port       uint16
-	Loopback   bool // test only: loopback sockets and candidates
-	TTL        time.Duration
-	Folder     string // --url: the web folder the invite file will be uploaded to
-	Text       bool   // --text: print a PQN1 code instead of writing a file
-	Dir        string // where the invite file is written
-	Timing     Timing
-	UserAgent  string
-	NoStatus   bool
-	ExitAfter  uint64 // test only: end successfully after this many answered pings
-	PrintPings bool
-	NoTunnel   bool         // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
-	Overlay    netip.Prefix // --overlay: force the tunnel's address range
-	NoPortMap  bool         // --no-port-mapping: do not ask the router to forward the port
-	Order      OrderSignal  // who probes first (order.go); nil: static-file and text pairing
-	Relay      *RelayConfig // invite --relay: offer this relay in the invite (relaypath.go); the joiner learns it from the invite
-	OfferExit  bool         // --offer-exit: offer to be the other device's exit node (exit.go, Linux)
-	WantExit   bool         // send all traffic through the other device if it offers (--exit-via-peer, the Android app)
+	Out         *ui.Printer
+	In          io.Reader // where the inviter reads the pasted reply code
+	STUN        []string  // empty: --no-stun
+	NoLAN       bool
+	Port        uint16
+	Loopback    bool // test only: loopback sockets and candidates
+	TTL         time.Duration
+	Folder      string // --url: the web folder the invite file will be uploaded to
+	Text        bool   // --text: print a PQN1 code instead of writing a file
+	Dir         string // where the invite file is written
+	Timing      Timing
+	UserAgent   string
+	NoStatus    bool
+	ExitAfter   uint64 // test only: end successfully after this many answered pings
+	PrintPings  bool
+	NoTunnel    bool         // --no-tunnel: Phase 2 behaviour, no interface, no admin rights
+	Overlay     netip.Prefix // --overlay: force the tunnel's address range
+	NoPortMap   bool         // --no-port-mapping: do not ask the router to forward the port
+	Order       OrderSignal  // who probes first (order.go); nil: static-file and text pairing
+	Relay       *RelayConfig // invite --relay: offer this relay in the invite (relaypath.go); the joiner learns it from the invite
+	OfferExit   bool         // --offer-exit: offer to be the other device's exit node (exit.go, Linux)
+	WantExit    bool         // send all traffic through the other device if it offers (--exit-via-peer, the Android app)
+	Remember    bool         // --remember: store the pairing if the other device does too (remember.go, row P5)
+	RememberDir string       // the records' folder (remember.DefaultDir if empty; the Android app's own folder)
 
 	// Set by the daemon (docs/PHASE4.md item B); nil in the foreground.
 	Status        *Status                                         // status and down for this flow; no local status socket then
@@ -247,7 +249,7 @@ func closeUnused(t **TunnelOptions) {
 
 func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
 	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay, OnReady: o.OnReady, Order: o.Order,
-		OfferExit: o.OfferExit, WantExit: o.WantExit}
+		OfferExit: o.OfferExit, WantExit: o.WantExit, Remember: o.Remember, RememberDir: o.RememberDir}
 	if o.ExitAfter > 0 {
 		n := o.ExitAfter
 		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }

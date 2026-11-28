@@ -225,6 +225,26 @@ jobs:
           cat natlab-out/exit/result.txt
           { echo "## Exit node end to end"; echo; echo '```'; cat natlab-out/exit/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
+      - name: "remembered devices (docs/PHASE4.md P5): pair once, reconnect twice without codes through postqpn serve, an old copy of the record refused"
+        if: always()
+        run: |
+          mkdir -p natlab-out/remember
+          rc=0
+          sudo NATLAB_KEEP="$PWD/natlab-out/remember" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh remember > natlab-out/remember/result.txt 2>&1 || rc=$?
+          cat natlab-out/remember/result.txt
+          { echo "## Remembered devices"; echo; echo '```'; cat natlab-out/remember/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: "several devices on one VPS (docs/PHASE4.md L1): three at once, two behind one NAT, one leaves, nothing left after"
+        if: always()
+        run: |
+          mkdir -p natlab-out/multi
+          rc=0
+          sudo NATLAB_KEEP="$PWD/natlab-out/multi" POSTQPN_BIN="$PWD/natbin/postqpn" NATLAB_STUN_BIN="$PWD/natbin/natlab-stun" \
+            bash scripts/natlab.sh multi > natlab-out/multi/result.txt 2>&1 || rc=$?
+          cat natlab-out/multi/result.txt
+          { echo "## Several devices on one VPS"; echo; echo '```'; cat natlab-out/multi/result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
       - name: T1 model without the home routers' WAN firewall (informational, never fails; the lab path is only 5 hops, shorter than TTL 7)
         if: always()
         run: |

@@ -9,6 +9,8 @@
 #   sudo scripts/natlab.sh easy:hard       # one scenario
 #   sudo scripts/natlab.sh tunnel          # Phase 3: real TUN, ping, 100 MB transfer
 #   sudo scripts/natlab.sh exit            # P4: the exit node end to end ("what is my IP")
+#   sudo scripts/natlab.sh remember        # P5: pair once, reconnect without codes, old copy refused
+#   sudo scripts/natlab.sh multi           # L1: three devices on one exit at once
 #
 # Needs: Linux (or WSL2), root, iproute2, iptables (for NAT scenarios).
 # Binaries: built with `go` if available, otherwise set POSTQPN_BIN and
@@ -578,12 +580,182 @@ exit_test() {
   if [ "$fails" -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($fails checks failed)"; return 1; fi
 }
 
+# --- Remembered devices (P5) and several devices on one VPS (L1) ---------
+
+LABFLAGS=(--stun $STUN1:3478 --stun $STUN2:3478 --no-status --foreground)
+
+check_eq() { # check_eq WHAT GOT WANT: counts into the caller's $fails
+  if [ "$2" = "$3" ]; then echo "ok: $1: $2"; else echo "FAIL: $1: got '$2', want '$3'"; fails=$((fails + 1)); fi
+}
+
+result() {
+  if [ "$fails" -eq 0 ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL ($fails checks failed)"; return 1; fi
+}
+
+# start_whoami: a "what is my IP" web server in the lab's Internet.
+start_whoami() {
+  nsx pq-inet ip addr add $WEB/32 dev lo 2>/dev/null || true
+  printf '%s\n' \
+    'import http.server' \
+    'class H(http.server.BaseHTTPRequestHandler):' \
+    '    def do_GET(self):' \
+    '        b = self.client_address[0].encode()' \
+    '        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)' \
+    '    def log_message(self, *a): pass' \
+    "http.server.HTTPServer(('$WEB', 8081), H).serve_forever()" >"$WORK/whoami.py"
+  nsx pq-inet python3 -I "$WORK/whoami.py" >"$WORK/whoami.log" 2>&1 &
+  sleep 0.7
+}
+
+whoami_of() { nsx "pq-host-$1" curl -s -m 5 "http://$WEB:8081/" || true; }
+
+# add_side NAME I: one more home network, an easy NAT with a WAN firewall
+# like side b's (public 198.18.I.2, LAN 10.I.0.0/24). Its namespaces must
+# be in NS before setup.
+add_side() {
+  local s=$1 i=$2
+  veth pq-inet i-$s 198.18.$i.1/24 pq-nat-$s wan 198.18.$i.2/24
+  nsx pq-nat-$s ip route add default via 198.18.$i.1
+  veth pq-nat-$s lan 10.$i.0.1/24 pq-host-$s eth0 10.$i.0.2/24
+  nsx pq-host-$s ip route add default via 10.$i.0.1
+  nsx pq-nat-$s iptables -t nat -A POSTROUTING -o wan -j MASQUERADE
+  nsx pq-nat-$s iptables -A INPUT -i wan -m conntrack --ctstate NEW -j DROP
+}
+
+# add_host_behind b NAME: a second device behind side b's NAT (10.2.1.2).
+add_host_behind() {
+  veth pq-nat-$1 lan2 10.2.1.1/24 pq-host-$2 eth0 10.2.1.2/24
+  nsx pq-host-$2 ip route add default via 10.2.1.1
+}
+
+# pair_remember HOST: HOST pairs with A, both with --remember, HOST wanting
+# A as its exit. Each device keeps its records in $WORK/state-NAME.
+pair_remember() {
+  local h=$1 out_a=$WORK/pair.$1.a out_h=$WORK/pair.$1.h fifo=$WORK/pair.$1.fifo code reply
+  mkfifo "$fifo"
+  nsx pq-host-a "$POSTQPN_BIN" invite --text --expires 2m --exit-after-pings 3 --offer-exit --remember \
+    --state-dir "$WORK/state-a" "${LABFLAGS[@]}" <"$fifo" >"$out_a" 2>&1 &
+  local pid=$!
+  exec 4>"$fifo"
+  code=$(waitgrep "$out_a" 'PQN1-[A-Za-z0-9_-]+\.[A-Z2-7]{52}' 15) || { echo "FAIL: no invite for $h"; cat "$out_a"; return 1; }
+  nsx pq-host-$h "$POSTQPN_BIN" join --remember --exit-via-peer --state-dir "$WORK/state-$h" "${LABFLAGS[@]}" "$code" >"$out_h" 2>&1 &
+  local pid_h=$!
+  reply=$(waitgrep "$out_h" 'PQR1-[A-Za-z0-9_-]{360}' 15) || { echo "FAIL: no reply code from $h"; cat "$out_h"; return 1; }
+  echo "$reply" >&4
+  timeout 60 tail --pid=$pid -f /dev/null || true
+  wait $pid || true
+  wait $pid_h || true
+  exec 4>&-
+  grep -q 'This server is remembered' "$out_h" || { echo "FAIL: $h did not remember A"; tail -6 "$out_a" "$out_h"; return 1; }
+  echo "ok: $h paired once with A, both remembered"
+}
+
+# remember: B pairs once with A (--remember on both); then A runs
+# `postqpn serve --offer-exit` and B reconnects twice with `postqpn
+# connect`, no codes, seeing A's address on the Internet each time. A copy
+# of B's first record is refused once B has used its new keys.
+remember_test() {
+  local fails=0 addr_a=198.18.11.2 nat_b=198.18.2.2
+  setup none easy
+  nsx pq-host-a sysctl -qw net.ipv4.ip_forward=0
+  start_whoami
+  pair_remember b || return 1
+  cp -r "$WORK/state-b" "$WORK/state-b-old"
+  nsx pq-host-a "$POSTQPN_BIN" serve --offer-exit --state-dir "$WORK/state-a" >"$WORK/serve.a" 2>&1 &
+  local pid_s=$! i rc
+  sleep 0.5
+  for i in 1 2; do
+    nsx pq-host-b "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings 8 --state-dir "$WORK/state-b" >"$WORK/connect.b$i" 2>&1 &
+    local pid_c=$!
+    if waitgrep "$WORK/connect.b$i" 'IPv6 (is kept off|could not be kept off)' 40 >/dev/null; then
+      grep -q 'no codes needed' "$WORK/connect.b$i" && echo "ok: reconnect $i without codes" || { echo "FAIL: reconnect $i"; fails=$((fails + 1)); }
+      check_eq "B's address on the Internet while reconnected ($i)" "$(whoami_of b)" $addr_a
+    else
+      echo "FAIL: reconnect $i did not route B's traffic into the tunnel"; tail -8 "$WORK/connect.b$i" "$WORK/serve.a"; fails=$((fails + 1))
+    fi
+    timeout 60 tail --pid=$pid_c -f /dev/null || true
+    rc=0; wait $pid_c || rc=$?
+    check_eq "reconnect $i exit code" "$rc" 0
+    sleep 1 # A's session ends and stores B's next key
+  done
+  check_eq "B's address after" "$(whoami_of b)" $nat_b
+  rc=0
+  nsx pq-host-b timeout 40 "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings 3 --state-dir "$WORK/state-b-old" >"$WORK/connect.old" 2>&1 || rc=$?
+  check_eq "an old copy of B's record (exit 5: no answer)" "$rc" 5
+  grep -q 'do not open: an old copy' "$WORK/serve.a" && echo "ok: the server reported the old copy" ||
+    { echo "FAIL: the server did not report the old copy"; fails=$((fails + 1)); }
+  kill -INT $pid_s 2>/dev/null || true
+  wait $pid_s || true
+  check_eq "A's exit rules left over" "$(nsx pq-host-a iptables-save | grep -c postqpn-exit || true)" 0
+  check_eq "A's IPv4 forwarding after" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 0
+  cp "$WORK"/pair.* "$WORK"/connect.* "$WORK/serve.a" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
+  result
+}
+
+# multi (L1): three devices use A as their exit at the same time, two of
+# them behind the same NAT. Each sees A's address; when one leaves, the
+# others keep working; at the end A has no tunnel, rule or forwarding left.
+multi_test() {
+  NS+=(pq-nat-c pq-host-c pq-host-b2)
+  local fails=0 addr_a=198.18.11.2 h
+  setup none easy
+  add_side c 3
+  add_host_behind b b2
+  nsx pq-host-a sysctl -qw net.ipv4.ip_forward=0
+  start_whoami
+  for h in b c b2; do pair_remember $h || return 1; done
+  nsx pq-host-a "$POSTQPN_BIN" serve --offer-exit --state-dir "$WORK/state-a" >"$WORK/serve.a" 2>&1 &
+  local pid_s=$!
+  sleep 0.5
+  declare -A pid
+  for h in b c b2; do
+    local n=45
+    [ $h = b2 ] && n=12
+    nsx pq-host-$h "$POSTQPN_BIN" connect "${LABFLAGS[@]}" --exit-after-pings $n --state-dir "$WORK/state-$h" >"$WORK/multi.$h" 2>&1 &
+    pid[$h]=$!
+  done
+  for h in b c b2; do
+    waitgrep "$WORK/multi.$h" 'IPv6 (is kept off|could not be kept off)' 40 >/dev/null ||
+      { echo "FAIL: $h did not connect"; tail -8 "$WORK/multi.$h"; fails=$((fails + 1)); }
+  done
+  for h in b c b2; do check_eq "$h's address with three devices connected" "$(whoami_of $h)" $addr_a; done
+  check_eq "A's tunnel interfaces" "$(nsx pq-host-a ip -o link show | grep -c ': pqn' || true)" 3
+  check_eq "A's exit sessions (masquerading rules)" "$(nsx pq-host-a iptables -t nat -S POSTROUTING | grep -c postqpn-exit || true)" 3
+  echo "A's tunnel ranges: $(nsx pq-host-a ip -o -4 addr show | grep -oE 'pqn[0-9]+ +inet [0-9./]+' | tr -s ' ' | tr '\n' ';')"
+  timeout 60 tail --pid=${pid[b2]} -f /dev/null || true
+  wait ${pid[b2]} || true
+  echo "b2 has left"
+  sleep 1
+  for h in b c; do check_eq "$h's address after b2 left" "$(whoami_of $h)" $addr_a; done
+  check_eq "A's IPv4 forwarding while b and c remain" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 1
+  for h in b c; do
+    timeout 90 tail --pid=${pid[$h]} -f /dev/null || true
+    wait ${pid[$h]} || true
+  done
+  sleep 1
+  kill -INT $pid_s 2>/dev/null || true
+  wait $pid_s || true
+  check_eq "A's tunnel interfaces after" "$(nsx pq-host-a ip -o link show | grep -c ': pqn' || true)" 0
+  check_eq "A's exit rules after" "$(nsx pq-host-a iptables-save | grep -c postqpn-exit || true)" 0
+  check_eq "A's IPv4 forwarding after" "$(nsx pq-host-a sysctl -n net.ipv4.ip_forward)" 0
+  cp "$WORK"/pair.* "$WORK"/multi.* "$WORK/serve.a" "${NATLAB_KEEP:-$WORK}/" 2>/dev/null || true
+  result
+}
+
 if [ "${1:-}" = tunnel ]; then
   tunnel_test
   exit $?
 fi
 if [ "${1:-}" = exit ]; then
   exit_test
+  exit $?
+fi
+if [ "${1:-}" = remember ]; then
+  remember_test
+  exit $?
+fi
+if [ "${1:-}" = multi ]; then
+  multi_test
   exit $?
 fi
 

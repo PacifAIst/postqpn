@@ -26,7 +26,8 @@ const (
 	FlagNoTunnel  = 0x04 // the sender runs without a tunnel
 	FlagExitOffer = 0x08 // the sender offers to be the receiver's exit node (row P4)
 	FlagExitWant  = 0x10 // the sender wants to send all its traffic through the receiver (row P4)
-	knownFlags    = FlagForced | FlagHaveYour | FlagNoTunnel | FlagExitOffer | FlagExitWant
+	FlagRemember  = 0x20 // the sender runs with --remember (row P5): remembered only when both set it
+	knownFlags    = FlagForced | FlagHaveYour | FlagNoTunnel | FlagExitOffer | FlagExitWant | FlagRemember
 )
 
 // ExitRole is this side's part in an exit node (row P4): active only when
@@ -134,6 +135,7 @@ type Info struct {
 	NoTunnel  bool
 	ExitOffer bool // --offer-exit (row P4)
 	ExitWant  bool // the sender wants the receiver as its exit (row P4)
+	Remember  bool // the sender runs with --remember (row P5)
 }
 
 // CheckForced validates an --overlay range, ours or the peer's: IPv4, /8 to
@@ -173,6 +175,9 @@ func (i Info) Marshal() []byte {
 	if i.ExitWant {
 		b[1] |= FlagExitWant
 	}
+	if i.Remember {
+		b[1] |= FlagRemember
+	}
 	return b
 }
 
@@ -182,7 +187,7 @@ func Parse(b []byte) (Info, error) {
 		return Info{}, ErrMalformed
 	}
 	i := Info{Collide: b[0], HaveYour: b[1]&FlagHaveYour != 0, NoTunnel: b[1]&FlagNoTunnel != 0,
-		ExitOffer: b[1]&FlagExitOffer != 0, ExitWant: b[1]&FlagExitWant != 0}
+		ExitOffer: b[1]&FlagExitOffer != 0, ExitWant: b[1]&FlagExitWant != 0, Remember: b[1]&FlagRemember != 0}
 	if b[1]&FlagForced != 0 {
 		p := netip.PrefixFrom(netip.AddrFrom4([4]byte(b[2:6])), int(b[6]))
 		if CheckForced(p) != nil {

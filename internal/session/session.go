@@ -20,6 +20,7 @@ import (
 	"github.com/PacifAIst/postqpn/internal/pqkex"
 	"github.com/PacifAIst/postqpn/internal/punch"
 	"github.com/PacifAIst/postqpn/internal/relay"
+	"github.com/PacifAIst/postqpn/internal/remember"
 	"github.com/PacifAIst/postqpn/internal/tunnel"
 	"github.com/PacifAIst/postqpn/internal/ui"
 	"golang.zx2c4.com/wireguard/tun"
@@ -114,18 +115,21 @@ type Peer struct {
 
 // Config configures a session.
 type Config struct {
-	Mux        *mux.Mux
-	Out        *ui.Printer
-	Timing     Timing
-	PrintPings bool                // one line per encrypted ping (Phase 2 demo)
-	Until      func(Snapshot) bool // end successfully once true (selftest)
-	OnState    func(Snapshot)      // called on every state change (tests)
-	OnReady    func()              // once, when the session is up (the tunnel too, if any): the daemon's client may detach
-	Tunnel     *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
-	Overlay    netip.Prefix        // --overlay: force this range (docs/PROTOCOL.md 9.8)
-	Order      OrderSignal         // who probes first (order.go; the mailbox's go1/go2). nil: static-file and text pairing
-	OfferExit  bool                // --offer-exit: the peer may send all its traffic out through this device (exit.go, row P4)
-	WantExit   bool                // send all of this device's traffic through the peer, if it offers (row P4)
+	Mux         *mux.Mux
+	Out         *ui.Printer
+	Timing      Timing
+	PrintPings  bool                // one line per encrypted ping (Phase 2 demo)
+	Until       func(Snapshot) bool // end successfully once true (selftest)
+	OnState     func(Snapshot)      // called on every state change (tests)
+	OnReady     func()              // once, when the session is up (the tunnel too, if any): the daemon's client may detach
+	Tunnel      *TunnelOptions      // nil: no tunnel (--no-tunnel, Phase 2 behaviour)
+	Overlay     netip.Prefix        // --overlay: force this range (docs/PROTOCOL.md 9.8)
+	Order       OrderSignal         // who probes first (order.go; the mailbox's go1/go2). nil: static-file and text pairing
+	OfferExit   bool                // --offer-exit: the peer may send all its traffic out through this device (exit.go, row P4)
+	WantExit    bool                // send all of this device's traffic through the peer, if it offers (row P4)
+	Remember    bool                // --remember: store the pairing if the peer does too (remember.go, row P5)
+	RememberDir string              // the records' folder (remember.DefaultDir if empty)
+	Resume      *ResumeState        // set for a reconnect of a remembered pairing (remember.go)
 
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
@@ -310,6 +314,9 @@ type Session struct {
 	exitRole       overlay.ExitRole // decided with the overlay (row P4)
 	exitStop       func()           // undoes StartExit
 	allRoutes      Router           // an exit client's routing (RouteAll)
+	remWG1         pqkex.Key        // epoch 1's wgpsk, until the records are stored (row P5)
+	haveRemWG1     bool
+	remDone        bool
 
 	stopCh   chan struct{} // closed by Stop (postqpn down)
 	stopOnce sync.Once
@@ -624,6 +631,9 @@ func (s *Session) armRetransmit(now time.Time) {
 }
 
 func (s *Session) handle(pkt mux.Packet, now time.Time) error {
+	if remember.IsMsg(pkt.Data) {
+		return nil // a retransmitted RESUMED that arrived after the session started (PROTOCOL.md 8.7)
+	}
 	if relay.IsMsg(pkt.Data) { // the relay's own messages, never encrypted (PROTOCOL.md 8.6)
 		if m, err := relay.Parse(pkt.Data); err == nil && m.Op == relay.OpBound && pkt.From == s.peer.Relay.Addr {
 			s.relayBound = true
@@ -718,6 +728,9 @@ func (s *Session) apply(st pqkex.Step, now time.Time) {
 		// sent under the new epoch (docs/PROTOCOL.md section 9.7).
 		if err := s.installWireGuard(); err != nil && s.fatal == nil {
 			s.fatal = err
+		}
+		if s.pump.Epoch() == 1 {
+			s.onFirstEpoch(now) // remembered devices (row P5)
 		}
 		if s.cfg.afterInstall != nil {
 			s.cfg.afterInstall(s, s.pump.Epoch())
