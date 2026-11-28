@@ -49,6 +49,31 @@ invites with `--relay`, the laptop joins from the phone hotspot (the T1
 networks, which also exercises the role order). Steps go into
 OWNER_TASKS.md once the VPS exists.
 
+### Plan from here (owner, 2026-11-28)
+
+1. **Owner tests now:** Windows PC through the VPS exit (`--exit-via-peer`,
+   ipleak.net, dnsleaktest.com extended test: does Windows also ask the
+   ISP's DNS? = brief decision #1) and the Android background fix
+   (switch apps, screen off, still connected).
+2. **Paper: submission to PoPETs (PETS), deadline 2026-11-30** (owner,
+   2026-11-28). Only planned so far: no draft yet. Framing agreed in
+   chat: post-quantum WireGuard is not new (Rosenpass, Mullvad); the
+   contribution is the combination (serverless file-drop pairing on any
+   web hosting, NAT traversal with a self-hosted relay, the continuous
+   X-Wing PSK pump, the commit-reveal safety number against SAS
+   grinding) plus its evaluation (NAT lab, six CI systems, real devices).
+   PoPETs is double-blind: the submission must not link this repo or
+   name the owner (an anonymised artifact instead).
+3. If Windows DNS leaks: a stronger rule (NRPT rule for ".", or WFP
+   filters), then the owner's retest.
+4. Then, in the owner's order: V1b (design A), the P2 mailbox (attempt 1
+   only, `extras/mailbox.php` on the web hosting), P1 (IPv6 in the
+   tunnel).
+5. **No website yet** (owner, 2026-11-28): the project may be published
+   and the repo made private later, after the tests. (The guides' download
+   links point to GitHub Actions, which stop working for others if the
+   repo goes private.)
+
 ## Waiting on owner
 
 Same numbering and titles as [OWNER_TASKS.md](OWNER_TASKS.md), which has
