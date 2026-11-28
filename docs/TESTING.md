@@ -23,6 +23,8 @@ using basic web hosting · 4 NAT lab · 5 Reading failures · 6 Phase 3: the rea
 | NAT lab and packet capture | CI job `natlab` | Section 4 and section 6 |
 | Owner's test binaries | `bash scripts/dist.sh` | `dist/phase2` (no tunnel) and `dist/phase3`, each with README.txt and SHA256SUMS; never committed |
 | Secret scan | `gitleaks dir . --config .gitleaks.toml` | One narrow allowlist entry: the fake test pairing secret |
+| Costs: pump and X-Wing | `go test ./internal/pqkex -run '^$' -bench . -benchtime 2s` | One full pump round (both peers, real control channels) and the three X-Wing operations; results in section 6, "Costs" |
+| Costs: data path | `POSTQPN_BENCH=1 go test ./internal/tunnel -run TestThroughputMuxVsStdBind -v` | wireguard-go on the socket mux against wireguard-go on its default bind, loopback, in-memory TUNs; skipped unless `POSTQPN_BENCH` is set |
 
 ### Fuzzing
 
@@ -805,3 +807,26 @@ Two more, found later by CI (2026-11-23/24):
 
 Regression tests: `TestStartupGap`, `TestStartupInterfaceFlap` (2 s limit),
 the two timings in `TestRealInterface`, and the two tests above.
+
+### Costs (2026-11-28)
+
+Intel Core i7-10870H (16 threads), go1.27.4. Windows 10 natively; Linux as
+the same test binaries cross-compiled (`GOOS=linux`) and run under WSL2
+(kernel 6.6).
+
+| Measure | Windows | Linux (WSL2) |
+|---|---|---|
+| `BenchmarkPumpRound`: one full round, both peers, sealing, fragments, replay checks | 0.49 ms | 0.51 ms |
+| X-Wing key generation / encapsulation / decapsulation | 107 / 145 / 115 µs | 114 / 159 / 124 µs |
+| Datagram bytes per round (UDP payload, 5 datagrams) | 2622 B | 2622 B |
+| Throughput on the mux (3 × 4 s, 1400-byte packets; median) | 646 Mbit/s (644–652) | 2895 Mbit/s (2809–3027) |
+| Throughput on wireguard-go's default bind (same) | 739 Mbit/s (738–750) | 1944 Mbit/s (1908–1988) |
+
+With IPv4 and UDP headers a round is 2762 bytes, so at one round per 120 s
+the pump costs about 23 B/s, 2.0 MB per day. The throughput test isolates
+the socket path (loopback, in-memory TUNs on both ends, the same
+wireguard-go, keys and packets); it is not a network measurement. On Linux
+the mux was faster than the default bind in this setup, presumably because
+the default bind's batched I/O does not pay off with a TUN that delivers one
+packet at a time. Over real kernel interfaces, see "Results" above (100 MB at
+~1.3 Gbit/s in WSL2 namespaces, ~540 Mbit/s on the CI runner).
