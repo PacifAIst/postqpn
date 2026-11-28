@@ -2,15 +2,19 @@
 
 > **⚠ Experimental, unaudited. Do not rely on it for life-critical security.**
 >
-> **Status: Phase 3 of 6, awaiting the owner's acceptance tests.** Two
-> devices pair through an invite file on any web space (or a text code), find
-> a direct path through their routers, agree on a post-quantum key, and then
-> run a **WireGuard tunnel** whose pre-shared key is replaced by a fresh
-> post-quantum one about every two minutes. Tested on Linux with real
-> interfaces, in CI on six platforms (including a simulated-NAT lab and a
-> packet capture), and awaiting tests on physical Windows and Mac machines.
-> The protocol is frozen; changes need the owner's approval. See
+> **Status: Phase 4 of 6, test builds.** Two devices pair through an
+> invite file on any web space (or a text code), find a direct path through
+> their routers (or use your own relay), agree on a post-quantum key, and
+> then run a **WireGuard tunnel** whose pre-shared key is replaced by a
+> fresh post-quantum one about every two minutes. Your VPS can be the
+> **exit node**, so that a computer or an Android phone uses it as its VPN.
+> Tested on real Windows PCs, a real VPS and a real Android phone, and in CI
+> on six platforms (including a simulated-NAT lab and a packet capture).
+> Changes to the protocol need the owner's approval. See
 > [docs/TESTING.md](docs/TESTING.md).
+>
+> **New here? Start with the step-by-step guides: [docs/guides](docs/guides/README.md)**
+> (your own VPN on a VPS, connecting two devices, the Android app).
 
 **PostQPN connects your own devices through a private, post-quantum-encrypted
 tunnel: free, with no accounts, no subscriptions and no router settings.**
@@ -103,8 +107,8 @@ Then try it:
 ```
 ./postqpn selftest                               # two peers inside one process
 ./postqpn stun                                   # your network type
-sudo ./postqpn invite --url https://YOURDOMAIN/pq/    # computer A: writes the invite file, prints the link
-sudo ./postqpn join "https://YOURDOMAIN/pq/invite-….pqn#k=…"   # computer B
+sudo ./postqpn invite --foreground --url https://YOURDOMAIN/pq/    # computer A: writes the invite file, prints the link
+sudo ./postqpn join --foreground "https://YOURDOMAIN/pq/invite-….pqn#k=…"   # computer B
 ping 10.77.0.2                                   # on A, once both say "Tunnel up"
 sudo ./postqpn status                            # in another terminal, on either computer
 sudo ./postqpn down                              # stop: tunnel closed, keys erased
@@ -112,6 +116,10 @@ sudo ./postqpn down                              # stop: tunnel closed, keys era
 
 Without web space: `postqpn invite --text` on A and `postqpn join "PQN1-…"`
 on B. Without administrator rights: add `--no-tunnel` (encrypted pings only).
+`--foreground` runs the session in this window; without it, the commands
+talk to a running `postqpn daemon` (docs/PHASE4.md item B). Your VPS as
+the exit: `--offer-exit` on the VPS, `--exit-via-peer` on the other device
+([docs/guides/vpn.md](docs/guides/vpn.md)).
 On Windows, `wintun.dll` must sit next to `postqpn.exe`. The tunnel uses
 10.77.0.0/24 unless that range is already in use on either device; then both
 pick the same free alternative and say so (`--overlay` chooses one
@@ -125,8 +133,8 @@ yourself). The full walkthrough, including what each message means, is in
 | 0 | Design documents ✔ |
 | 1 | Core modules and an in-process self-test ✔ |
 | 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) ✔ |
-| 3 | The real tunnel on Linux, Windows and macOS (done; awaiting the owner's acceptance tests) |
-| 4 | Automatic invite exchange, relays, IPv6-first, background service (in progress) |
+| 3 | The real tunnel on Linux, Windows and macOS ✔ |
+| 4 | Router port mapping ✔, background service ✔, your own relay ✔, exit node (your VPS as your VPN) ✔, automatic invite exchange (mailbox), IPv6 inside the tunnel (in progress) |
 | 5 | Linux packages, Microsoft Store, website |
 | 6 | Simple GUI, reproducible builds |
 

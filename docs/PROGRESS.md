@@ -25,7 +25,7 @@ and open questions between work sessions. The brief itself
 | P2 | Mailbox (inviter-first probe order; retry parked) | **Status (2026-11-27): T1-like mailbox: works. Retry: parked.** Probe order done and tested: the inviter goes first, causally (it sends its first PROBE, then posts `go1`); the joiner waits for `go1` or the inviter's PROBE (`internal/session/order.go`, PROTOCOL.md 8.5, row P2). NAT lab: the T1 order connected 20 of 20 runs. **Retry parked, causal-order design kept in §8.5 for whoever picks it up:** even with the causal order it connected the mirror case only 7 of 20 runs (owner's scope bound, 2026-11-27). The mirror order relies on the role-swap hint in every mode; the relay (P3) is the general fix. **The mailbox is not blocked by the retry: an attempt-1-only mailbox is a shippable state.** Open: the mailbox itself (`extras/mailbox.php`, its client, the MAILBOX fields), which replaces the test-only file signal. **The file signal is a scaffold:** P2 is not done until the real mailbox drives the order and no shipped path depends on `--test-order-signal`. Gate: `natlab-order.yml` on every push (six cells, plus the T1-order mailbox cell 20 times). Next is P3 (owner: on the fallback, straight to P3); the mailbox comes after it, and P1 still waits for P2 |
 | P3 | Relay (`postqpn relay`, HMAC tickets) | ✅ **Built 2026-11-27** (commits 9c38b4a … fe9ac0e; PROTOCOL.md 8.6 and row P3; docs/RELAY.md). Owner's conditions met and tested: the relay holds no session key and forwards only end-to-end encrypted packets; tickets are bound to the pairing's `session_id`; no, wrong and expired tickets get no answer; the key is printed once (D3). **NAT lab (CI gate, run 45987721771): `hard:hard` connected through the relay, and so did the T1 failure topology in text mode.** Open: **V1, the owner's VPS test** (below). Deviations in row P3: BOUND needed a mux rule (2 bytes); BIND repeats every 1 s until answered |
 | P1 | IPv6 inside the tunnel (configure the ULA) | After P3; **must not jump ahead of P2** (owner). PROTOCOL.md must state whether it changes the wire (analysis: it does not) |
-| P4 | Exit node (Linux exit first, both sides opt in, legal warning at consent and in docs/RELAY.md) | **Pulled forward by the owner (2026-11-28: "make sure it is a full VPN tunnel … like a proper VPN on the VPS").** Built (53eb337): OVERLAY flags 0x08/0x10 (PROTOCOL.md 9.8, row P4), Linux exit (`--offer-exit`, forwarding, masquerading, MSS clamping, undone at the end, the legal warning), **Android exit client** (all IPv4 and DNS through the tunnel, IPv6 kept off, the app excluded). Next: the owner's VPS test (the phone's "what is my IP" shows the VPS). **Desktop exit clients** (owner's question 2026-11-28: can the command line do the same? Not yet): Linux next, then Windows (brief decision #1, its research spike), then macOS. **Newbie tutorials for everything, in the GitHub repo** (owner, 2026-11-28), after the software |
+| P4 | Exit node (Linux exit first, both sides opt in, legal warning at consent and in docs/RELAY.md) | **Pulled forward by the owner (2026-11-28: "make sure it is a full VPN tunnel … like a proper VPN on the VPS").** Built (53eb337): OVERLAY flags 0x08/0x10 (PROTOCOL.md 9.8, row P4), Linux exit (`--offer-exit`, forwarding, masquerading, MSS clamping, undone at the end, the legal warning), **Android exit client** (all IPv4 and DNS through the tunnel, IPv6 kept off, the app excluded). **Owner's VPS test passed** (2026-11-28: the phone's leak test shows the VPS, no IPv6, no WebRTC leak, DNS in the VPS's country). **Desktop exit clients built** (2026-11-28, owner: "full VPN-like access for Windows, Linux etc. in the console"): `--exit-via-peer` on Windows, Linux and macOS (PHASE4.md P4 "Built"; tests TESTING.md section 6: TestRealExitClient on six CI systems, the NAT lab's exit cell). **Open:** the owner's Windows PC through the VPS with a DNS leak test (brief decision #1: does Windows also ask the router's DNS?), a real Linux or Mac client. **Beginner guides** in `docs/guides/` (owner, 2026-11-28), with desktop downloads from the `desktop` workflow |
 
 T3 (Windows-to-Windows) **passed** on 2026-11-27, before P2 as the owner
 asked, so the Phase 3 STOP is closed. T4 (Mac) is skipped until Phase 6.
@@ -661,3 +661,20 @@ Implementation-level choices:
   the planned home of the mailbox (P2), which removes the copy-paste.
   Owner (twice): desktop exit clients (Windows, Linux, …) and newbie
   tutorials for every platform in the repo; started next.
+- **2026-11-28, desktop exit clients and the beginner guides.**
+  `--exit-via-peer` on Windows, Linux and macOS (28dc160): all IPv4 into
+  the tunnel as two /1 halves, IPv6 as ::/1 and 8000::/1 dropped in the
+  tunnel, a pin (host route copying the peer's current path, follows
+  roaming), DNS 1.1.1.1/9.9.9.9 via systemd-resolved (Linux) or the
+  adapter plus metric 1 (Windows), a DNS note on macOS. Everything but
+  the pin belongs to the tunnel interface, so a crash leaves no broken
+  routing. New tests: parsers (every OS), session wiring, TestRealExitClient
+  (CI, six systems: the OS's ping to 198.51.100.7 answered through the
+  tunnel, the pin kept, nothing left), NAT lab `exit` (what-is-my-IP sees
+  the exit while connected, B's own address before and after). Local:
+  Windows path lookup checked on this PC; the lab could not run here (WSL
+  has no iptables). Beginner guides `docs/guides/` (start here, install,
+  VPN on a VPS, two devices, Android, troubleshooting); the `desktop`
+  workflow builds the six targets as one artifact (`postqpn-desktop`,
+  folders per system, the program always `postqpn`), like the APK; not a
+  release. README status brought to Phase 4.

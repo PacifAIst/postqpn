@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MIT
+# Builds the command-line program for the six desktop and server targets
+# into one artifact (postqpn-desktop), the download that the guides
+# (docs/guides/install.md) point to: one folder per system, the program
+# always called postqpn (postqpn.exe on Windows, next to its wintun.dll).
+# A test build from the latest commit, like the Android APK; not a release.
+name: desktop
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse --short HEAD)
+          out=out/postqpn-desktop
+          mkdir -p "$out"
+          # Wintun 0.14.1, checked against docs/DEPENDENCIES.md section 5.
+          curl -sSfL -o wintun.zip https://www.wintun.net/builds/wintun-0.14.1.zip
+          echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  wintun.zip" | sha256sum -c -
+          for t in linux-amd64:linux/amd64 linux-arm64:linux/arm64 macos-apple:darwin/arm64 macos-intel:darwin/amd64 windows-amd64:windows/amd64 windows-arm64:windows/arm64; do
+            dir=${t%%:*} goos=${t#*:}; goos=${goos%/*} arch=${t##*/}
+            exe=postqpn; [ "$goos" = windows ] && exe=postqpn.exe
+            mkdir -p "$out/$dir"
+            CGO_ENABLED=0 GOOS=$goos GOARCH=$arch go build -trimpath \
+              -ldflags "-s -w -X main.version=0.1.0+$commit" -o "$out/$dir/$exe" ./cmd/postqpn
+            if [ "$goos" = windows ]; then
+              unzip -p wintun.zip "wintun/bin/$arch/wintun.dll" >"$out/$dir/wintun.dll"
+              unzip -p wintun.zip wintun/LICENSE.txt >"$out/$dir/wintun-LICENSE.txt"
+            fi
+          done
+          cp LICENSE "$out/LICENSE.txt"
+          {
+            echo "PostQPN $commit (built $(date -u +%Y-%m-%d)). Experimental, unaudited. Not a release."
+            echo
+            echo "Pick the folder for your system:"
+            echo "  windows-amd64   Windows on an Intel or AMD processor (keep postqpn.exe and wintun.dll together)"
+            echo "  windows-arm64   Windows on ARM (Snapdragon)"
+            echo "  macos-apple     Mac with an Apple chip (M1 and later)"
+            echo "  macos-intel     Mac with an Intel chip"
+            echo "  linux-amd64     Linux on x86-64, most servers (VPS)"
+            echo "  linux-arm64     Linux on ARM64 (Raspberry Pi 64-bit, ARM servers)"
+            echo
+            echo "Step-by-step guides: https://github.com/PacifAIst/postqpn/tree/main/docs/guides"
+            echo
+            echo "wintun.dll is Wintun 0.14.1 by WireGuard LLC, unmodified, redistributed under"
+            echo "its prebuilt-binaries licence (wintun-LICENSE.txt next to it)."
+          } >"$out/README.txt"
+          (cd "$out" && sha256sum */postqpn */postqpn.exe */wintun.dll >SHA256SUMS)
+          cat "$out/SHA256SUMS"
+      - name: publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postqpn-desktop
+          path: out/postqpn-desktop
+          retention-days: 30

@@ -5,6 +5,24 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+### Phase 4, P4: the exit node, your own VPN (2026-11-28)
+
+- `postqpn invite --offer-exit` (Linux, root) lets the other device send
+  all its internet traffic out through this one, with a legal warning at
+  consent. The other device opts in: `postqpn join --exit-via-peer` on
+  Windows, Linux and macOS, or the Android app's "Use as VPN" switch.
+- The client routes all IPv4 into the tunnel, keeps IPv6 off (dropped in
+  the tunnel, so it cannot leak around it), and sends DNS to 1.1.1.1 and
+  9.9.9.9 through the tunnel where the system allows it (Linux with
+  systemd-resolved, Windows, Android); macOS keeps its DNS servers and
+  says so. A crash cannot leave the device without Internet.
+- Protocol: OVERLAY flags `0x08`/`0x10` (PROTOCOL.md 9.8, row P4).
+- Android app: runs as a foreground service with a notification, so the
+  connection survives switching apps; a tidier screen with the logo.
+- Desktop downloads: the `desktop` workflow builds all six targets into
+  one artifact (`postqpn-desktop`). Step-by-step guides for beginners in
+  `docs/guides/`.
+
 ### Phase 4, P3: your own relay (2026-11-27)
 
 - `postqpn relay` runs a relay on a server both devices can reach

@@ -341,6 +341,21 @@ Open: the owner's VPS test (PROGRESS.md, V1).
   the client. Windows and macOS as exits come later (Windows ICS/WinNAT
   and macOS `pf` are fiddly). The exit side refuses `--offer-exit` with a
   plain message where it is not supported.
+- **Built (2026-11-28).** Exit: Linux, iptables (53eb337). Clients: the
+  Android app (53eb337), then Windows, Linux and macOS with
+  `--exit-via-peer` (`internal/tunnel/allroutes*.go`), as designed above,
+  with three additions. (1) IPv6 is routed into the tunnel as `::/1` and
+  `8000::/1` and dropped there (the tunnel carries IPv4 until P1), so it
+  cannot leak around it. (2) DNS: 1.1.1.1 and 9.9.9.9 through the tunnel
+  on the tunnel interface (systemd-resolved on Linux, the adapter's DNS
+  servers and metric 1 on Windows); macOS keeps its DNS servers and says
+  so. (3) The pin is a copy of the peer's current path, so a LAN peer
+  stays on the LAN; it follows the peer when it roams. The halves and DNS
+  belong to the tunnel interface and go with it, so a crash cannot leave
+  the device without Internet. Tests: TESTING.md section 6. **Windows DNS
+  is the open part of brief decision #1:** Windows can still ask the
+  physical adapter's DNS server in parallel; the owner's DNS leak test
+  decides whether a stronger rule (NRPT or WFP filters) is needed.
 
 ## 4. Owner decisions (2026-11-26)
 

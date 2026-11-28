@@ -109,13 +109,20 @@ make a new key.
 
 ## Exit node: all of a device's traffic through your server
 
-A relay only carries the private tunnel. To make a device (today: the
-Android app) send **all** its internet traffic through your server, so
-that websites see the server's address, your server joins the pairing as
-the other device and offers to be the **exit node**:
+A relay only carries the private tunnel. To make a device send **all** its
+internet traffic through your server, so that websites see the server's
+address, your server joins the pairing as the other device and offers to
+be the **exit node**. Step by step, for beginners: [guides/vpn.md](guides/vpn.md).
 
 ```sh
 postqpn invite --foreground --text --offer-exit      # as root, on Linux
+```
+
+The other device joins with `--exit-via-peer` (Windows, Linux, macOS, as
+administrator) or with the Android app's "Use as VPN" switch:
+
+```sh
+postqpn join --foreground --exit-via-peer "PQN1-…"
 ```
 
 > **Legal warning.** With the exit on, the other device's internet traffic
@@ -123,9 +130,9 @@ postqpn invite --foreground --text --offer-exit      # as root, on Linux
 > rest of the Internet. **You are responsible for that traffic.** Offer
 > the exit only to devices you trust. Your VPS provider's terms apply.
 
-PostQPN prints that warning when you give `--offer-exit`; the phone's
-"Send all internet traffic through the other device" switch is the other
-side's consent. The exit is on only when both sides opted in. While it
+PostQPN prints that warning when you give `--offer-exit`; the other
+side's `--exit-via-peer` (or the phone's "Use as VPN" switch) is its
+consent. The exit is on only when both sides opted in. While it
 runs, the server forwards and masquerades the tunnel's range (iptables
 and IPv4 forwarding); when the session ends, it undoes both.
 

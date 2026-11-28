@@ -1,0 +1,72 @@
+# PostQPN on Android
+
+The Android app connects your phone to one of your devices, usually your
+own server (VPS), so that the phone can use it as a VPN. The app has one
+screen and three buttons.
+
+> **Test version.** It is not in the Play Store yet, and it can only
+> *join*. The invite is made on the other device (your server or a PC).
+
+## Install
+
+1. On a computer, open
+   <https://github.com/PacifAIst/postqpn/actions/workflows/android.yml>
+   (you need a free GitHub account), click the newest run with a green
+   tick, and under **Artifacts** download **postqpn-android-apk**. Unzip
+   it: you get `postqpn-android.apk`.
+2. Copy the file to the phone (USB cable, or send it to yourself), and
+   open it on the phone. Android asks to allow installing apps from that
+   source: allow it, then tap **Install**.
+3. **Updating:** each test version is signed differently. Uninstall the
+   old PostQPN app first, then install the new one.
+
+Needs Android 8 or newer.
+
+## Connect
+
+1. On your server, start the exit (step 1 of [vpn.md](vpn.md)):
+
+   ```sh
+   postqpn invite --text --foreground --offer-exit
+   ```
+
+2. Get the `PQN1-…` invite to the phone. The easiest way: copy it from
+   the server window and send it to yourself in your messenger. On the
+   phone, long-press the message and **Copy** it.
+3. Open PostQPN. Keep **Use as VPN** on. Tap **Paste invite and connect**.
+   The first time, Android asks whether PostQPN may create a VPN: tap
+   **OK**.
+4. The app copies the **reply code** for you. Send it back (paste it to
+   yourself in the messenger), copy it on the computer, and paste it into
+   the server's window, then press Enter.
+5. The app shows the **safety number**. It must match the one in the
+   server's window. Then it says **Connected**. A key icon appears at the
+   top of the screen, and a PostQPN notification shows the connection.
+
+Check it: open <https://ipleak.net> on the phone. It must show your
+server's address.
+
+## While connected
+
+- PostQPN keeps running when you switch apps or turn off the screen. The
+  notification shows that it is on. Tap the notification to open the app.
+- **Disconnect** ends the connection, and the keys are erased. To connect
+  again, make a new invite on the server.
+- With **Use as VPN** off, only the private tunnel to the other device is
+  used. The phone's other traffic goes out as usual.
+
+## If something goes wrong
+
+- **"Copy the invite code … first"**: the clipboard does not hold an
+  invite. Copy the whole `PQN1-…` message again.
+- **It stays on "Connecting…"**: the invite may have expired (10 minutes)
+  or been used already. Make a new one on the server.
+- **"The other device does not offer to carry all traffic"**: start the
+  server's side with `--offer-exit`.
+- **The connection ends when you switch from Wi-Fi to mobile data**:
+  connect again with a new invite. The test version does not move the
+  connection to the new network yet.
+- **Details** at the bottom of the app shows the technical log; it helps
+  when you report a problem.
+
+Technical notes (what the app does, how it is built): [ANDROID.md](../ANDROID.md).
