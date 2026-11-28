@@ -11,4 +11,6 @@
     <string name="step_reply">Send this reply code back to your friend (same messenger). They paste it into their PostQPN window.</string>
     <string name="reply_copied">Reply code copied</string>
     <string name="ended">Session ended.</string>
+    <string name="tunnel">Tunnel (VPN): this phone joins the private network (10.77.0.x)</string>
+    <string name="vpn_refused">The VPN permission was not given, so the tunnel cannot start. Join again, or untick Tunnel.</string>
 </resources>

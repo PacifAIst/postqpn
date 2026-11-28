@@ -19,7 +19,8 @@ export ANDROID_HOME=$SDK
 export ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}
 [ -n "$ANDROID_NDK_HOME" ] || { echo "android/build.sh: set ANDROID_NDK_HOME (the NDK)" >&2; exit 2; }
 BT=$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)
-PLATFORM=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)
+PLATFORM=$(ls -d "$SDK"/platforms/android-* | grep -E '/android-[0-9]+$' | sort -V | tail -1) # newest stable, never a beta
+[ -n "$PLATFORM" ] || { echo "android/build.sh: no stable platform in $SDK/platforms" >&2; exit 2; }
 JAR=$PLATFORM/android.jar
 MOBILE=$(cd "$ROOT" && go list -m -f '{{.Version}}' golang.org/x/mobile) # the version pinned in go.mod
 VERSION=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)

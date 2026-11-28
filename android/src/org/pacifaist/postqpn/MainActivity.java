@@ -8,11 +8,13 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.net.VpnService;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -23,18 +25,28 @@ import org.pacifaist.postqpn.mobile.Listener;
 import org.pacifaist.postqpn.mobile.Mobile;
 
 /**
- * The whole app (stage 1): paste an invite, join it, send the reply code
- * back, and watch the session. The work is done by the Go core
- * (package mobile), the same code as the command line's.
+ * The app's screen: paste an invite, join it, send the reply code back,
+ * and watch the session. With "Tunnel (VPN)" the session runs in
+ * TunnelService and the phone gets a VPN interface into the tunnel;
+ * without it, the session only proves the connection (encrypted pings).
+ * The work is done by the Go core (package mobile), the same code as the
+ * command line's. No lambdas: the build compiles against android.jar.
  */
 public final class MainActivity extends Activity {
+    private static final int REQ_VPN = 1;
+
+    /** Where the running session's output goes (TunnelService forwards to it). */
+    static volatile Listener sink;
+
     private EditText code;
     private TextView log;
     private ScrollView scroll;
     private Button join;
     private Button share;
     private Button stop;
+    private CheckBox tunnel;
     private String reply = "";
+    private String pending = "";
     private boolean running;
 
     @Override
@@ -58,18 +70,43 @@ public final class MainActivity extends Activity {
         code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         root.addView(code, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        tunnel = new CheckBox(this);
+        tunnel.setText(R.string.tunnel);
+        tunnel.setChecked(true);
+        root.addView(tunnel);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        Button paste = button(R.string.paste, v -> pasteCode());
-        join = button(R.string.join, v -> start());
-        stop = button(R.string.stop, v -> Mobile.stop());
+        Button paste = button(R.string.paste, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pasteCode();
+            }
+        });
+        join = button(R.string.join, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                start();
+            }
+        });
+        stop = button(R.string.stop, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Mobile.stop();
+            }
+        });
         stop.setEnabled(false);
         row.addView(paste);
         row.addView(join);
         row.addView(stop);
         root.addView(row);
 
-        share = button(R.string.share_reply, v -> shareReply());
+        share = button(R.string.share_reply, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                shareReply();
+            }
+        });
         share.setEnabled(false);
         root.addView(share, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -115,25 +152,74 @@ public final class MainActivity extends Activity {
     }
 
     private void start() {
-        final String invite = code.getText().toString().trim();
+        String invite = code.getText().toString().trim();
         if (invite.isEmpty() || running) {
             return;
         }
+        if (tunnel.isChecked()) {
+            pending = invite;
+            Intent consent = VpnService.prepare(this);
+            if (consent != null) {
+                startActivityForResult(consent, REQ_VPN); // Android asks the user once
+            } else {
+                begin(invite, true);
+            }
+            return;
+        }
+        begin(invite, false);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == REQ_VPN) {
+            if (result == RESULT_OK && !pending.isEmpty()) {
+                begin(pending, true);
+            } else {
+                append("✖ " + getString(R.string.vpn_refused));
+            }
+        }
+    }
+
+    private void begin(final String invite, boolean withTunnel) {
         running = true;
         reply = "";
         log.setText("");
         share.setEnabled(false);
         join.setEnabled(false);
         stop.setEnabled(true);
-        final Listener listener = new Listener() {
-            @Override
-            public void line(String s) {
-                runOnUiThread(() -> append(s));
-            }
+        sink = new UiListener();
+        if (withTunnel) {
+            Intent i = new Intent(this, TunnelService.class);
+            i.putExtra(TunnelService.EXTRA_INVITE, invite);
+            startService(i);
+        } else {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    Mobile.join(invite, sink);
+                }
+            }, "postqpn-session").start();
+        }
+    }
 
-            @Override
-            public void reply(String s) {
-                runOnUiThread(() -> {
+    /** Puts the session's output on the screen. */
+    private final class UiListener implements Listener {
+        @Override
+        public void line(final String s) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    append(s);
+                }
+            });
+        }
+
+        @Override
+        public void reply(final String s) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
                     reply = s;
                     share.setEnabled(true);
                     ClipboardManager cm = clipboard();
@@ -141,12 +227,15 @@ public final class MainActivity extends Activity {
                         cm.setPrimaryClip(ClipData.newPlainText("PostQPN reply code", s));
                         Toast.makeText(MainActivity.this, R.string.reply_copied, Toast.LENGTH_SHORT).show();
                     }
-                });
-            }
+                }
+            });
+        }
 
-            @Override
-            public void done(long rc, String text) {
-                runOnUiThread(() -> {
+        @Override
+        public void done(final long rc, final String text) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
                     if (rc == 0) {
                         append("✔ " + getString(R.string.ended));
                     } else {
@@ -155,10 +244,9 @@ public final class MainActivity extends Activity {
                     running = false;
                     join.setEnabled(true);
                     stop.setEnabled(false);
-                });
-            }
-        };
-        new Thread(() -> Mobile.join(invite, listener), "postqpn-session").start();
+                }
+            });
+        }
     }
 
     private void shareReply() {
@@ -174,14 +262,11 @@ public final class MainActivity extends Activity {
     private void append(String s) {
         log.append(s);
         log.append("\n");
-        scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (running) {
-            Mobile.stop();
-        }
-        super.onDestroy();
+        scroll.post(new Runnable() {
+            @Override
+            public void run() {
+                scroll.fullScroll(View.FOCUS_DOWN);
+            }
+        });
     }
 }
