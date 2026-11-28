@@ -365,6 +365,187 @@ Open: the owner's VPS test (PROGRESS.md, V1).
   public resolvers that still work outside the tunnel. WFP filters were not
   needed.
 
+### P5. Remembered devices (opt-in), proposed 2026-11-28
+
+**Owner (2026-11-28):** keep today's one-time pairing as the default (it
+stores nothing, so it is the more secure choice) and add an option, so that
+a device can store the pairing **only if the server enabled it**. The
+design below is a proposal. It needs the owner's approval before any code,
+and then a PROTOCOL.md row P5.
+
+**What it solves.** Today each connection needs a new invite, made in an
+SSH session on the VPS, and the VPS side dies when that session closes (PC
+switched off, PuTTY closed). With P5 the VPS waits permanently; a
+remembered phone or PC reconnects with one tap or one command, with no
+codes. It can also reconnect by itself after a network change.
+
+- **Opt-in on both ends** (like the exit node). The server allows it with
+  `--allow-remember` (flag name to confirm; the owner's placeholder was
+  `--x`); the invite carries a new flag (`0x08`, REMEMBER offered). The
+  client asks for it with `--remember` (the Android app: a "Remember this
+  server" switch, off by default); the reply carries the same bit (wanted).
+  Storage happens only when both bits are set. Without them, nothing
+  changes: one-time pairing, nothing stored.
+- **What is stored, and when.** Only after the first post-quantum epoch
+  is installed, so the stored key never depends on the classical part
+  alone: `K_dev = HKDF-Expand(psk_n, "postqpn v1 remember" ‖ th)`, a device
+  id, the server's address and port, its WireGuard public key, and the
+  overlay range. The server stores the device id, `K_dev`, a label and the
+  date. No pairing secret, no reply code, no session keys.
+- **Reconnecting.** The server runs as a service (`postqpn serve`, a
+  systemd unit; the daemon of item B) on a fixed UDP port. The client sends
+  `RESUME` (device id, a fresh nonce and a timestamp, sealed with a key
+  from `K_dev`). The server answers `RESUMED` with its own nonce. Both
+  derive the new session's `psk_0` from `K_dev` and both nonces, and the
+  normal pump starts at once, so the session gets fresh post-quantum keys
+  within its first round. An unknown or invalid `RESUME` gets no answer
+  (as with relay tickets).
+- **Ratchet and clone detection.** After each reconnect both replace
+  `K_dev` with `HKDF(K_dev ‖ psk_1, "postqpn v1 remember next")`. A stolen
+  copy of a device's stored key works only until the real device
+  reconnects. After that, the copy's `RESUME` fails, and the server
+  refuses it and says so in its log.
+- **Revoking.** On the server: `postqpn devices` (list), `postqpn forget
+  ID`. On a client: `postqpn forget` (the app: "Forget this server").
+- **Where it is stored.** Linux: `/var/lib/postqpn/` (0600, root).
+  Windows: DPAPI-protected file. macOS: a 0600 root file (or the
+  keychain). Android: a key in the Android Keystore wraps it.
+- **The risk, stated plainly.** A remembered device holds a long-term
+  secret. Anyone who copies it can connect as that device until the next
+  real reconnect. Revocation and the ratchet limit this; the default
+  (nothing stored) avoids it.
+- **Wire changes (row P5):** the invite/reply REMEMBER bit; `RESUME` and
+  `RESUMED` control messages (new types in the 0x5x range); the ratchet.
+  The 0x5F relay messages and everything else stay as they are.
+- **Tests:** both flags required (unit); reconnect after a server
+  restart; revoke; clone detection (old key refused after the ratchet);
+  wrong key gets silence; a server with several remembered devices (lab,
+  together with L1); the Android switch.
+
+## 3b. Usability items (owner, 2026-11-28)
+
+No protocol change, except where P5 is used.
+
+### U1. Scripts that do everything for home users
+
+Home users should not type anything except, without P5, pasting two
+codes. One script to set up and one to connect, per system:
+
+| System | Set up (once) | Connect |
+|---|---|---|
+| Windows | `deploy.bat` → `deploy.ps1` | `run.bat` → `run.ps1` |
+| Linux, macOS | `deploy.sh` | `run.sh` |
+| The VPS | installed and configured remotely by `deploy`, over SSH | — |
+
+The `.bat` files start the `.ps1` files with `-ExecutionPolicy Bypass`,
+because Windows opens a double-clicked `.ps1` in Notepad and blocks
+unsigned scripts. The scripts ship inside the `postqpn-desktop` download.
+`run` can drive the VPS side over SSH: it starts the invite there, joins
+locally, and passes both codes through SSH. The PC then needs no
+copy-paste at all, and the safety number is still shown. With P5, `run`
+reconnects with the remembered pairing.
+
+**Conditions the scripts must check (all of them, with a plain message
+and the fix, or the fix done for the user):**
+
+1. Administrator rights: Windows asks for elevation itself (UAC); Linux
+   and macOS use `sudo` and explain the password prompt.
+2. PowerShell version and execution policy (Windows); a console that shows
+   ✔ ✖ (UTF-8).
+3. The files: `postqpn(.exe)` present, the right architecture (amd64 or
+   arm64), `wintun.dll` next to it on Windows, checksums against
+   `SHA256SUMS`; Windows "blocked file" mark (Unblock-File); macOS
+   quarantine (`xattr`); the execute bit on Linux and macOS.
+4. Paths with spaces and non-ASCII user names (a Spanish Windows).
+5. OpenSSH client present (Windows 10 1809 and later have it; otherwise
+   install the optional feature, or explain how).
+6. SSH key: create one if none exists; install it on the VPS once (no
+   `ssh-copy-id` on Windows); the server's host key on first contact, shown
+   and confirmed.
+7. The VPS: reachable (port 22), login works, root or `sudo`, Linux,
+   architecture (`uname -m`), systemd present, `/dev/net/tun` present
+   (some container VPSs lack it), `iptables` present (install it with
+   `apt`/`dnf`), the NAT module allowed (OpenVZ-style VPSs may forbid it).
+8. PostQPN on the VPS: not installed (install), older version (update
+   through `postqpn.new` and `mv`, as Linux cannot overwrite a running
+   program), service installed and running (start, restart, enable at
+   boot).
+9. VPS firewall: `ufw` or `nftables` active (open the UDP port), and a
+   provider firewall the script cannot see (explain it when no path is
+   found).
+10. The UDP port already in use on the VPS (another program, an old
+    session).
+11. Already running: a local PostQPN session or a stale `PostQPN` adapter
+    (stop it with `postqpn down`, or ask), an invite still waiting on the
+    VPS, a left-over Windows NRPT rule.
+12. Another VPN active on the device (a second default route or VPN
+    adapter): warn, because two VPNs fight over the routes.
+13. Internet reachable; STUN answers; the clock is right (an invite "from
+    the future" means a wrong clock: check time sync).
+14. Antivirus or Windows Defender blocking the program: say so and how to
+    allow it.
+15. Idempotent: running `deploy` twice is safe. `deploy -Uninstall`
+    removes the service, the program, the firewall rule and any NRPT rule.
+16. On any failure: the exit code explained in plain words, and a
+    redacted `--report` file to send.
+
+**Tests:** shellcheck and PSScriptAnalyzer in CI; the condition checks as
+unit tests (Pester for PowerShell, bats or plain shell tests); in the NAT
+lab, `deploy.sh` and `run.sh` against an SSH server in the lab's "VPS"
+namespace, ending with the what-is-my-IP check. The Windows scripts end to
+end: by the owner (no Windows runner can reach a lab VPS).
+
+### U2. The Android app: usage and speed
+
+Kept basic, top to bottom under the existing status card and buttons:
+
+1. **Speed bar:** upload and download speed, updated every second.
+2. **Usage bar:** data used today and this month (in GB), reset on the
+   first day of each month.
+3. **Graph** under the bars: the speed over the last minutes, and the daily
+   usage of the current month.
+4. **Details box** that opens and closes: connection details (path direct
+   or relay, the server's address, post-quantum epoch, last WireGuard
+   handshake, overlay addresses) and the log.
+
+Technically: the Go core reports WireGuard's received and sent byte
+counters (`mobile.Stats`); the screen polls them every second, computes
+the rates, and keeps the daily and monthly totals on the phone
+(SharedPreferences, by date). The graph is a small custom view, with no
+chart library. Usage counts only what went through the tunnel.
+
+### L1. Several devices on one VPS (lab)
+
+The owner's question: can several devices use the VPS at the same time?
+Expected yes: each session picks its own overlay range, and the exit's
+rules are per range. Untested so far. The NAT lab gets a cell with **three
+clients behind three NATs**, connected to one exit at the same time. Each
+must see the exit's address; stopping one must leave the others working;
+the exit's rules must go away per session; two clients behind the **same**
+NAT must also work. The lab today has two sides (`a`, `b`), so its setup
+grows a third and fourth. Later, the same cell with remembered devices (P5).
+
+### H1. Sharing the phone's VPN through its hotspot (proposal)
+
+On Android, a VPN app only carries the phone's own traffic. Traffic from
+devices on the phone's hotspot bypasses every VPN app; only a rooted phone
+can change that (the owner did it with Proton VPN on a rooted phone).
+Options without root, for the owner to choose:
+
+- (a) **Each device runs PostQPN itself** (works today; the Windows test
+  passed over the hotspot path).
+- (b) **A proxy in the app:** the app offers a SOCKS5/HTTP proxy on the
+  hotspot interface, and the laptop sets the phone as its proxy. This
+  needs one change in the app: protect only the tunnel's own socket
+  (`VpnService.protect`) instead of excluding the whole app from the VPN.
+  Apps that ignore proxy settings would bypass it.
+- (c) **A gateway mode on a Linux or Windows client** that shares its
+  exit with the local network.
+
+The lab can test (b) and (c) with a proxy or LAN client namespace.
+Android's hotspot itself cannot be tested in CI (the emulator has no
+hotspot); that part is the owner's phone test.
+
 ## 4. Owner decisions (2026-11-26)
 
 - **D1. Windows pipe access: Administrators plus a local group
