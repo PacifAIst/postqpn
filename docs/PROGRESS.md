@@ -790,4 +790,6 @@ Implementation-level choices:
   the app got RESULT_CANCELED. Not a PostQPN bug, but the app said
   "allow it" when nobody had been asked. Fixed: a refusal within 1.5 s is
   explained (another app is the Always-on VPN) with an **Open VPN
-  settings** button; the guide says so.
+  settings** button; the guide says so. **Owner: "it works now"** after turning off
+  Proton's Always-on VPN; checked over USB: the phone's VPN is PostQPN's
+  (tun0 10.77.0.2, DNS 1.1.1.1/9.9.9.9). owner-results/P4.md.
