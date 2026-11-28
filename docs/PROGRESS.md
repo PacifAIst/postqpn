@@ -54,15 +54,8 @@ OWNER_TASKS.md once the VPS exists.
 1. **Owner tests now:** Windows PC through the VPS exit: **passed**
    2026-11-28, no DNS leak (owner-results/P4.md). The Android background
    fix (switch apps, screen off, still connected): next.
-2. **Paper: submission to PoPETs (PETS), deadline 2026-11-30** (owner,
-   2026-11-28). Only planned so far: no draft yet. Framing agreed in
-   chat: post-quantum WireGuard is not new (Rosenpass, Mullvad); the
-   contribution is the combination (serverless file-drop pairing on any
-   web hosting, NAT traversal with a self-hosted relay, the continuous
-   X-Wing PSK pump, the commit-reveal safety number against SAS
-   grinding) plus its evaluation (NAT lab, six CI systems, real devices).
-   PoPETs is double-blind: the submission must not link this repo or
-   name the owner (an anonymised artifact instead).
+2. **Paper: planned** (owner, 2026-11-28). The plan is kept outside the
+   repo (`paper/`, untracked), because the review is double-blind.
 3. Windows DNS did not leak on the owner's Windows 10; the owner asked
    for the stronger rule anyway: **NRPT rule for "." built** (2026-11-28,
    PHASE4.md P4), owner retests. Android through the VPS: passed (only
