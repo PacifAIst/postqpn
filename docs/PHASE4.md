@@ -353,9 +353,9 @@ Open: the owner's VPS test (PROGRESS.md, V1).
   stays on the LAN; it follows the peer when it roams. The halves and DNS
   belong to the tunnel interface and go with it, so a crash cannot leave
   the device without Internet. Tests: TESTING.md section 6. **Windows DNS
-  is the open part of brief decision #1:** Windows can still ask the
-  physical adapter's DNS server in parallel; the owner's DNS leak test
-  decides whether a stronger rule (NRPT or WFP filters) is needed.
+  (brief decision #1):** the owner's Windows 10 PC through the VPS showed
+  no DNS leak (only Quad9; owner-results/P4.md), so no stronger rule (NRPT
+  or WFP filters) for now; other Windows setups are untested.
 
 ## 4. Owner decisions (2026-11-26)
 

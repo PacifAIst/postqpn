@@ -6,11 +6,12 @@ your internet provider then see the server's address, not yours. That is
 what a commercial VPN does, but here you own the server and nobody else
 holds the keys.
 
-**Tested:** an Android phone through a VPS (owner, 2026-11-28). A leak
-test showed the server's address, no IPv6 address, no WebRTC leak, and DNS
-answered in the server's country. Windows, Linux and macOS computers work
-the same way (`--exit-via-peer`). They pass the automated tests on all
-six systems; tests on real home computers are next.
+**Tested** (owner, 2026-11-28): an Android phone and a Windows 10 PC,
+each through a VPS. Leak tests showed the server's address, no IPv6
+address, and DNS answered only by the tunnel's DNS servers (no DNS leak).
+Linux and macOS computers work the same way (`--exit-via-peer`). They pass
+the automated tests on all six systems; tests on real Linux and Mac
+computers are next.
 
 > **Legal warning.** The other device's traffic leaves through your
 > server's address and looks like yours. **You are responsible for that
@@ -108,7 +109,7 @@ later: `tmux attach -t vpn`.
 |---|---|---|---|---|
 | All IPv4 traffic through the server | yes | yes | yes | yes |
 | IPv6 kept off (cannot leak around the tunnel) | yes | yes | yes | yes |
-| DNS through the tunnel (1.1.1.1, 9.9.9.9) | yes, but run the DNS leak test: Windows can also ask your usual DNS server | yes, with systemd-resolved (Ubuntu, Debian, Fedora); otherwise the servers in `/etc/resolv.conf` | no: set DNS to 1.1.1.1 in System Settings > Network while connected | yes |
+| DNS through the tunnel (1.1.1.1, 9.9.9.9) | yes (no leak in the Windows 10 test); run the DNS leak test once on your PC | yes, with systemd-resolved (Ubuntu, Debian, Fedora); otherwise the servers in `/etc/resolv.conf` | no: set DNS to 1.1.1.1 in System Settings > Network while connected | yes |
 | Survives switching apps, screen off | — | — | — | yes (notification) |
 
 **If PostQPN stops unexpectedly** (crash, power cut), your device does
