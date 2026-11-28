@@ -702,4 +702,10 @@ Implementation-level choices:
   VPN on a VPS, two devices, Android, troubleshooting); the `desktop`
   workflow builds the six targets as one artifact (`postqpn-desktop`,
   folders per system, the program always `postqpn`), like the APK; not a
-  release. README status brought to Phase 4.
+  release. README status brought to Phase 4. The lab's exit cell failed
+  its first run on two test bugs (setup's cleanup deleted B's
+  resolv.conf, so resolvectl in the namespace reached the host's
+  resolver; the forwarding check ignored the runner's inherited value);
+  fixed in 36d7606 with a product guard (systemd-resolved only when its
+  stub listens in this namespace). **CI 36d7606 all green (ci 17/17,
+  android, desktop, natlab-order); lab exit cell `RESULT: PASS`.**
