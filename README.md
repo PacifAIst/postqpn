@@ -175,3 +175,8 @@ A. Donenfeld. Wintun™ is a trademark of Jason A. Donenfeld. PostQPN is not
 affiliated with or endorsed by the WireGuard project.
 
 Security issues: see [SECURITY.md](SECURITY.md).
+
+---
+
+<p align="center">Made with ❤️ for the Local AI Community by PacifAIst</p>
+
