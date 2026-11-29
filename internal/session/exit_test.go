@@ -165,12 +165,15 @@ func TestExitRoamingSourceRewriteAttack(t *testing.T) {
 		if a == attacker {
 			t.Fatalf("B pinned the attacker's address %v (pins %v): its traffic to it would bypass the tunnel", a, fr.pinned)
 		}
+		if !a.IsLoopback() { // the exit announced 127.0.0.1 and ::1; either may carry the path
+			t.Fatalf("B pinned %v, which the exit never announced (pins %v)", a, fr.pinned)
+		}
 	}
-	if len(fr.pinned) != 1 || !fr.pinned[0].IsLoopback() {
-		t.Fatalf("pins %v, want only the exit's real address", fr.pinned)
+	if len(fr.pinned) == 0 {
+		t.Fatal("B set no pin")
 	}
-	if r := sb.Snapshot().Remote; !strings.HasPrefix(r, "127.0.0.1:") {
-		t.Fatalf("B's remote is %q, want the exit's real address", r)
+	if r, err := netip.ParseAddrPort(sb.Snapshot().Remote); err != nil || !r.Addr().IsLoopback() {
+		t.Fatalf("B's remote is %q, want the exit's real address", sb.Snapshot().Remote)
 	}
 	if !strings.Contains(outB.String(), "never announced") {
 		t.Fatalf("B did not warn about the unannounced address:\n%s", outB.String())
