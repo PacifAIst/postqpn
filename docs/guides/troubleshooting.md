@@ -47,7 +47,8 @@ code, which scripts can read.
 | Message | What to do |
 |---|---|
 | `Your peer ended the session` (7) | The other device stopped. Make a new invite to reconnect |
-| `The connection to your peer was lost (nothing heard from it for 30 minutes)` (8) | The other device was off or offline for half an hour. Connect again (`postqpn connect` or the app's Connect button for a remembered device, otherwise a new invite). A phone that only slept for a while does not end the session: you see "Nothing heard from the other device…", then "The other device is back." |
+| `The connection to your peer was lost (nothing heard from it for 30 minutes)` (8) | Seen on the server: the other device was off or offline for half an hour. A phone that only slept for a while does not end the session: you see "Nothing heard from the other device…", then "The other device is back." |
+| `The connection to the other device was lost: nothing heard from it for a minute while this device was running` (8) | Seen on the phone or PC that joined: the server's session ended, for example its PuTTY window was closed. The app reconnects by itself to a remembered server, until it is back or you press Disconnect (`postqpn serve` must run there; the `deploy` scripts set that up); on a PC run `postqpn connect` or `run.bat` again |
 | `Session ended because the post-quantum key couldn't be refreshed for 30 minutes` (6) | A safety feature: PostQPN never keeps running on old keys. Reconnect |
 | `The other device does not offer to be an exit node` | The server was not started with `--offer-exit` ([vpn.md](vpn.md)) |
 | `IPv6 could not be kept off` | Your system refused the IPv6 routes. If you have IPv6, websites may see your IPv6 address. Please report it with your system's name and version |

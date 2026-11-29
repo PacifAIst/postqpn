@@ -210,7 +210,7 @@ over:
 
 No locks guard protocol state. Crypto work (an X-Wing encapsulation is well
 under a millisecond) runs inline. Time-based work runs on a 50 ms tick.
-While a path is locked, 30 minutes without any authenticated packet from the peer (`PeerSilence`; it was 60 s until 2026-11-29, which ended every session to a sleeping phone after a minute: a silent peer now gets one warning after 60 s and the session continues when it is back, with pings every 25 s meanwhile; ages use the wall clock, because Go's monotonic clock stops while a phone is suspended)
+While a path is locked, silence is judged differently on the two sides, because only the joiner may be a phone that sleeps (the app always joins or reconnects; a server invites or serves). The **inviter** keeps the session for 30 minutes without any authenticated packet (`PeerSilence`, wall clock): a silent peer gets one warning after 60 s, pings every 25 s meanwhile, and the session continues when it is back. The **joiner** counts only the time it actually ran (`AwakeSilence`, ticks closer than `TickGap` = 2 s, so its own suspension never counts) and ends after 60 s of that, because then the inviter is gone (for example its SSH window was closed; the app then reconnects by itself). History: until 2026-11-29 both sides ended after 60 s, which ended every session to a sleeping phone; the first fix made both sides tolerant, which left a phone with a dead session for 30 minutes after the server's window was closed
 ends the session ("connection lost", exit code 8); pings every second keep
 that from happening on a healthy path. Sockets are safe for concurrent writes, so
 the loop sends directly. Reading stdin happens in its own goroutine that only

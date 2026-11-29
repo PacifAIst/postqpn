@@ -71,8 +71,10 @@ type Timing struct {
 	PSKWarnAge     time.Duration
 	PSKMaxAge      time.Duration
 	PingInterval   time.Duration
-	PeerSilence    time.Duration // nothing heard this long: the session ends (exit 8)
-	SilenceWarn    time.Duration // nothing heard this long: say so once, keep the session
+	PeerSilence    time.Duration // nothing heard this long by the wall clock: the session ends (exit 8)
+	AwakeSilence   time.Duration // joiner only: nothing heard while it ran this long: the server is gone (exit 8)
+	TickGap        time.Duration // a longer gap between two ticks means this device was suspended or frozen
+	SilenceWarn    time.Duration // inviter: nothing heard this long: say so once, keep the session
 	SilentPing     time.Duration // the ping interval while the peer is silent
 	Tick           time.Duration
 	CloseRepeat    int
@@ -83,12 +85,23 @@ type Timing struct {
 
 // DefaultTiming returns the values of docs/PROTOCOL.md section 13.
 //
-// A silent peer is not a lost one: a phone with its screen off stops
-// running, and therefore sending, for minutes. The session keeps its keys
-// and its tunnel while the peer is silent, as WireGuard does, and continues
-// when the peer is back; it ends only when the post-quantum key would be
-// too old anyway (PeerSilence = PSKMaxAge). Until 2026-11-29 PeerSilence was
-// 60 s, which ended every session to a sleeping phone after a minute.
+// Silence is judged differently on the two sides, because only one of them
+// may be a phone that sleeps: the app always joins (or reconnects), and a
+// server always invites (or serves).
+//
+//   - The inviter keeps the session while its peer is silent, as WireGuard
+//     does: a phone with its screen off stops running, and sending, for
+//     minutes. It warns after SilenceWarn, pings less often, and ends only
+//     when the post-quantum key would be too old anyway (PeerSilence =
+//     PSKMaxAge, wall clock). Until 2026-11-29 every session ended after
+//     60 s of silence, so a session to a sleeping phone ended after a minute.
+//   - The joiner counts only the time it was actually running (ticks closer
+//     together than TickGap), so its own sleep never counts. If it has run
+//     for AwakeSilence without hearing anything, the inviter is gone (for
+//     example its SSH window was closed) and the session ends, so the app
+//     can reconnect to the remembered server. Without this rule (the first
+//     version of the fix above) a phone kept such a dead session for 30
+//     minutes.
 func DefaultTiming() Timing {
 	return Timing{
 		Probe:          punch.DefaultTiming(),
@@ -101,6 +114,8 @@ func DefaultTiming() Timing {
 		PSKMaxAge:      30 * time.Minute,
 		PingInterval:   time.Second,
 		PeerSilence:    30 * time.Minute,
+		AwakeSilence:   60 * time.Second,
+		TickGap:        2 * time.Second,
 		SilenceWarn:    60 * time.Second,
 		SilentPing:     25 * time.Second,
 		Tick:           50 * time.Millisecond,
@@ -153,6 +168,7 @@ type Config struct {
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
 	rewriteIn    func(p *mux.Packet)            // tests only: an on-path attacker rewriting incoming control datagrams
+	freeze       func()                         // tests only: called at each tick; blocking in it is this device sleeping
 	afterInstall func(s *Session, epoch uint64) // tests only: called after each install
 	routes       func() []netip.Prefix          // tests only: fake route table
 	addrs        func() []netip.Addr            // tests only: fake interface addresses
@@ -306,7 +322,9 @@ type Session struct {
 	epochStart     time.Time
 	warned         bool
 	lastHeard      time.Time
-	silent         bool // SilenceWarn passed without an authenticated packet; cleared when the peer is back
+	silent         bool          // SilenceWarn passed without an authenticated packet; cleared when the peer is back
+	awakeSilence   time.Duration // silence counted only while this device ran (joiner rule)
+	prevTick       time.Time
 	nextPing       time.Time
 	pingSeq        uint64
 	pongs          uint64
@@ -556,7 +574,7 @@ func (s *Session) setState(st State) {
 
 func (s *Session) lock(p punch.Path, now time.Time) {
 	s.locked, s.path, s.remote = true, p, p.Addr
-	s.lastHeard = now
+	s.lastHeard, s.awakeSilence = now, 0
 	if s.viaRelay() {
 		s.out.OK("No direct path answered, so the connection goes through your relay (it forwards only encrypted packets).")
 	} else {
@@ -569,6 +587,18 @@ func (s *Session) lock(p punch.Path, now time.Time) {
 }
 
 func (s *Session) tick(now time.Time) error {
+	if s.cfg.freeze != nil {
+		s.cfg.freeze() // tests only: this device sleeps (its loop stops)
+	}
+	// The time this device actually ran since the last tick: a longer gap
+	// means it was suspended or frozen, which must not count as the peer's
+	// silence (see DefaultTiming).
+	if !s.prevTick.IsZero() {
+		if gap := wallSince(now, s.prevTick); gap > 0 && gap <= s.t.TickGap {
+			s.awakeSilence += gap
+		}
+	}
+	s.prevTick = now
 	s.bindTick(now)
 	if s.state == StateFindingPath && s.order.on {
 		if err := s.orderTick(now); err != nil {
@@ -648,6 +678,15 @@ func (s *Session) tick(now time.Time) error {
 	if silence > s.t.PeerSilence {
 		return ui.ConnectionLost
 	}
+	if !s.peer.Inviter {
+		// The joiner (a phone, or a desktop that connected to a server): its
+		// own sleep does not count, so silence while it ran means the
+		// inviter is gone (DefaultTiming).
+		if s.locked && s.t.AwakeSilence > 0 && s.awakeSilence > s.t.AwakeSilence {
+			return ui.ConnectionLostAwake
+		}
+		return nil
+	}
 	if s.state == StateConnected && s.t.SilenceWarn > 0 && silence > s.t.SilenceWarn && !s.silent {
 		s.silent = true
 		s.out.Warn("Nothing heard from the other device for %s (a phone with its screen off sends nothing). The session stays up and continues when it is back; it ends if it stays silent for %s.",
@@ -658,7 +697,7 @@ func (s *Session) tick(now time.Time) error {
 
 // heard records an authenticated packet from the peer.
 func (s *Session) heard(now time.Time) {
-	s.lastHeard = now
+	s.lastHeard, s.awakeSilence = now, 0
 	if s.silent {
 		s.silent = false
 		s.out.OK("The other device is back.")

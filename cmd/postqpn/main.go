@@ -100,6 +100,18 @@ func main() {
 	os.Exit(int(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr)))
 }
 
+// stopSignals end a session cleanly, as Ctrl+C does: the peer gets CLOSE, and
+// routes, DNS rule and keys are undone. SIGTERM is a service stop, and on
+// Windows closing the window (run.bat). SIGHUP is closing the terminal of an
+// SSH session (PuTTY): without it, the process was killed outright, the peer
+// heard nothing, and a phone kept a dead session (2026-11-29).
+var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+
+// stopContext is cancelled by the first of stopSignals.
+func stopContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), stopSignals...)
+}
+
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
@@ -124,9 +136,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) ui.Code {
 		defer func() { fmt.Fprintf(rw, "\n(report ends)\n") }()
 	}
 	out := ui.NewPrinter(stdout)
-	// SIGTERM too: a service stop, and on Windows closing the window (run.bat),
-	// so the session still ends cleanly (routes, DNS rule, keys).
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := stopContext()
 	defer stop()
 
 	var err error

@@ -220,6 +220,11 @@ var (
 		Do:   "Check both devices' internet connection, then connect again (a remembered device: postqpn connect; otherwise a new invite).",
 		Code: CodeLost,
 	}
+	ConnectionLostAwake = &Problem{
+		What: "The connection to the other device was lost: nothing heard from it for a minute while this device was running. Its session has probably ended (for example, the window where it ran was closed).",
+		Do:   "Connect again: a remembered server answers through postqpn serve (postqpn connect, or the app's Connect button; the app reconnects by itself); otherwise make a new invite.",
+		Code: CodeLost,
+	}
 	NoSTUNAnswer = &Problem{
 		What: "No STUN server answered. This network may block UDP, or this device is offline.",
 		Do:   "Check your internet connection. On a strict network (office, hotel), try another one. You can name a different server with --stun host:port.",
