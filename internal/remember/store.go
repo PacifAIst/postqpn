@@ -20,30 +20,84 @@ import (
 // devices/ on a server. Writes go to a temporary file first, then replace
 // the old file, so a crash never leaves half a record.
 
+// Key updates (PROTOCOL.md 8.7). After every reconnect both sides derive
+// the next key from the one used, but neither side can know that the other
+// has derived it too: the session that would tell may end at any moment.
+// So neither side drops a key the other may still use:
+//
+//   - the client keeps the key the server last confirmed (Key) next to the
+//     new one (Next), tries Next first and falls back to Key; the server's
+//     answer under Next confirms it;
+//   - the server keeps its confirmed key (Cur) and every successor that a
+//     session derived from it (Next), because a device and a copy of its
+//     record may both reconnect with Cur and each derive a different one;
+//     the first successor that a RESUME uses becomes Cur, and every other
+//     key is retired.
+//
+// Retired keys are kept (MaxRetired) only to recognise, and report, a copy
+// of an old record.
+
 // Server is a client's record of a remembered server.
 type Server struct {
 	ID      ID             `json:"id"`
-	Key     Key            `json:"key"`
-	Addr    netip.AddrPort `json:"addr"` // the server's address and its reconnect port
-	Exit    bool           `json:"exit"` // send all traffic through it (as at the pairing)
+	Key     Key            `json:"key"`            // the key the server last confirmed
+	Next    *Key           `json:"next,omitempty"` // derived at the last reconnect, until the server confirms it
+	Addr    netip.AddrPort `json:"addr"`           // the server's address and its reconnect port
+	Exit    bool           `json:"exit"`           // send all traffic through it (as at the pairing)
 	Created time.Time      `json:"created"`
 }
 
 // Name is how the user refers to a remembered server: its address.
 func (s *Server) Name() string { return s.Addr.Addr().String() }
 
+// Keys returns the keys to try, in order: the unconfirmed next key, then
+// the confirmed one.
+func (s *Server) Keys() []Key {
+	if s.Next != nil {
+		return []Key{*s.Next, s.Key}
+	}
+	return []Key{s.Key}
+}
+
+// Confirm records that the server answered a RESUME made with used: an
+// answer under the next key confirms it; an answer under the confirmed key
+// means the server never derived the next one, which is dropped.
+func (s *Server) Confirm(used Key) {
+	if s.Next != nil && *s.Next == used {
+		s.Key = used
+	}
+	s.Next = nil
+}
+
+// Advance stores the key derived at this session's first epoch, without
+// dropping the confirmed one.
+func (s *Server) Advance(next Key) { s.Next = &next }
+
 // Device is a server's record of a remembered device.
 type Device struct {
 	ID       ID        `json:"id"`
 	Cur      Key       `json:"cur"`               // the key the device last confirmed
-	Pending  *Key      `json:"pending,omitempty"` // the next key, until the device uses it
+	Next     []Key     `json:"next,omitempty"`    // successors of Cur the device may hold, newest last
 	Retired  []Key     `json:"retired,omitempty"` // keys replaced since, newest last: kept only to recognise a copy
+	Pending  *Key      `json:"pending,omitempty"` // records from before 2026-11-29 (one successor): read into Next
 	Created  time.Time `json:"created"`
 	LastSeen time.Time `json:"last_seen"`
 }
 
-// MaxRetired bounds how many replaced keys a device record remembers.
-const MaxRetired = 8
+// MaxRetired bounds how many replaced keys a device record remembers, and
+// MaxNext how many unconfirmed successors.
+const (
+	MaxRetired = 8
+	MaxNext    = 4
+)
+
+// migrate reads a record from before 2026-11-29 (one pending key).
+func (d *Device) migrate() {
+	if d.Pending != nil {
+		d.Next = append(d.Next, *d.Pending)
+		d.Pending = nil
+	}
+}
 
 // KeyState says which of a device's keys a RESUME's tag belongs to.
 type KeyState int
@@ -185,6 +239,7 @@ func LoadDevice(dir string, id ID) (*Device, error) {
 	if err := json.Unmarshal(b, &d); err != nil {
 		return nil, err
 	}
+	d.migrate()
 	return &d, nil
 }
 
@@ -194,6 +249,7 @@ func Devices(dir string) ([]*Device, error) {
 	err := each(filepath.Join(dir, "devices"), func(b []byte) {
 		var d Device
 		if json.Unmarshal(b, &d) == nil {
+			d.migrate()
 			out = append(out, &d)
 		}
 	})
@@ -251,26 +307,48 @@ func Forget(dir, what string) (int, error) {
 	return n, nil
 }
 
-// Keys returns the keys a RESUME from this device may use: the pending one
-// first (the device saved it), then the confirmed one (it could not).
+// Keys returns the keys a RESUME from this device may use: the successors,
+// newest first, then the confirmed key (the device may not have derived a
+// successor, or a copy of its record may have derived another).
 func (d *Device) Keys() []*Key {
-	if d.Pending != nil {
-		return []*Key{d.Pending, &d.Cur}
+	out := make([]*Key, 0, len(d.Next)+1)
+	for i := len(d.Next) - 1; i >= 0; i-- {
+		out = append(out, &d.Next[i])
 	}
-	return []*Key{&d.Cur}
+	return append(out, &d.Cur)
 }
 
-// Promote records which key a RESUME used. The pending key, once used,
-// becomes the confirmed one and the old key stops working: a copy of an
-// older record is refused from then on.
+// Promote records which key a RESUME used. A successor, once used, becomes
+// the confirmed key; the old confirmed key and every other successor are
+// retired, so a copy of an older record is refused (and recognised) from
+// then on. Using the confirmed key changes nothing.
 func (d *Device) Promote(used *Key) {
-	if d.Pending != nil && *d.Pending == *used {
-		d.retire(d.Cur)
-		d.Cur, d.Pending = *used, nil
+	for _, n := range d.Next {
+		if n == *used {
+			d.retire(d.Cur)
+			for _, o := range d.Next {
+				if o != *used {
+					d.retire(o)
+				}
+			}
+			d.Cur, d.Next = *used, nil
+			return
+		}
 	}
 }
 
-// Ratchet stores the key that the device will use next time (Next of the
-// key it used this time). The confirmed key stays valid until the device
-// uses the new one, in case the device could not save it.
-func (d *Device) Ratchet(next Key) { d.Pending = &next }
+// Ratchet adds the successor that a session derived from the key it used
+// (Next of that key). Earlier successors stay valid: the device may hold
+// one of them, and this session may have been a copy's.
+func (d *Device) Ratchet(next Key) {
+	for _, n := range d.Next {
+		if n == next {
+			return
+		}
+	}
+	d.Next = append(d.Next, next)
+	if len(d.Next) > MaxNext {
+		d.retire(d.Next[0])
+		d.Next = d.Next[1:]
+	}
+}

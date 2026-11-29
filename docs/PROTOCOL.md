@@ -677,15 +677,40 @@ round 0 of the pump at once, the overlay, WireGuard, the exit node if the
 server offers it (`postqpn serve --offer-exit`) and the client wanted it.
 There is no new safety number: the stored key authenticates both sides.
 
-**Key update.** When a reconnected session installs epoch 1, both sides
-compute `K_next = Expand(Extract(salt = K_dev, ikm = wgpsk_1), "postqpn v1
-remember next", 32)`. The client replaces its key with `K_next`. The server
-keeps `K_dev` as the confirmed key and `K_next` as pending, and accepts
-either; once a RESUME uses the pending key, it becomes the confirmed key
-and the old one stops working. A copy of an old client record therefore
-works only until the real device reconnects; after that its RESUME is
-refused and the server reports it. `postqpn forget` deletes a record on
-either side.
+**Key update (revised 2026-11-29).** When a reconnected session installs
+epoch 1, each side computes `K_next = Expand(Extract(salt = K, ikm =
+wgpsk_1), "postqpn v1 remember next", 32)` from the key `K` this reconnect
+used. Neither side can know that the other has done the same: the two
+install half a round trip apart (9.7), and the session may end in between.
+So neither drops a key the other may still use:
+
+- **Client.** It keeps its confirmed key and stores `K_next` beside it,
+  unconfirmed. The next reconnect sends RESUMEs under `K_next` only for 3 s,
+  then alternates with the confirmed key. An answer under `K_next` confirms
+  it; an answer under the confirmed key means the server never derived
+  `K_next`, which is dropped.
+- **Server.** It keeps its confirmed key and every successor that a session
+  derived from it (at most 4): a device and a copy of its record may both
+  reconnect with the confirmed key and each derive a different successor.
+  The first successor that a RESUME uses becomes the confirmed key, and the
+  old confirmed key and every other successor are **retired** (the last 8
+  are kept, only to recognise and report them, above).
+
+Before this revision the client replaced its key at once and the server
+kept a single pending key, so a session lost in that half round trip (when
+the client is the pump responder) locked the device out, and a copy of the
+record that reconnected first overwrote the device's pending key. Records
+written before the revision load with their pending key as a successor.
+
+A copy of an old client record therefore works only until the real device
+has reconnected with a newer key; from then on its RESUME is refused and
+the server reports it. A copy of the *current* record is indistinguishable
+from the device until one of them moves on; whichever then uses a retired
+key is refused and reported, so the owner learns that the record was copied.
+`postqpn forget` deletes a record on either side. Tests:
+`TestRememberLostWindowNoLockout` (session level: the client as R, everything
+it sends after its epoch-1 install lost), `TestDeviceThiefCannotLockOutDevice`,
+`TestServerRecordFallback`, `TestDeviceMigratesPendingRecord`.
 
 ## 9. Post-quantum PSK pump
 

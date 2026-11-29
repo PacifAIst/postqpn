@@ -144,8 +144,8 @@ func TestDeviceClassify(t *testing.T) {
 	}
 }
 
-// TestDeviceRatchet: the server accepts the pending key and the confirmed
-// one; once the pending key is used, the old one is gone.
+// TestDeviceRatchet: the server accepts the successor and the confirmed
+// key; once the successor is used, the old one is gone.
 func TestDeviceRatchet(t *testing.T) {
 	id, k := keys(t)
 	d := &Device{ID: id, Cur: k}
@@ -155,15 +155,89 @@ func TestDeviceRatchet(t *testing.T) {
 	n := Next(&k, &Key{7})
 	d.Ratchet(n)
 	if ks := d.Keys(); len(ks) != 2 || *ks[0] != n || *ks[1] != k {
-		t.Fatal("pending first, then the confirmed key")
+		t.Fatal("the successor first, then the confirmed key")
 	}
 	d.Promote(&k) // the device could not save n: nothing changes
-	if d.Pending == nil || d.Cur != k {
-		t.Fatal("using the confirmed key must keep the pending one")
+	if len(d.Next) != 1 || d.Cur != k {
+		t.Fatal("using the confirmed key must keep the successor")
 	}
 	d.Promote(&n)
 	if ks := d.Keys(); len(ks) != 1 || *ks[0] != n {
-		t.Fatal("after the pending key is used, the old key must stop working")
+		t.Fatal("after the successor is used, the old key must stop working")
+	}
+	for i := 0; i < MaxNext+2; i++ {
+		d.Ratchet(Key{byte(100 + i)})
+	}
+	if len(d.Next) != MaxNext {
+		t.Fatalf("%d successors kept, want at most %d", len(d.Next), MaxNext)
+	}
+}
+
+// TestDeviceThiefCannotLockOutDevice: the device reconnected once and holds
+// the successor K1; a thief with a copy of the older record (K0) reconnects
+// first and its session derives another successor. Before the fix the
+// server kept one pending key, so the thief's replaced K1 and the device was
+// locked out. Now both successors stay valid until one is used; when the
+// device uses K1, the thief's successor is retired and recognised.
+func TestDeviceThiefCannotLockOutDevice(t *testing.T) {
+	id, k0 := keys(t)
+	d := &Device{ID: id, Cur: k0}
+	k1 := Next(&k0, &Key{1}) // the device's reconnect
+	d.Ratchet(k1)
+	if _, st := d.Classify(TagOf(&k0)); st != KeyCurrent {
+		t.Fatal("the thief's copy (K0) is still the confirmed key")
+	}
+	d.Promote(&k0)
+	kt := Next(&k0, &Key{2}) // the thief's session
+	d.Ratchet(kt)
+	got, st := d.Classify(TagOf(&k1))
+	if st != KeyCurrent || *got != k1 {
+		t.Fatal("the device's key K1 was dropped: the device is locked out")
+	}
+	d.Promote(&k1)
+	if _, st := d.Classify(TagOf(&kt)); st != KeyRetired {
+		t.Fatal("after the device reconnects, the thief's successor must be retired (and reported)")
+	}
+	if _, st := d.Classify(TagOf(&k0)); st != KeyRetired {
+		t.Fatal("K0 must be retired")
+	}
+}
+
+// TestServerRecordFallback: the client keeps the confirmed key next to the
+// new one; an answer under the new key confirms it, an answer under the old
+// key drops it. Before the fix the client replaced its key at once, so a
+// server that never derived the new key could no longer be reached.
+func TestServerRecordFallback(t *testing.T) {
+	_, k0 := keys(t)
+	k1 := Next(&k0, &Key{1})
+	s := &Server{Key: k0}
+	s.Advance(k1)
+	if ks := s.Keys(); len(ks) != 2 || ks[0] != k1 || ks[1] != k0 {
+		t.Fatalf("keys to try: %v", ks)
+	}
+	s.Confirm(k0) // the server never derived k1
+	if s.Key != k0 || s.Next != nil {
+		t.Fatal("an answer under the confirmed key must keep it and drop the unconfirmed one")
+	}
+	s.Advance(k1)
+	s.Confirm(k1)
+	if s.Key != k1 || s.Next != nil {
+		t.Fatal("an answer under the new key must confirm it")
+	}
+}
+
+// TestDeviceMigratesPendingRecord: a record written before 2026-11-29 (one
+// "pending" key) loads with that key as a successor.
+func TestDeviceMigratesPendingRecord(t *testing.T) {
+	dir := t.TempDir()
+	id, k := keys(t)
+	n := Next(&k, &Key{3})
+	if err := SaveDevice(dir, &Device{ID: id, Cur: k, Pending: &n}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := LoadDevice(dir, id)
+	if err != nil || d == nil || d.Pending != nil || len(d.Next) != 1 || d.Next[0] != n {
+		t.Fatalf("migrated record: %+v %v", d, err)
 	}
 }
 

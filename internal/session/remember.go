@@ -96,9 +96,13 @@ func (s *Session) maybeRemember(now time.Time) {
 	s.out.OK("This server is remembered (%s). Next time, connect without codes: postqpn connect. To remove it: postqpn forget %s", srv.Name(), srv.Name())
 }
 
-// ratchetRemembered replaces the stored key after a reconnect's first
-// epoch, on both sides, so a copy of the old record stops working once
-// this device reconnects again.
+// ratchetRemembered derives the next key after a reconnect's first epoch,
+// on both sides, so a copy of the old record stops working once this
+// device reconnects again. Neither side drops a key the other may still use
+// (remember/store.go): the client keeps its confirmed key beside the new
+// one, and the server adds the new one to the successors it accepts. So a
+// session that ends half a round trip after one side installed epoch 1 can
+// no longer lock the device out.
 func (s *Session) ratchetRemembered(now time.Time) {
 	r := s.cfg.Resume
 	next := remember.Next(&r.Key, &s.curWG)
@@ -106,7 +110,7 @@ func (s *Session) ratchetRemembered(now time.Time) {
 	var err error
 	switch {
 	case r.Server != nil:
-		r.Server.Key = next
+		r.Server.Advance(next)
 		err = remember.SaveServer(r.Dir, r.Server)
 	case r.Device != nil:
 		r.mu.Lock()
@@ -159,17 +163,26 @@ func RunConnect(ctx context.Context, o FlowOptions, name string) error {
 	if err != nil {
 		return ui.Internal("creating a WireGuard key")
 	}
-	req, err := remember.SealResume(&srv.Key, time.Now(), pub)
-	if err != nil {
-		return ui.Internal("building the reconnect request")
+	var atts []resumeAttempt
+	for _, k := range srv.Keys() {
+		req, err := remember.SealResume(&k, time.Now(), pub)
+		if err != nil {
+			return ui.Internal("building the reconnect request")
+		}
+		atts = append(atts, resumeAttempt{key: k, req: req})
 	}
 	o.Out.Wait("Reconnecting to %s…", srv.Name())
-	resp, err := awaitResumed(ctx, o, m.WriteTo, m.Control(), &srv.Key, req, srv.Addr)
+	used, resp, err := awaitResumed(ctx, o, m.WriteTo, m.Control(), atts, srv.Addr)
 	if err != nil {
 		return err
 	}
+	key, req := atts[used].key, atts[used].req
+	srv.Confirm(key)
+	if err := remember.SaveServer(dir, srv); err != nil {
+		o.Out.Warn("Could not update the remembered record (%v).", err)
+	}
 	o.Out.OK("The server knows this device: starting a new session (no codes needed).")
-	psk0, th0 := remember.SessionKeys(&srv.Key, req, resp)
+	psk0, th0 := remember.SessionKeys(&key, req, resp)
 	peer := Peer{
 		PSK0: psk0, TH0: th0, OwnWG: pub, PeerWG: resp.WG, OwnWGPriv: [32]byte(priv.Bytes()),
 		PeerCandidates: []bundle.Candidate{{Kind: bundle.CandPublic, Addr: netip.AddrPortFrom(srv.Addr.Addr(), resp.Port)}},
@@ -179,7 +192,10 @@ func RunConnect(ctx context.Context, o FlowOptions, name string) error {
 	cfg := o.sessionConfig(m, tunOpts)
 	cfg.WantExit = cfg.WantExit || srv.Exit
 	cfg.Remember = false
-	cfg.Resume = &ResumeState{Dir: dir, Key: srv.Key, Server: srv}
+	cfg.Resume = &ResumeState{Dir: dir, Key: key, Server: srv}
+	if testConnectConfig != nil {
+		testConnectConfig(&cfg)
+	}
 	s, err := New(cfg, peer)
 	if err != nil {
 		var p *ui.Problem
@@ -212,34 +228,65 @@ func noRememberedServer(all []*remember.Server, name string) *ui.Problem {
 	return &ui.Problem{What: what, Do: "Name one: postqpn connect " + names[0], Code: ui.CodeUsage}
 }
 
-// resumeTimeout is how long connect waits for the server's answer.
-var resumeTimeout = 10 * time.Second
+// resumeTimeout is how long connect waits for the server's answer, and
+// resumeFallback how long it tries only the unconfirmed next key before it
+// also tries the confirmed one.
+var (
+	resumeTimeout  = 10 * time.Second
+	resumeFallback = 3 * time.Second
+)
 
-// awaitResumed sends the RESUME every second and waits up to
-// resumeTimeout for the server's answer.
-func awaitResumed(ctx context.Context, o FlowOptions, write func([]byte, netip.AddrPort) error, in <-chan mux.Packet, k *remember.Key, req *remember.Resume, to netip.AddrPort) (*remember.Resumed, error) {
+// testConnectConfig lets tests add hooks (dropOut, afterInstall) to a
+// reconnected client's session. Nil in the product.
+var testConnectConfig func(*Config)
+
+// resumeAttempt is one RESUME, made with one of the client's keys.
+type resumeAttempt struct {
+	key remember.Key
+	req *remember.Resume
+}
+
+// awaitResumed sends a RESUME every second and waits up to resumeTimeout
+// for the server's answer to any of them. With two keys (the unconfirmed
+// next key first), it sends only the first for resumeFallback, which is
+// enough when the server knows it, and then alternates, so a server that
+// never derived the next key still answers under the confirmed one. It
+// returns which attempt was answered.
+func awaitResumed(ctx context.Context, o FlowOptions, write func([]byte, netip.AddrPort) error, in <-chan mux.Packet, atts []resumeAttempt, to netip.AddrPort) (int, *remember.Resumed, error) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	deadline := time.After(resumeTimeout)
-	_ = write(req.Frame(), to)
+	start := time.Now()
+	alt := 0
+	send := func() {
+		i := 0
+		if len(atts) > 1 && time.Since(start) >= resumeFallback {
+			i = 1 - alt%2 // the confirmed key first, then alternate
+			alt++
+		}
+		_ = write(atts[i].req.Frame(), to)
+	}
+	send()
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, ui.Interrupted
+			return 0, nil, ui.Interrupted
 		case <-deadline:
-			return nil, &ui.Problem{
+			return 0, nil, &ui.Problem{
 				What: fmt.Sprintf("The remembered server (%s) did not answer.", to),
 				Do:   fmt.Sprintf("Check that `postqpn serve` runs there and that UDP port %d is open in its firewall. If the server forgot this device, pair again with an invite.", to.Port()),
 				Code: ui.CodeNoPath,
 			}
 		case <-tick.C:
-			_ = write(req.Frame(), to)
+			send()
 		case p := <-in:
 			if !remember.IsResumed(p.Data) {
 				continue
 			}
-			if resp, err := remember.OpenResumed(k, req, p.Data); err == nil {
-				return resp, nil
+			for i := range atts {
+				if resp, err := remember.OpenResumed(&atts[i].key, atts[i].req, p.Data); err == nil {
+					return i, resp, nil
+				}
 			}
 		}
 	}

@@ -8,9 +8,11 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/PacifAIst/postqpn/internal/pqkex"
 	"github.com/PacifAIst/postqpn/internal/remember"
 	"github.com/PacifAIst/postqpn/internal/ui"
 )
@@ -109,7 +111,7 @@ func TestRememberReconnect(t *testing.T) {
 		err := RunConnect(context.Background(), o, "")
 		return out.String(), err
 	}
-	keys := []remember.Key{first.Key}
+	next := []remember.Key{first.Key} // the client's new key after each reconnect
 	for i := 1; i <= 2; i++ {
 		out, err := connect(dirB)
 		if err != nil {
@@ -119,19 +121,22 @@ func TestRememberReconnect(t *testing.T) {
 			t.Fatalf("reconnect %d:\n%s", i, out)
 		}
 		s, _, _ := remember.FindServer(dirB, "")
-		if s.Key == keys[len(keys)-1] {
-			t.Fatalf("reconnect %d: the client's key did not change", i)
+		if s.Next == nil || *s.Next == next[len(next)-1] {
+			t.Fatalf("reconnect %d: the client derived no new key", i)
 		}
-		keys = append(keys, s.Key)
-		time.Sleep(200 * time.Millisecond) // the server's session ends and saves its pending key
+		if s.Key != next[len(next)-1] {
+			t.Fatalf("reconnect %d: the key this reconnect used is not the client's confirmed key", i)
+		}
+		next = append(next, *s.Next)
+		time.Sleep(200 * time.Millisecond) // the server's session ends and saves its successor
 		d, _ := remember.LoadDevice(dirA, first.ID)
-		if d.Pending == nil || *d.Pending != s.Key {
-			t.Fatalf("reconnect %d: the server's pending key is not the client's new key", i)
+		if k, st := d.Classify(remember.TagOf(s.Next)); st != remember.KeyCurrent || *k != *s.Next {
+			t.Fatalf("reconnect %d: the server does not accept the client's new key", i)
 		}
 	}
 	d, _ := remember.LoadDevice(dirA, first.ID)
-	if d.Cur != keys[1] {
-		t.Fatal("after the second reconnect, the key of the first one must be the confirmed key")
+	if d.Cur != next[1] {
+		t.Fatal("after the second reconnect, the key derived at the first one must be the confirmed key")
 	}
 
 	// A copy of the first record (its key replaced twice since) is refused.
@@ -149,6 +154,92 @@ func TestRememberReconnect(t *testing.T) {
 	}
 	if !strings.Contains(outS.String(), "do not open: an old copy") {
 		t.Fatalf("the server did not report the old copy:\n%s", outS.String())
+	}
+}
+
+// TestRememberLostWindowNoLockout reproduces the lockout found while
+// preparing the paper: when the reconnecting client is the pump responder
+// R, it installs epoch 1, and derives its next key, half a round trip
+// before the server. Here everything the client sends from that moment on
+// is lost (PUMP_DONE included), so the server never installs epoch 1 and
+// never derives the key. Before the fix the client had already replaced
+// its key and every later reconnect went unanswered. Now it keeps the
+// confirmed key beside the new one and falls back to it.
+func TestRememberLostWindowNoLockout(t *testing.T) {
+	dirA, dirB := t.TempDir(), t.TempDir()
+	rememberPair(t, dirA, dirB, true, true)
+	ss, _ := remember.Servers(dirB)
+	port := freeUDPPort(t)
+	ss[0].Addr = netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), port)
+	if err := remember.SaveServer(dirB, ss[0]); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var outS syncBuffer
+	served := make(chan error, 1)
+	go func() {
+		served <- RunServe(ctx, ServeOptions{Flow: memFlow(ui.NewPrinter(&outS), dirA), Port: port, Dir: dirA})
+	}()
+	defer func() {
+		cancel()
+		<-served
+	}()
+	time.Sleep(100 * time.Millisecond)
+
+	var drop, lost atomic.Bool
+	testConnectConfig = func(c *Config) {
+		c.dropOut = func([]byte) bool { return drop.Load() }
+		c.afterInstall = func(s *Session, epoch uint64) {
+			if epoch == 1 && s.pump.Role() == pqkex.Responder {
+				drop.Store(true) // from here on, nothing the client sends arrives
+				lost.Store(true)
+			}
+		}
+	}
+	defer func() { testConnectConfig = nil }()
+	connect := func(timeout time.Duration) (string, error) {
+		var out syncBuffer
+		o := memFlow(ui.NewPrinter(&out), dirB)
+		o.ExitAfter = 3
+		c, stop := context.WithTimeout(context.Background(), timeout)
+		defer stop()
+		err := RunConnect(c, o, "")
+		return out.String(), err
+	}
+	// The pump roles follow from fresh WireGuard keys: reconnect until the
+	// client is R (each attempt as I is an ordinary, complete reconnect).
+	for i := 0; i < 16 && !lost.Load(); i++ {
+		drop.Store(false)
+		if out, err := connect(4 * time.Second); err != nil && !lost.Load() {
+			t.Fatalf("reconnect %d: %v\n%s\nserver:\n%s", i, err, out, outS.String())
+		}
+	}
+	if !lost.Load() {
+		t.Fatal("the client was never the pump responder in 16 reconnects")
+	}
+	testConnectConfig = nil
+	drop.Store(false)
+	s, _, _ := remember.FindServer(dirB, "")
+	d, _ := remember.LoadDevice(dirA, s.ID)
+	if s.Next == nil {
+		t.Fatal("the client did not derive its next key")
+	}
+	if _, st := d.Classify(remember.TagOf(s.Next)); st != remember.KeyUnknown {
+		t.Fatal("the server derived the client's next key although it never installed epoch 1")
+	}
+
+	out, err := connect(15 * time.Second)
+	if err != nil {
+		t.Fatalf("after the lost window the device is locked out: %v\n%s\nserver:\n%s", err, out, outS.String())
+	}
+	s, _, _ = remember.FindServer(dirB, "")
+	time.Sleep(200 * time.Millisecond)
+	d, _ = remember.LoadDevice(dirA, s.ID)
+	if s.Key != d.Cur || s.Next == nil {
+		t.Fatal("after the fallback the client's confirmed key must be the server's, with a new successor")
+	}
+	if _, st := d.Classify(remember.TagOf(s.Next)); st != remember.KeyCurrent {
+		t.Fatal("the server does not accept the new successor")
 	}
 }
 
