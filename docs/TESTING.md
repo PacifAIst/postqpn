@@ -811,19 +811,24 @@ Two more, found later by CI (2026-11-23/24):
 Regression tests: `TestStartupGap`, `TestStartupInterfaceFlap` (2 s limit),
 the two timings in `TestRealInterface`, and the two tests above.
 
-### Costs (2026-11-28)
+### Costs (re-measured 2026-11-29 on f3ea9a3, the code with the fixes of that day)
 
 Intel Core i7-10870H (16 threads), go1.27.4. Windows 10 natively; Linux as
 the same test binaries cross-compiled (`GOOS=linux`) and run under WSL2
-(kernel 6.6).
+(kernel 6.6). The fixes of 2026-11-29 changed no message size (the RESUME
+tag replaced the 16-byte id), so the byte counts are unchanged; the times
+differ from the first run (2026-11-28, d53d85d) by run-to-run noise only.
 
 | Measure | Windows | Linux (WSL2) |
 |---|---|---|
-| `BenchmarkPumpRound`: one full round, both peers, sealing, fragments, replay checks | 0.49 ms | 0.51 ms |
-| X-Wing key generation / encapsulation / decapsulation | 107 / 145 / 115 µs | 114 / 159 / 124 µs |
+| `BenchmarkPumpRound`: one full round, both peers, sealing, fragments, replay checks | 0.46 ms | 0.49 ms |
+| X-Wing key generation / encapsulation / decapsulation | 110 / 156 / 123 µs | 112 / 155 / 137 µs |
 | Datagram bytes per round (UDP payload, 5 datagrams) | 2622 B | 2622 B |
-| Throughput on the mux (3 × 4 s, 1400-byte packets; median) | 646 Mbit/s (644–652) | 2895 Mbit/s (2809–3027) |
-| Throughput on wireguard-go's default bind (same) | 739 Mbit/s (738–750) | 1944 Mbit/s (1908–1988) |
+| Throughput on the mux (3 × 4 s, 1400-byte packets; median) | 626 Mbit/s (532–632) | 2734 Mbit/s (2506–2888) |
+| Throughput on wireguard-go's default bind (same) | 705 Mbit/s (681–715) | 1867 Mbit/s (1831–2004) |
+
+First run (d53d85d), for comparison: 0.49 / 0.51 ms; 107 / 145 / 115 and
+114 / 159 / 124 µs; 646 vs 739 Mbit/s; 2895 vs 1944 Mbit/s.
 
 With IPv4 and UDP headers a round is 2762 bytes, so at one round per 120 s
 the pump costs about 23 B/s, 2.0 MB per day. The throughput test isolates

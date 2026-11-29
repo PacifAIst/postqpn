@@ -819,3 +819,28 @@ Implementation-level choices:
   deploy.sh/run.sh, the APK), the guides' easy way, a table of the files
   in the download, troubleshooting for the scripts and for another app's
   Always-on VPN. Downloads kept 90 days.
+- **2026-11-29, five fixes from the pre-submission review** (owner: fix
+  all five before the paper's final version). Each has a test that fails
+  without it (checked by restoring the old behaviour):
+  1. Exit-client roaming (b914a1f): a desktop exit client moved its pin to
+     the source of any authenticated packet, so an on-path attacker could
+     choose which address bypassed the tunnel; now only announced
+     addresses (PROTOCOL 7.5). `TestExitRoamingSourceRewriteAttack`.
+  2. Record identifier (c9b17f4): RESUME carried the record's fixed id;
+     now a tag derived from the current key (PROTOCOL 8.7; wire change,
+     same size). Reports only for authentic messages under retired keys.
+     `TestResumeHidesDeviceID`.
+  3. Remembered-device lockout (45e29ad): the client keeps its confirmed
+     key beside the new one and falls back; the server keeps every
+     successor. `TestRememberLostWindowNoLockout` (end to end),
+     `TestDeviceThiefCannotLockOutDevice`. Old records migrate on load.
+  4. Fuzzing the reconnect port (66586ec): `FuzzResume`, 5 min 30 s, 24.0
+     million executions, no crash; in CI.
+  5. Android 60-second disconnect (f3ea9a3): PeerSilence was 60 s, so a
+     sleeping phone's session ended after a minute; now a warning at 60 s,
+     pings every 25 s while silent, the end after 30 minutes (the key's
+     maximum age), wall-clock ages. `TestDefaultTimingToleratesSleep`,
+     `TestSessionSurvivesPeerSleep`.
+  The RESUME format changed, so both sides of a remembered pairing need
+  the new builds; old records load as they are. Benchmarks re-run on
+  f3ea9a3 (TESTING.md "Costs"): sizes unchanged, times within noise.
