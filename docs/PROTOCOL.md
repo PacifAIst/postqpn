@@ -401,6 +401,20 @@ counter higher than any seen before in that key set, it switches its remote
 endpoint to that address (the same rule WireGuard uses). This follows NAT
 rebinding without a new pairing.
 
+**Exception, the desktop exit client (2026-11-29).** Its host route for the
+peer (section 9.8) follows the remote endpoint, and the outer source address
+of a datagram is not authenticated: an on-path attacker who rewrote it would
+choose which address bypasses the tunnel. So a desktop exit client follows
+the peer only to a new port of the current address, or to an address the
+peer **announced**: a candidate in the authenticated pairing bundles, the
+pairing's relay, or, for a remembered device (8.7), the server address it
+dialled with the port from the authenticated RESUMED. Packets from any other
+address are processed but not followed (counted, one warning). The pin is
+set only if the locked path is at an announced address; otherwise the exit
+client sets no routes and ends (exit 11). Other sessions roam as before:
+without a pin, a rewritten address can only misdirect ciphertext. Test:
+`TestExitRoamingSourceRewriteAttack`. No wire change.
+
 ### 7.6 Message types
 
 | Type | Name | Direction | Key epoch | Body | Body size | Datagram |

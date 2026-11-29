@@ -7,8 +7,13 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
+	"github.com/PacifAIst/postqpn/internal/bundle"
+	"github.com/PacifAIst/postqpn/internal/ctrl"
+	"github.com/PacifAIst/postqpn/internal/mux"
+	"github.com/PacifAIst/postqpn/internal/overlay"
 	"github.com/PacifAIst/postqpn/internal/ui"
 )
 
@@ -116,6 +121,109 @@ func TestExitClientRoaming(t *testing.T) {
 	s := &Session{out: ui.NewPrinter(&out), allRoutes: fr, remote: netip.MustParseAddrPort("203.0.113.9:4500")}
 	s.repinExit()
 	if len(fr.pinned) != 1 || fr.pinned[0] != netip.MustParseAddr("203.0.113.9") {
+		t.Fatalf("pinned %v", fr.pinned)
+	}
+}
+
+// TestExitRoamingSourceRewriteAttack simulates an on-path attacker on the
+// exit client's network: once B's routes are in place, it rewrites the
+// outer source address of one authenticated packet from the exit (a PING) to
+// an address of its choice. The packet still authenticates, because the
+// outer address is not covered by the AEAD. Before the fix, B followed the
+// "roaming" peer and moved its pin to that address, so B's own traffic to it
+// would have bypassed the tunnel. Now B neither pins nor follows it, warns
+// once, and keeps using the exit's real address.
+func TestExitRoamingSourceRewriteAttack(t *testing.T) {
+	fe, fr := &fakeExit{}, &fakeRouter{}
+	ta := &TunnelOptions{Dev: newMemTUN(), Name: "a", StartExit: fe.start}
+	tb := &TunnelOptions{Dev: newMemTUN(), Name: "b", RouteAll: fr.route}
+	attacker := netip.MustParseAddr("198.51.100.66")
+	var rewritten atomic.Bool
+	rewrite := func(p *mux.Packet) {
+		fr.mu.Lock()
+		routed := len(fr.pinned) > 0
+		fr.mu.Unlock()
+		if routed && len(p.Data) > 0 && p.Data[0] == ctrl.TypePing && rewritten.CompareAndSwap(false, true) {
+			p.From = netip.AddrPortFrom(attacker, p.From.Port())
+		}
+	}
+	var outA, outB syncBuffer
+	done := func(s Snapshot) bool { return s.Tunnel == "up" && s.Pongs >= 8 }
+	sa, sb := pairInProcess(t, SelftestTiming(),
+		Config{Until: done, Tunnel: ta, OfferExit: true, Out: ui.NewPrinter(&outA)},
+		Config{Tunnel: tb, WantExit: true, Out: ui.NewPrinter(&outB), rewriteIn: rewrite})
+	errA, errB := runBoth(sa, sb)
+	if errA != nil || !errors.Is(errB, ui.PeerClosed) {
+		t.Fatalf("A: %v, B: %v\n%s\n%s", errA, errB, outA.String(), outB.String())
+	}
+	if !rewritten.Load() {
+		t.Fatal("the attack was never simulated: no PING reached B after its routes were set")
+	}
+	fr.mu.Lock()
+	defer fr.mu.Unlock()
+	for _, a := range fr.pinned {
+		if a == attacker {
+			t.Fatalf("B pinned the attacker's address %v (pins %v): its traffic to it would bypass the tunnel", a, fr.pinned)
+		}
+	}
+	if len(fr.pinned) != 1 || !fr.pinned[0].IsLoopback() {
+		t.Fatalf("pins %v, want only the exit's real address", fr.pinned)
+	}
+	if r := sb.Snapshot().Remote; !strings.HasPrefix(r, "127.0.0.1:") {
+		t.Fatalf("B's remote is %q, want the exit's real address", r)
+	}
+	if !strings.Contains(outB.String(), "never announced") {
+		t.Fatalf("B did not warn about the unannounced address:\n%s", outB.String())
+	}
+}
+
+// TestExitRoamingOnlyToAnnouncedAddresses: a desktop exit client follows
+// the exit to a new port, or to another address the exit announced, and
+// moves the pin with it; it does not follow to any other address. A session
+// without exit routes follows anywhere, as before (no pin can leak).
+func TestExitRoamingOnlyToAnnouncedAddresses(t *testing.T) {
+	exit := netip.MustParseAddrPort("203.0.113.9:4500")
+	second := netip.MustParseAddrPort("198.51.100.20:4500")
+	foreign := netip.MustParseAddrPort("198.51.100.66:4500")
+	fr := &fakeRouter{}
+	var out syncBuffer
+	s := &Session{out: ui.NewPrinter(&out), allRoutes: fr, remote: exit,
+		peer: Peer{PeerCandidates: []bundle.Candidate{{Kind: bundle.CandPublic, Addr: exit}, {Kind: bundle.CandSrflx, Addr: second}}}}
+	s.roam(foreign)
+	if s.remote != exit || len(fr.pinned) != 0 || s.roamRefused != 1 {
+		t.Fatalf("followed an unannounced address: remote %v, pins %v, refused %d", s.remote, fr.pinned, s.roamRefused)
+	}
+	newPort := netip.AddrPortFrom(exit.Addr(), 4501)
+	s.roam(newPort)
+	if s.remote != newPort || len(fr.pinned) != 1 || fr.pinned[0] != exit.Addr() {
+		t.Fatalf("a new port of the same address: remote %v, pins %v", s.remote, fr.pinned)
+	}
+	s.roam(second)
+	if s.remote != second || len(fr.pinned) != 2 || fr.pinned[1] != second.Addr() {
+		t.Fatalf("an announced address: remote %v, pins %v", s.remote, fr.pinned)
+	}
+	plain := &Session{out: ui.NewPrinter(&out), remote: exit}
+	plain.roam(foreign)
+	if plain.remote != foreign {
+		t.Fatalf("a session without exit routes must roam freely: remote %v", plain.remote)
+	}
+}
+
+// TestExitRefusesUnannouncedPath: if the path itself ended up at an address
+// the exit never announced (an attacker rewrote the probe replies), the exit
+// client sets no routes at all and ends with its own problem, instead of
+// pinning that address.
+func TestExitRefusesUnannouncedPath(t *testing.T) {
+	fr := &fakeRouter{}
+	var out syncBuffer
+	s := &Session{out: ui.NewPrinter(&out), exitRole: overlay.ExitClient,
+		cfg:    Config{Tunnel: &TunnelOptions{Name: "b", RouteAll: fr.route}},
+		remote: netip.MustParseAddrPort("198.51.100.66:4500"),
+		peer:   Peer{PeerCandidates: []bundle.Candidate{{Kind: bundle.CandPublic, Addr: netip.MustParseAddrPort("203.0.113.9:4500")}}}}
+	if err := s.routeAll(); !errors.Is(err, errUnannounced) {
+		t.Fatalf("routeAll: %v, want errUnannounced", err)
+	}
+	if len(fr.pinned) != 0 {
 		t.Fatalf("pinned %v", fr.pinned)
 	}
 }

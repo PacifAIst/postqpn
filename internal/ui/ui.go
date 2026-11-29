@@ -294,6 +294,11 @@ var (
 		Do:   "Run postqpn as administrator (root on Linux and macOS), or start without --exit-via-peer. If it keeps failing, report it with your operating system and version.",
 		Code: CodeTunnel,
 	}
+	ExitUnannounced = &Problem{
+		What: "The tunnel is up, but this device's traffic was not sent through it: the other device answered from an address it never announced, so the route that keeps the tunnel's own packets out of the tunnel could not be set safely.",
+		Do:   "Connect again. If it keeps happening, something on the network rewrites addresses: try another network.",
+		Code: CodeTunnel,
+	}
 	ExitUnsupported = &Problem{
 		What: "--offer-exit works on Linux only in this version (docs/RELAY.md).",
 		Do:   "Run the exit on a Linux machine, for example your VPS.",

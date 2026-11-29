@@ -133,6 +133,7 @@ type Config struct {
 
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
+	rewriteIn    func(p *mux.Packet)            // tests only: an on-path attacker rewriting incoming control datagrams
 	afterInstall func(s *Session, epoch uint64) // tests only: called after each install
 	routes       func() []netip.Prefix          // tests only: fake route table
 	addrs        func() []netip.Addr            // tests only: fake interface addresses
@@ -314,6 +315,7 @@ type Session struct {
 	exitRole       overlay.ExitRole // decided with the overlay (row P4)
 	exitStop       func()           // undoes StartExit
 	allRoutes      Router           // an exit client's routing (RouteAll)
+	roamRefused    uint64           // packets from unannounced addresses not followed (exit client)
 	remWG1         pqkex.Key        // epoch 1's wgpsk, until the records are stored (row P5)
 	haveRemWG1     bool
 	remDone        bool
@@ -460,6 +462,9 @@ func (s *Session) Run(ctx context.Context) error {
 			s.sendClose(0)
 			err = ui.Interrupted
 		case pkt := <-s.cfg.Mux.Control():
+			if s.cfg.rewriteIn != nil {
+				s.cfg.rewriteIn(&pkt)
+			}
 			err = s.handle(pkt, time.Now())
 		case a := <-s.order.signals: // nil without a signal channel
 			s.onSignal(a, time.Now())
@@ -653,8 +658,7 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 	}
 	s.lastHeard = now
 	if s.locked && m.Newest && pkt.From != s.remote && m.Type != ctrl.TypeProbe && m.Type != ctrl.TypeProbeReply {
-		s.remote = pkt.From // roaming (docs/PROTOCOL.md section 7.5)
-		s.repinExit()
+		s.roam(pkt.From) // roaming (docs/PROTOCOL.md section 7.5)
 	}
 	s.apply(s.pump.Observe(m.Epoch), now)
 
@@ -838,6 +842,9 @@ func (s *Session) tryStartTunnel() error {
 		return ui.ExitFailed
 	}
 	if err := s.routeAll(); err != nil {
+		if errors.Is(err, errUnannounced) {
+			return ui.ExitUnannounced
+		}
 		return ui.ExitRoutesFailed
 	}
 	return nil

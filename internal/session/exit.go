@@ -3,6 +3,7 @@
 package session
 
 import (
+	"errors"
 	"net/netip"
 	"strings"
 
@@ -50,9 +51,18 @@ func (s *Session) peerIPs() []netip.Prefix {
 
 // routeAll sends all of an exit client's traffic into the tunnel, on a
 // desktop (on Android, Configure has done it), and says what it covers.
+//
+// The pin (the host route that keeps the tunnel's own packets out of the
+// tunnel) may only cover an address the peer announced (announced): the
+// outer source address of a datagram is not authenticated, so an address
+// learned from it alone could have been chosen by an on-path attacker, who
+// would then choose which address bypasses the tunnel.
 func (s *Session) routeAll() error {
 	if s.exitRole != overlay.ExitClient || s.cfg.Tunnel.RouteAll == nil {
 		return nil
+	}
+	if !s.announced(s.remote.Addr()) {
+		return errUnannounced
 	}
 	r, err := s.cfg.Tunnel.RouteAll(s.cfg.Tunnel.Name, s.remote.Addr())
 	if err != nil {
@@ -75,6 +85,42 @@ func (s *Session) routeAll() error {
 		s.out.Warn("IPv6 could not be kept off: if this device has an IPv6 address, websites may still see it.")
 	}
 	return nil
+}
+
+// errUnannounced: an exit client's peer is at an address it never announced.
+var errUnannounced = errors.New("session: the exit's address was not announced")
+
+// announced reports whether a is an address the peer authenticated: one of
+// its candidates in the pairing bundles (for a remembered device, the server
+// address it dialled, with the port from the authenticated RESUMED), or the
+// relay of the pairing. Ports do not matter: the pin is a host route.
+func (s *Session) announced(a netip.Addr) bool {
+	a = a.Unmap()
+	for _, c := range s.peer.PeerCandidates {
+		if c.Addr.Addr().Unmap() == a {
+			return true
+		}
+	}
+	return s.peer.Relay.Addr.IsValid() && s.peer.Relay.Addr.Addr().Unmap() == a
+}
+
+// roam follows the peer to the source address of an authenticated control
+// packet (docs/PROTOCOL.md 7.5). On a desktop exit client the pin follows
+// the peer too, so there the session follows only to an address the peer
+// announced, or to a new port of the current address; anything else is
+// counted and not followed (the session keeps sending to the address it
+// has). Elsewhere roaming is unrestricted: without a pin, a rewritten
+// source address can only misdirect ciphertext, as in WireGuard.
+func (s *Session) roam(to netip.AddrPort) {
+	if s.allRoutes != nil && to.Addr().Unmap() != s.remote.Addr().Unmap() && !s.announced(to.Addr()) {
+		if s.roamRefused == 0 {
+			s.out.Warn("Ignored packets that claimed to come from an address the other device never announced; the tunnel keeps using the address it has.")
+		}
+		s.roamRefused++
+		return
+	}
+	s.remote = to
+	s.repinExit()
 }
 
 // repinExit keeps the tunnel's own packets out of the tunnel when the peer
