@@ -844,3 +844,24 @@ Implementation-level choices:
   The RESUME format changed, so both sides of a remembered pairing need
   the new builds; old records load as they are. Benchmarks re-run on
   f3ea9a3 (TESTING.md "Costs"): sizes unchanged, times within noise.
+- **2026-11-29, fix 6: a regression of fix 5, found by the owner on the
+  real phone.** After pairing in PuTTY (`invite --foreground --remember`)
+  and closing PuTTY, the app kept sending and received nothing. Causes: (1)
+  closing the SSH window sends SIGHUP, which killed `postqpn` outright, so
+  the phone was never told; (2) fix 5 made *both* sides tolerate 30 minutes
+  of silence, so the phone kept the dead session; (3) the app never
+  reconnected by itself. Now: SIGHUP ends a session like Ctrl+C (CLOSE to
+  the peer; `TestHangupEndsSessionCleanly`, Unix: without the fix the
+  process is killed, exit 129); silence is judged per side: the inviter
+  (server) tolerates 30 minutes (a sleeping phone), the joiner (the app,
+  `connect`) ends after 60 s without anything heard *while it ran* (its own
+  sleep does not count; `TestJoinerDetectsLostInviter` fails without it:
+  the joiner waited until the key expired); the Android app reconnects by
+  itself to a remembered server (pauses 2 s to 60 s, for as long as it
+  takes, like a commercial VPN app (owner); only Disconnect stops it; with
+  the exit node a block-all interface is held meanwhile, a kill switch, so
+  nothing leaks). Each reconnect is a new session with fresh post-quantum
+  keys; one session still ends when its key cannot be refreshed for 30
+  minutes (a security rule, kept). `TestSessionSurvivesPeerSleep` now freezes
+  the joiner's event loop, as a suspended phone does. Docs: PROTOCOL 13,
+  ARCHITECTURE 4.2, TESTING, troubleshooting, the Android guide.

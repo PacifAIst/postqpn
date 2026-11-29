@@ -61,19 +61,31 @@ app says when the server is remembered. From then on the screen shows
 **Connect to …**: one tap, no codes. **Forget …** removes the server from
 the phone. Without the switch, the app stores nothing.
 
+Once the server is remembered, the app **stays connected by itself**: if
+the connection ends without you pressing Disconnect (you closed the PuTTY
+window in which you made the invite, the network was gone for a minute,
+the phone slept for more than half an hour), it reconnects to the server's
+`postqpn serve`, first after 2 seconds, then with longer pauses (at most a
+minute), for as long as it takes: only **Disconnect** stops it. With **Use
+as VPN** on, the phone's traffic is blocked (not sent around the VPN) until
+it is back, like a commercial VPN's kill switch. So you can close PuTTY after the
+pairing: the app moves to `postqpn serve` on its own.
+
 ## While connected
 
-- PostQPN keeps running when you switch apps or turn off the screen. The
-  notification shows that it is on. Tap the notification to open the app.
+- PostQPN keeps running when you switch apps or turn off the screen, also
+  for a long time: a phone that sleeps for minutes keeps its connection.
+  The notification shows that it is on (or reconnecting). Tap the
+  notification to open the app.
 - Under the buttons: the **speed** (download and upload, every second),
   the **data used** today and this month (it starts again at zero each
   month), and a **graph** of the last two minutes' speed and of each day's
   data this month. Only what goes through PostQPN is counted.
 - **Details** opens the connection's details (path, server address,
   post-quantum key epoch, last WireGuard handshake) and the log.
-- **Disconnect** ends the connection, and the keys are erased. To connect
-  again: **Connect to …** if the server is remembered, otherwise a new
-  invite from the server.
+- **Disconnect** ends the connection (and stops reconnecting), and the keys
+  are erased. To connect again: **Connect to …** if the server is
+  remembered, otherwise a new invite from the server.
 - With **Use as VPN** off, only the private tunnel to the other device is
   used. The phone's other traffic goes out as usual.
 - The phone's hotspot does not share the VPN: Android sends hotspot

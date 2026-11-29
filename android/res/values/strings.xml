@@ -30,6 +30,7 @@
     <string name="details">Details</string>
     <string name="status_idle">Not connected</string>
     <string name="status_connecting">Connecting…</string>
+    <string name="status_reconnecting">Reconnecting…</string>
     <string name="status_reply">Send the reply code back</string>
     <string name="status_connected">Connected</string>
     <string name="status_connected_relay">Connected through your relay</string>

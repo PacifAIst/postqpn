@@ -32,6 +32,17 @@ import org.pacifaist.postqpn.mobile.VPN;
  * pairing is stored if the server allows it) or reconnects to the
  * remembered server without codes (EXTRA_CONNECT).
  *
+ * Staying connected (2026-11-29): when a session to a remembered server ends
+ * without the user asking (the server's window was closed, the network was
+ * gone for a minute, the phone slept for longer than the key may age), the
+ * service reconnects by itself, with pauses from 2 s up to 60 s, for as long
+ * as it takes, like a commercial VPN app. Only Disconnect, or Android
+ * withdrawing the VPN, stops it. With the exit node a block-all interface is
+ * held while reconnecting (a kill switch), so no traffic goes out around the
+ * tunnel in between. Every reconnect is a new session with fresh
+ * post-quantum keys; a single session still ends when its key could not be
+ * refreshed for 30 minutes.
+ *
  * Without the exit node the VPN carries only the tunnel's range
  * (10.77.0.0/24 by default). With the exit node (the other device offers
  * it, this phone asked for it) the VPN takes all IPv4 traffic and DNS goes
@@ -48,10 +59,18 @@ public final class TunnelService extends VpnService implements VPN {
     private static final String CHANNEL = "postqpn";
     private static final int NOTIFY_ID = 1;
 
+    /** Exit codes after which reconnecting cannot help (see internal/ui). */
+    private static final long CODE_OK = 0, CODE_USAGE = 2, CODE_INTERRUPTED = 130;
+    private static final long FIRST_PAUSE_MS = 2000, MAX_PAUSE_MS = 60000;
+
     /** The running session, for a screen that is (re)opened while it runs. */
     static volatile boolean running;
     private static final List<String> lines = new ArrayList<String>();
     static volatile String reply = "";
+
+    /** The user pressed Disconnect, or Android withdrew the VPN. */
+    private static volatile boolean stopRequested;
+    private static volatile TunnelService instance;
 
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -64,9 +83,31 @@ public final class TunnelService extends VpnService implements VPN {
         }
     };
 
+    private boolean all;            // this session wants the exit node
+    private boolean reconnectable;  // a reconnect, or a pairing that was to be remembered
+    private boolean upThisAttempt;  // the tunnel came up in the current attempt
+    private int failures;           // attempts in a row that did not bring the tunnel up
+    private Runnable pending;       // the scheduled reconnect
+    private ParcelFileDescriptor hold; // the block-all interface while reconnecting
+
     static List<String> lines() {
         synchronized (lines) {
             return new ArrayList<String>(lines);
+        }
+    }
+
+    /** Disconnect: end the session, and any automatic reconnect. */
+    static void userStop() {
+        stopRequested = true;
+        Mobile.stop();
+        final TunnelService s = instance;
+        if (s != null) {
+            s.ticker.post(new Runnable() {
+                @Override
+                public void run() {
+                    s.cancelPending();
+                }
+            });
         }
     }
 
@@ -80,7 +121,6 @@ public final class TunnelService extends VpnService implements VPN {
     public int onStartCommand(Intent intent, int flags, int startId) {
         final String invite = intent == null ? null : intent.getStringExtra(EXTRA_INVITE);
         final boolean connect = intent != null && intent.getBooleanExtra(EXTRA_CONNECT, false);
-        final boolean all = intent != null && intent.getBooleanExtra(EXTRA_ALL, false);
         final boolean remember = intent != null && intent.getBooleanExtra(EXTRA_REMEMBER, false);
         if ((invite == null && !connect) || running) {
             if (!running) {
@@ -88,7 +128,12 @@ public final class TunnelService extends VpnService implements VPN {
             }
             return START_NOT_STICKY;
         }
+        instance = this;
         running = true;
+        stopRequested = false;
+        all = intent.getBooleanExtra(EXTRA_ALL, false);
+        reconnectable = connect || remember;
+        failures = 0;
         reply = "";
         synchronized (lines) {
             lines.clear();
@@ -105,53 +150,150 @@ public final class TunnelService extends VpnService implements VPN {
             }
         }
         ticker.post(tick);
-        final Listener forward = new Listener() {
-            @Override
-            public void line(String s) {
-                synchronized (lines) {
-                    lines.add(s);
-                }
-                if (s.contains("Tunnel up")) {
-                    notifyStatus(getString(R.string.status_connected));
-                }
-                Listener l = MainActivity.sink;
-                if (l != null) {
-                    l.line(s);
-                }
-            }
+        startSession(connect, invite, remember);
+        return START_NOT_STICKY;
+    }
 
-            @Override
-            public void reply(String s) {
-                reply = s;
-                Listener l = MainActivity.sink;
-                if (l != null) {
-                    l.reply(s);
-                }
+    private final Listener forward = new Listener() {
+        @Override
+        public void line(String s) {
+            synchronized (lines) {
+                lines.add(s);
             }
+            if (s.contains("Tunnel up")) {
+                upThisAttempt = true;
+                failures = 0;
+                notifyStatus(getString(R.string.status_connected));
+            }
+            Listener l = MainActivity.sink;
+            if (l != null) {
+                l.line(s);
+            }
+        }
 
-            @Override
-            public void done(long rc, String text) {
-                running = false;
-                Usage.flush(TunnelService.this);
-                Listener l = MainActivity.sink;
-                if (l != null) {
-                    l.done(rc, text);
-                }
-                stopForeground(true);
-                stopSelf();
+        @Override
+        public void reply(String s) {
+            reply = s;
+            Listener l = MainActivity.sink;
+            if (l != null) {
+                l.reply(s);
             }
-        };
+        }
+
+        @Override
+        public void done(final long rc, final String text) {
+            ticker.post(new Runnable() {
+                @Override
+                public void run() {
+                    afterSession(rc, text);
+                }
+            });
+        }
+    };
+
+    private void startSession(final boolean connect, final String invite, final boolean remember) {
+        upThisAttempt = false;
+        final boolean wantAll = all;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 if (connect) {
-                    Mobile.connect(forward, TunnelService.this, all);
+                    Mobile.connect(forward, TunnelService.this, wantAll);
                 } else {
-                    Mobile.joinTunnel(invite, forward, TunnelService.this, all, remember);
+                    Mobile.joinTunnel(invite, forward, TunnelService.this, wantAll, remember);
                 }
             }
         }, "postqpn-tunnel").start();
-        return START_NOT_STICKY;
+    }
+
+    /** A session ended (main thread): reconnect, or stop for good. */
+    private void afterSession(long rc, String text) {
+        boolean worth = reconnectable && !stopRequested && rc != CODE_OK && rc != CODE_USAGE
+                && rc != CODE_INTERRUPTED && Mobile.rememberedServer().length() > 0;
+        if (!worth) {
+            finish(rc, text);
+            return;
+        }
+        // Retry until the user disconnects, as a commercial VPN app does.
+        long pause = Math.min(MAX_PAUSE_MS, FIRST_PAUSE_MS << Math.min(failures, 5));
+        failures++;
+        String why = text == null || text.length() == 0 ? "exit code " + rc : text;
+        forward.line("… The connection ended (" + why + "). Reconnecting to the remembered server in "
+                + (pause / 1000) + " s…");
+        notifyStatus(getString(R.string.status_reconnecting));
+        if (all) {
+            holdTraffic();
+        }
+        pending = new Runnable() {
+            @Override
+            public void run() {
+                pending = null;
+                if (stopRequested) {
+                    finish(CODE_INTERRUPTED, "");
+                } else {
+                    startSession(true, null, false);
+                }
+            }
+        };
+        ticker.postDelayed(pending, pause);
+    }
+
+    /** Disconnect while a reconnect is scheduled (main thread). */
+    private void cancelPending() {
+        if (pending != null) {
+            ticker.removeCallbacks(pending);
+            pending = null;
+            finish(CODE_INTERRUPTED, "");
+        }
+    }
+
+    private void finish(long rc, String text) {
+        closeHold();
+        running = false;
+        instance = null;
+        Usage.flush(this);
+        Listener l = MainActivity.sink;
+        if (l != null) {
+            l.done(rc, text);
+        }
+        stopForeground(true);
+        stopSelf();
+    }
+
+    /**
+     * While reconnecting with the exit node: a VPN interface that takes all
+     * traffic and never forwards it, so nothing goes out around the tunnel
+     * until the new session's interface replaces it. The app is excluded,
+     * so its own reconnect still reaches the server.
+     */
+    private void holdTraffic() {
+        if (hold != null) {
+            return;
+        }
+        try {
+            Builder b = new Builder();
+            b.setSession(getString(R.string.app_name));
+            b.setMtu(1280);
+            b.addAddress("10.77.255.254", 32);
+            b.addRoute("0.0.0.0", 0);
+            b.addAddress("fd50:7178:7071::2", 128);
+            b.addRoute("::", 0);
+            b.addDisallowedApplication(getPackageName());
+            hold = b.establish();
+        } catch (Exception e) {
+            hold = null;
+        }
+    }
+
+    private void closeHold() {
+        if (hold != null) {
+            try {
+                hold.close();
+            } catch (Exception ignored) {
+                // already closed
+            }
+            hold = null;
+        }
     }
 
     private Notification notification(String text) {
@@ -200,6 +342,13 @@ public final class TunnelService extends VpnService implements VPN {
             if (fd == null) {
                 return -1; // the user withdrew the VPN permission
             }
+            // The new interface has replaced the block-all one, if any.
+            ticker.post(new Runnable() {
+                @Override
+                public void run() {
+                    closeHold();
+                }
+            });
             return fd.detachFd();
         } catch (Exception e) {
             return -1;
@@ -208,7 +357,15 @@ public final class TunnelService extends VpnService implements VPN {
 
     @Override
     public void onRevoke() {
-        Mobile.stop(); // another VPN took over, or the user turned this one off
+        stopRequested = true; // another VPN took over, or the user turned this one off
+        Mobile.stop();
+        ticker.post(new Runnable() {
+            @Override
+            public void run() {
+                cancelPending();
+                closeHold();
+            }
+        });
         super.onRevoke();
     }
 }

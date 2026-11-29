@@ -153,7 +153,7 @@ public final class MainActivity extends Activity {
         disconnect = button(R.string.disconnect, false, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Mobile.stop();
+                TunnelService.userStop(); // also ends a pending automatic reconnect
             }
         });
         LinearLayout.LayoutParams first = full();
