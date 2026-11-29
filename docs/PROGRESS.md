@@ -865,3 +865,13 @@ Implementation-level choices:
   minutes (a security rule, kept). `TestSessionSurvivesPeerSleep` now freezes
   the joiner's event loop, as a suspended phone does. Docs: PROTOCOL 13,
   ARCHITECTURE 4.2, TESTING, troubleshooting, the Android guide.
+- **2026-11-29, fix 6 confirmed and the code frozen at ae560c0.** CI on
+  ae560c0: all 22 jobs green (ci 19, desktop, android, natlab-order). The
+  owner tested the new builds on the real phone: after pairing over SSH and
+  closing the SSH window, the app reconnects by itself to the server's
+  service ("app ok"). The anonymised review artifact was rebuilt from
+  ae560c0 (212 files, 521 658 bytes, SHA-256
+  206aa6038048d6b5bd398e1b256a35523c227c150c1d94865d4efcb06d344c9c): vectors
+  regenerated in the copy, all Go tests and the independent vector check
+  pass there, identity scan 0. Where it is hosted and its link stay outside
+  the repo (`paper/`, untracked), as before.
