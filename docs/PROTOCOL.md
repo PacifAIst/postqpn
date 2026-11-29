@@ -643,12 +643,26 @@ associated data:
 
 | Message | Layout | Size |
 |---|---|---|
-| RESUME (client → server, every 1 s for up to 10 s) | `0x5E` ‖ `0x01` ‖ id 16 ‖ nonce_c 24 ‖ AEAD(time u64 ‖ wg_c 32 ‖ flags 1 = 0) | 99 B |
+| RESUME (client → server, every 1 s for up to 10 s) | `0x5E` ‖ `0x01` ‖ tag 16 ‖ nonce_c 24 ‖ AEAD(time u64 ‖ wg_c 32 ‖ flags 1 = 0) | 99 B |
 | RESUMED (server → client) | `0x5E` ‖ `0x02` ‖ nonce_c 24 ‖ nonce_s 24 ‖ AEAD(wg_s 32 ‖ port u16 ‖ flags 1 = 0) | 101 B |
 
-The server accepts a RESUME only from a stored `id` whose current key (or
-pending key, below) opens it, with `time` within `SKEW`; anything else
-gets no answer. A repeated RESUME (same `nonce_c`) gets the same RESUMED.
+**The tag (2026-11-29; it was the record's `id`).** `tag =
+Expand(Extract("postqpn v1 resume", K), "postqpn v1 resume tag", 16)`, where
+`K` is the key the RESUME is made with: it changes with every key update,
+so an observer of the server's port cannot link a device's reconnections by
+a fixed identifier. The record's `id` names the record files and appears in
+`postqpn devices` and `forget`; it is never sent. The server finds the
+device and the key by the tag among the keys of all its device records
+(re-read only when the records' folder changes).
+
+The server accepts a RESUME only if its tag belongs to a current key of a
+stored device (the confirmed key or a successor, below), that key opens it,
+and `time` is within `SKEW`; anything else gets no answer. It **reports**
+only an authentic, fresh RESUME made with a key that has already been
+replaced (it keeps the last 8 replaced keys per device for this): that
+needs a copy of an old record. A damaged message, a forged body under a
+copied tag, or the replay of an old message is not reported. A repeated
+RESUME (same `nonce_c`) within 5 minutes gets the same RESUMED.
 `port` is the port of the socket the server opened for this session. Both
 sides then derive:
 

@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -157,7 +159,7 @@ func RunConnect(ctx context.Context, o FlowOptions, name string) error {
 	if err != nil {
 		return ui.Internal("creating a WireGuard key")
 	}
-	req, err := remember.SealResume(&srv.Key, srv.ID, time.Now(), pub)
+	req, err := remember.SealResume(&srv.Key, time.Now(), pub)
 	if err != nil {
 		return ui.Internal("building the reconnect request")
 	}
@@ -299,6 +301,24 @@ type server struct {
 	mu      sync.Mutex // the device records and the claimed ranges
 	cache   map[[remember.NonceSize]byte]cached
 	claimed map[netip.Prefix]bool
+	idx     []*remember.Device // the device records, as of idxMod
+	idxMod  time.Time
+}
+
+// devices returns the device records, read again only when their folder
+// changed (a session saved a key, postqpn forget removed a record), so a
+// datagram with an unknown tag costs no disk reads. Call with sv.mu held.
+func (sv *server) devices() []*remember.Device {
+	fi, err := os.Stat(filepath.Join(sv.o.Dir, "devices"))
+	if err != nil {
+		return nil
+	}
+	if sv.idx == nil || !fi.ModTime().Equal(sv.idxMod) {
+		if ds, err := remember.Devices(sv.o.Dir); err == nil {
+			sv.idx, sv.idxMod = ds, fi.ModTime()
+		}
+	}
+	return sv.idx
 }
 
 // claim picks a tunnel range for a new session that no running session and
@@ -328,8 +348,15 @@ func (sv *server) release(p netip.Prefix) {
 
 // handle answers one datagram on the reconnect port. Anything that is not
 // a valid RESUME from a remembered device gets no answer.
+//
+// The RESUME carries a tag derived from the key it was made with, not the
+// device's ID (PROTOCOL.md 8.7), so the server finds the device and the key
+// by the tag. Only an authentic, fresh RESUME made with a key that has
+// already been replaced is reported: that needs a copy of an old record.
+// Garbage, a copied tag with a forged body, or the replay of an old message
+// gets no answer and no report.
 func (sv *server) handle(ctx context.Context, wg *sync.WaitGroup, d []byte, from netip.AddrPort) {
-	id, ok := remember.ResumeID(d)
+	tag, ok := remember.ResumeTag(d)
 	if !ok {
 		return
 	}
@@ -340,40 +367,39 @@ func (sv *server) handle(ctx context.Context, wg *sync.WaitGroup, d []byte, from
 		}
 	}
 	var nonce [remember.NonceSize]byte
-	copy(nonce[:], d[2+remember.IDSize:])
+	copy(nonce[:], d[2+remember.TagSize:])
 	if c, ok := sv.cache[nonce]; ok {
 		_, _ = sv.conn.WriteToUDPAddrPort(c.frame, from) // a retransmitted RESUME: the same answer
 		return
 	}
 	sv.mu.Lock()
-	dev, err := remember.LoadDevice(sv.o.Dir, id)
+	found, k, state := remember.FindByTag(sv.devices(), tag)
+	var key remember.Key
+	if k != nil {
+		key = *k
+	}
 	sv.mu.Unlock()
-	if err != nil || dev == nil {
-		return // unknown device: silence
+	if found == nil {
+		return // no device has a key with this tag: silence
 	}
-	var used *remember.Key
-	var req *remember.Resume
-	var skew bool
-	for _, k := range dev.Keys() {
-		r, err := remember.OpenResume(k, d, now)
-		if err == nil {
-			used, req = k, r
-			break
-		}
-		skew = skew || errors.Is(err, remember.ErrSkew)
-	}
+	req, err := remember.OpenResume(&key, d, now)
 	out := sv.o.Flow.Out
-	if used == nil {
-		if skew {
-			out.Warn("Device %s: its clock is more than 2 minutes off, so its reconnect was refused. Fix the clock on that device.", dev.Short())
-		} else {
-			out.Warn("Device %s sent a reconnect that its current keys do not open: an old copy of its record, or a damaged one. If you did not expect it: postqpn forget %s", dev.Short(), dev.Short())
-		}
+	switch {
+	case err == nil && state == remember.KeyRetired:
+		out.Warn("Device %s reconnected with a key it had already replaced, which its current keys do not open: an old copy of its record is in use (or two devices share one record). If you did not expect it: postqpn forget %s", found.Short(), found.Short())
 		return
+	case errors.Is(err, remember.ErrSkew) && state == remember.KeyCurrent:
+		out.Warn("Device %s: its clock is more than 2 minutes off, so its reconnect was refused. Fix the clock on that device.", found.Short())
+		return
+	case err != nil:
+		return // damaged, forged under a copied tag, or an old message replayed: silence
 	}
-	key := *used
 	sv.mu.Lock()
-	dev.Promote(used)
+	dev, lerr := remember.LoadDevice(sv.o.Dir, found.ID) // the newest copy of the record
+	if lerr != nil || dev == nil {
+		dev = found
+	}
+	dev.Promote(&key)
 	dev.LastSeen = now
 	err = remember.SaveDevice(sv.o.Dir, dev)
 	sv.mu.Unlock()

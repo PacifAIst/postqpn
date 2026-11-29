@@ -7,15 +7,18 @@
 //
 // The reconnect is two messages on the server's fixed UDP port:
 //
-//	RESUME  0x5E 0x01 ‖ device_id 16 ‖ nonce_c 24 ‖ AEAD(ts u64 ‖ wg_c 32 ‖ flags 1)
+//	RESUME  0x5E 0x01 ‖ tag 16 ‖ nonce_c 24 ‖ AEAD(ts u64 ‖ wg_c 32 ‖ flags 1)
 //	RESUMED 0x5E 0x02 ‖ nonce_c 24 ‖ nonce_s 24 ‖ AEAD(wg_s 32 ‖ port u16 ‖ flags 1)
 //
 // sealed with XChaCha20-Poly1305 under a key derived from the device key
-// K_dev, the header as associated data. Both sides then derive the new
-// session's psk_0 from K_dev, both nonces and both fresh WireGuard keys, and
-// run a normal session: the post-quantum pump starts at once. After that
-// session's first epoch both replace K_dev (Next), so a copy of an old
-// record stops working once the real device has reconnected.
+// K_dev, the header as associated data. The tag is derived from K_dev too
+// (Tag), so it changes with every key update: an observer cannot link a
+// device's reconnections by a fixed identifier (the record's ID never
+// leaves the two devices). Both sides then derive the new session's psk_0
+// from K_dev, both nonces and both fresh WireGuard keys, and run a normal
+// session: the post-quantum pump starts at once. After that session's
+// first epoch both derive the next key (Next); see store.go for how each
+// side keeps it until the other has confirmed it.
 package remember
 
 import (
@@ -37,9 +40,10 @@ const (
 	OpResumed = 0x02
 
 	IDSize      = 16
+	TagSize     = 16
 	KeySize     = 32
 	NonceSize   = chacha20poly1305.NonceSizeX // 24
-	ResumeSize  = 2 + IDSize + NonceSize + 8 + 32 + 1 + chacha20poly1305.Overhead
+	ResumeSize  = 2 + TagSize + NonceSize + 8 + 32 + 1 + chacha20poly1305.Overhead
 	ResumedSize = 2 + NonceSize + NonceSize + 32 + 2 + 1 + chacha20poly1305.Overhead
 
 	// DefaultPort is the server's fixed port for reconnects (postqpn serve).
@@ -51,8 +55,13 @@ const (
 // Key is a 32-byte key.
 type Key = [KeySize]byte
 
-// ID identifies a remembered device on its server.
+// ID identifies a remembered device on its server and names its record
+// files on both sides. It is never sent: the wire carries a Tag.
 type ID = [IDSize]byte
+
+// Tag is what a RESUME carries instead of the device's ID: derived from the
+// device key, so it changes whenever the key does.
+type Tag = [TagSize]byte
 
 var (
 	ErrMalformed = errors.New("remember: malformed message")
@@ -67,6 +76,7 @@ const (
 	labelNext     = "postqpn v1 remember next"
 	labelResume   = "postqpn v1 resume"
 	labelAEAD     = "postqpn v1 resume aead"
+	labelTag      = "postqpn v1 resume tag"
 	labelPSK      = "postqpn v1 resume psk"
 	labelTH       = "postqpn v1 resume th"
 )
@@ -118,9 +128,20 @@ func aeadKey(k *Key) []byte {
 	return out
 }
 
+// TagOf is the tag of a RESUME made with key k: the server finds the device
+// and the key by it. It changes with the key, and is separated from the
+// AEAD key by its HKDF label.
+func TagOf(k *Key) Tag {
+	prk := extract([]byte(labelResume), k[:])
+	var t Tag
+	copy(t[:], expand(prk, []byte(labelTag), TagSize))
+	clear(prk)
+	return t
+}
+
 // Resume is a client's reconnect request.
 type Resume struct {
-	ID    ID
+	Tag   Tag
 	Nonce [NonceSize]byte // nonce_c
 	Time  time.Time
 	WG    [32]byte // the client's fresh WireGuard public key
@@ -142,9 +163,9 @@ type Resumed struct {
 func (r *Resume) Frame() []byte  { return r.frame }
 func (r *Resumed) Frame() []byte { return r.frame }
 
-// SealResume builds a RESUME with a fresh nonce.
-func SealResume(k *Key, id ID, now time.Time, wg [32]byte) (*Resume, error) {
-	r := &Resume{ID: id, Time: now, WG: wg}
+// SealResume builds a RESUME under key k with a fresh nonce.
+func SealResume(k *Key, now time.Time, wg [32]byte) (*Resume, error) {
+	r := &Resume{Tag: TagOf(k), Time: now, WG: wg}
 	if _, err := rand.Read(r.Nonce[:]); err != nil {
 		return nil, err
 	}
@@ -152,7 +173,7 @@ func SealResume(k *Key, id ID, now time.Time, wg [32]byte) (*Resume, error) {
 	if err != nil {
 		return nil, err
 	}
-	hdr := append([]byte{MsgType, OpResume}, id[:]...)
+	hdr := append([]byte{MsgType, OpResume}, r.Tag[:]...)
 	hdr = append(hdr, r.Nonce[:]...)
 	pt := binary.LittleEndian.AppendUint64(nil, uint64(now.Unix()))
 	pt = append(pt, wg[:]...)
@@ -161,21 +182,21 @@ func SealResume(k *Key, id ID, now time.Time, wg [32]byte) (*Resume, error) {
 	return r, nil
 }
 
-// ResumeID reads the device id of a RESUME, so that the server can look up
-// the device's keys before opening it.
-func ResumeID(d []byte) (ID, bool) {
-	var id ID
+// ResumeTag reads the tag of a RESUME, so that the server can find the
+// device and the key before opening it.
+func ResumeTag(d []byte) (Tag, bool) {
+	var t Tag
 	if len(d) != ResumeSize || d[0] != MsgType || d[1] != OpResume {
-		return id, false
+		return t, false
 	}
-	copy(id[:], d[2:2+IDSize])
-	return id, true
+	copy(t[:], d[2:2+TagSize])
+	return t, true
 }
 
 // OpenResume authenticates a RESUME with the device key k and checks its
 // timestamp against now.
 func OpenResume(k *Key, d []byte, now time.Time) (*Resume, error) {
-	id, ok := ResumeID(d)
+	tag, ok := ResumeTag(d)
 	if !ok {
 		return nil, ErrMalformed
 	}
@@ -183,16 +204,16 @@ func OpenResume(k *Key, d []byte, now time.Time) (*Resume, error) {
 	if err != nil {
 		return nil, err
 	}
-	hdrLen := 2 + IDSize + NonceSize
-	pt, err := aead.Open(nil, d[2+IDSize:hdrLen], d[hdrLen:], d[:hdrLen])
+	hdrLen := 2 + TagSize + NonceSize
+	pt, err := aead.Open(nil, d[2+TagSize:hdrLen], d[hdrLen:], d[:hdrLen])
 	if err != nil {
 		return nil, ErrAuth
 	}
 	if pt[40] != 0 {
 		return nil, ErrMalformed
 	}
-	r := &Resume{ID: id, Time: time.Unix(int64(binary.LittleEndian.Uint64(pt[:8])), 0), frame: bytes.Clone(d)}
-	copy(r.Nonce[:], d[2+IDSize:hdrLen])
+	r := &Resume{Tag: tag, Time: time.Unix(int64(binary.LittleEndian.Uint64(pt[:8])), 0), frame: bytes.Clone(d)}
+	copy(r.Nonce[:], d[2+TagSize:hdrLen])
 	copy(r.WG[:], pt[8:40])
 	if d := now.Sub(r.Time); d > MaxSkew || d < -MaxSkew {
 		return nil, ErrSkew

@@ -37,8 +37,53 @@ type Device struct {
 	ID       ID        `json:"id"`
 	Cur      Key       `json:"cur"`               // the key the device last confirmed
 	Pending  *Key      `json:"pending,omitempty"` // the next key, until the device uses it
+	Retired  []Key     `json:"retired,omitempty"` // keys replaced since, newest last: kept only to recognise a copy
 	Created  time.Time `json:"created"`
 	LastSeen time.Time `json:"last_seen"`
+}
+
+// MaxRetired bounds how many replaced keys a device record remembers.
+const MaxRetired = 8
+
+// KeyState says which of a device's keys a RESUME's tag belongs to.
+type KeyState int
+
+const (
+	KeyUnknown KeyState = iota // no key of this device
+	KeyCurrent                 // the confirmed key, or a successor the device may hold
+	KeyRetired                 // a key that has been replaced: a copy of an old record
+)
+
+// Classify finds the key whose tag is t.
+func (d *Device) Classify(t Tag) (*Key, KeyState) {
+	for _, k := range d.Keys() {
+		if TagOf(k) == t {
+			return k, KeyCurrent
+		}
+	}
+	for i := len(d.Retired) - 1; i >= 0; i-- {
+		if TagOf(&d.Retired[i]) == t {
+			return &d.Retired[i], KeyRetired
+		}
+	}
+	return nil, KeyUnknown
+}
+
+func (d *Device) retire(k Key) {
+	d.Retired = append(d.Retired, k)
+	if len(d.Retired) > MaxRetired {
+		d.Retired = d.Retired[len(d.Retired)-MaxRetired:]
+	}
+}
+
+// FindByTag finds the device and key of a RESUME's tag among the devices.
+func FindByTag(ds []*Device, t Tag) (*Device, *Key, KeyState) {
+	for _, d := range ds {
+		if k, st := d.Classify(t); st != KeyUnknown {
+			return d, k, st
+		}
+	}
+	return nil, nil, KeyUnknown
 }
 
 // Short is the device id as the user sees it (first 8 hex digits).
@@ -220,6 +265,7 @@ func (d *Device) Keys() []*Key {
 // older record is refused from then on.
 func (d *Device) Promote(used *Key) {
 	if d.Pending != nil && *d.Pending == *used {
+		d.retire(d.Cur)
 		d.Cur, d.Pending = *used, nil
 	}
 }

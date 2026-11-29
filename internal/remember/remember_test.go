@@ -3,6 +3,7 @@
 package remember
 
 import (
+	"bytes"
 	"errors"
 	"net/netip"
 	"os"
@@ -25,15 +26,16 @@ func TestResumeRoundTrip(t *testing.T) {
 	id, k := keys(t)
 	now := time.Unix(1_800_000_000, 0)
 	wgC, wgS := [32]byte{3}, [32]byte{4}
-	req, err := SealResume(&k, id, now, wgC)
+	_ = id
+	req, err := SealResume(&k, now, wgC)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(req.Frame()) != ResumeSize {
 		t.Fatalf("RESUME is %d bytes, want %d", len(req.Frame()), ResumeSize)
 	}
-	if got, ok := ResumeID(req.Frame()); !ok || got != id {
-		t.Fatal("ResumeID")
+	if got, ok := ResumeTag(req.Frame()); !ok || got != TagOf(&k) {
+		t.Fatal("ResumeTag")
 	}
 	gotReq, err := OpenResume(&k, req.Frame(), now.Add(30*time.Second))
 	if err != nil || gotReq.WG != wgC || gotReq.Nonce != req.Nonce {
@@ -60,15 +62,15 @@ func TestResumeRoundTrip(t *testing.T) {
 // TestResumeRejects: a wrong key, a changed byte, a clock outside the skew,
 // an answer to another request: all refused.
 func TestResumeRejects(t *testing.T) {
-	id, k := keys(t)
+	_, k := keys(t)
 	other := Next(&k, &Key{9})
 	now := time.Unix(1_800_000_000, 0)
-	req, _ := SealResume(&k, id, now, [32]byte{3})
+	req, _ := SealResume(&k, now, [32]byte{3})
 	if _, err := OpenResume(&other, req.Frame(), now); !errors.Is(err, ErrAuth) {
 		t.Errorf("wrong key: %v", err)
 	}
 	bad := append([]byte(nil), req.Frame()...)
-	bad[5] ^= 1 // inside the device id (associated data)
+	bad[5] ^= 1 // inside the tag (associated data)
 	if _, err := OpenResume(&k, bad, now); !errors.Is(err, ErrAuth) {
 		t.Errorf("changed header: %v", err)
 	}
@@ -79,12 +81,66 @@ func TestResumeRejects(t *testing.T) {
 		t.Errorf("short: %v", err)
 	}
 	resp, _ := SealResumed(&k, req, [32]byte{4}, 1000)
-	req2, _ := SealResume(&k, id, now, [32]byte{3})
+	req2, _ := SealResume(&k, now, [32]byte{3})
 	if _, err := OpenResumed(&k, req2, resp.Frame()); !errors.Is(err, ErrAuth) {
 		t.Errorf("answer to another request: %v", err)
 	}
 	if _, err := OpenResumed(&other, req, resp.Frame()); !errors.Is(err, ErrAuth) {
 		t.Errorf("answer under another key: %v", err)
+	}
+}
+
+// TestResumeHidesDeviceID: a RESUME carries no fixed identifier. The
+// record's ID appears nowhere in it, and reconnects made with successive
+// keys share no 16-byte field an observer could link them by (before the
+// fix, bytes 2..18 were the device ID in every RESUME).
+func TestResumeHidesDeviceID(t *testing.T) {
+	id, k := keys(t)
+	k2 := Next(&k, &Key{7})
+	now := time.Unix(1_800_000_000, 0)
+	a, _ := SealResume(&k, now, [32]byte{3})
+	b, _ := SealResume(&k2, now, [32]byte{3})
+	for _, f := range [][]byte{a.Frame(), b.Frame()} {
+		if bytes.Contains(f, id[:]) {
+			t.Fatal("a RESUME contains the device's ID")
+		}
+	}
+	for i := 0; i+16 <= ResumeSize; i++ {
+		if bytes.Equal(a.Frame()[i:i+16], b.Frame()[i:i+16]) {
+			t.Fatalf("RESUMEs under successive keys share bytes %d..%d", i, i+16)
+		}
+	}
+	if TagOf(&k) == TagOf(&k2) {
+		t.Fatal("the tag did not change with the key")
+	}
+}
+
+// TestDeviceClassify: a tag is found among the device's keys; after the
+// pending key is used, the old key is still recognised, as retired, so a
+// copy of an old record can be reported; an unknown tag is unknown.
+func TestDeviceClassify(t *testing.T) {
+	id, k := keys(t)
+	d := &Device{ID: id, Cur: k}
+	n := Next(&k, &Key{7})
+	d.Ratchet(n)
+	if got, st := d.Classify(TagOf(&n)); st != KeyCurrent || *got != n {
+		t.Fatal("the pending key is current")
+	}
+	d.Promote(&n)
+	if got, st := d.Classify(TagOf(&k)); st != KeyRetired || *got != k {
+		t.Fatal("the replaced key must be recognised as retired")
+	}
+	if _, st := d.Classify(Tag{1}); st != KeyUnknown {
+		t.Fatal("an unknown tag")
+	}
+	if got, _, st := FindByTag([]*Device{{ID: ID{9}, Cur: Key{9}}, d}, TagOf(&n)); got != d || st != KeyCurrent {
+		t.Fatal("FindByTag")
+	}
+	for i := 0; i < MaxRetired+3; i++ {
+		d.retire(Key{byte(i)})
+	}
+	if len(d.Retired) != MaxRetired {
+		t.Fatalf("%d retired keys kept, want at most %d", len(d.Retired), MaxRetired)
 	}
 }
 
