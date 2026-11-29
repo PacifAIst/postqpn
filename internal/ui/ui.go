@@ -216,8 +216,8 @@ var (
 		Code: CodePeerClosed,
 	}
 	ConnectionLost = &Problem{
-		What: "The connection to your peer was lost (nothing heard for 60 seconds).",
-		Do:   "Check both devices' internet connection, then start a new invite.",
+		What: "The connection to your peer was lost (nothing heard from it for 30 minutes).",
+		Do:   "Check both devices' internet connection, then connect again (a remembered device: postqpn connect; otherwise a new invite).",
 		Code: CodeLost,
 	}
 	NoSTUNAnswer = &Problem{

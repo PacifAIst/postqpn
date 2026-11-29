@@ -71,7 +71,9 @@ type Timing struct {
 	PSKWarnAge     time.Duration
 	PSKMaxAge      time.Duration
 	PingInterval   time.Duration
-	PeerSilence    time.Duration
+	PeerSilence    time.Duration // nothing heard this long: the session ends (exit 8)
+	SilenceWarn    time.Duration // nothing heard this long: say so once, keep the session
+	SilentPing     time.Duration // the ping interval while the peer is silent
 	Tick           time.Duration
 	CloseRepeat    int
 	CloseSpacing   time.Duration
@@ -80,6 +82,13 @@ type Timing struct {
 }
 
 // DefaultTiming returns the values of docs/PROTOCOL.md section 13.
+//
+// A silent peer is not a lost one: a phone with its screen off stops
+// running, and therefore sending, for minutes. The session keeps its keys
+// and its tunnel while the peer is silent, as WireGuard does, and continues
+// when the peer is back; it ends only when the post-quantum key would be
+// too old anyway (PeerSilence = PSKMaxAge). Until 2026-11-29 PeerSilence was
+// 60 s, which ended every session to a sleeping phone after a minute.
 func DefaultTiming() Timing {
 	return Timing{
 		Probe:          punch.DefaultTiming(),
@@ -91,13 +100,23 @@ func DefaultTiming() Timing {
 		PSKWarnAge:     10 * time.Minute,
 		PSKMaxAge:      30 * time.Minute,
 		PingInterval:   time.Second,
-		PeerSilence:    60 * time.Second,
+		PeerSilence:    30 * time.Minute,
+		SilenceWarn:    60 * time.Second,
+		SilentPing:     25 * time.Second,
 		Tick:           50 * time.Millisecond,
 		CloseRepeat:    3,
 		CloseSpacing:   100 * time.Millisecond,
 		PingDataLength: 16,
 		OrderAttempt:   30 * time.Second,
 	}
+}
+
+// wallSince is how long ago then was by the wall clock. Ages that decide
+// whether a session lives (silence, key age) use it: Go's monotonic clock
+// stops while a phone is suspended, so after a long sleep it would
+// understate them and keep a dead session.
+func wallSince(now, then time.Time) time.Duration {
+	return now.Round(0).Sub(then.Round(0))
 }
 
 // Peer is what pairing produced: keys and the other side's addresses.
@@ -287,6 +306,7 @@ type Session struct {
 	epochStart     time.Time
 	warned         bool
 	lastHeard      time.Time
+	silent         bool // SilenceWarn passed without an authenticated packet; cleared when the peer is back
 	nextPing       time.Time
 	pingSeq        uint64
 	pongs          uint64
@@ -594,7 +614,7 @@ func (s *Session) tick(now time.Time) error {
 		return ui.PQRound0Failed
 	}
 	if s.state == StateConnected {
-		age := now.Sub(s.epochStart)
+		age := wallSince(now, s.epochStart)
 		if age > s.t.PSKMaxAge {
 			s.sendClose(1)
 			return ui.PQStale
@@ -624,10 +644,26 @@ func (s *Session) tick(now time.Time) error {
 	if err := s.overlayTick(now); err != nil {
 		return err
 	}
-	if now.Sub(s.lastHeard) > s.t.PeerSilence {
+	silence := wallSince(now, s.lastHeard)
+	if silence > s.t.PeerSilence {
 		return ui.ConnectionLost
 	}
+	if s.state == StateConnected && s.t.SilenceWarn > 0 && silence > s.t.SilenceWarn && !s.silent {
+		s.silent = true
+		s.out.Warn("Nothing heard from the other device for %s (a phone with its screen off sends nothing). The session stays up and continues when it is back; it ends if it stays silent for %s.",
+			s.t.SilenceWarn.Round(time.Second), s.t.PeerSilence.Round(time.Second))
+	}
 	return nil
+}
+
+// heard records an authenticated packet from the peer.
+func (s *Session) heard(now time.Time) {
+	s.lastHeard = now
+	if s.silent {
+		s.silent = false
+		s.out.OK("The other device is back.")
+		s.nextPing = now // back to the normal ping interval at once
+	}
 }
 
 func (s *Session) armRetransmit(now time.Time) {
@@ -656,7 +692,7 @@ func (s *Session) handle(pkt mux.Packet, now time.Time) error {
 	if !complete {
 		return nil // fragment of a message that is not complete yet
 	}
-	s.lastHeard = now
+	s.heard(now)
 	if s.locked && m.Newest && pkt.From != s.remote && m.Type != ctrl.TypeProbe && m.Type != ctrl.TypeProbeReply {
 		s.roam(pkt.From) // roaming (docs/PROTOCOL.md section 7.5)
 	}
@@ -957,7 +993,16 @@ func (s *Session) ping(now time.Time) {
 	binary.LittleEndian.PutUint16(body[16:18], uint16(s.t.PingDataLength))
 	copy(body[18:], "postqpn echo test data")
 	s.sendTo(ctrl.TypePing, body, s.remote)
-	s.nextPing = now.Add(s.t.PingInterval)
+	s.nextPing = now.Add(s.pingInterval())
+}
+
+// pingInterval is PingInterval, or SilentPing while the peer is silent: do
+// not wake a sleeping phone's radio every second.
+func (s *Session) pingInterval() time.Duration {
+	if s.silent && s.t.SilentPing > s.t.PingInterval {
+		return s.t.SilentPing
+	}
+	return s.t.PingInterval
 }
 
 func (s *Session) onPong(body []byte, now time.Time) {

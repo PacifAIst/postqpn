@@ -1110,6 +1110,8 @@ attempt, and each new attempt needs a new, human-visible invite.
 | `PREV_GRACE` | 30 s |
 | `ROUND0_TIMEOUT` (after the path locks) | 30 s |
 | `PSK_WARN_AGE` / `PSK_MAX_AGE` | 600 s / 1800 s |
+| Peer silence: warning / session end (session level, not on the wire; 60 s end until 2026-11-29) | 60 s / 1800 s, wall clock |
+| Ping interval: normal / while the peer is silent | 1 s / 25 s |
 | CLOSE repetitions | 3, 100 ms apart |
 | OVERLAY resend / agreement timeout | every 1 s / 10 s after round 0 |
 | Overlay candidates | 8 IPv4 /24s (section 9.8) |

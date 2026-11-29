@@ -381,7 +381,7 @@ Implementation-level choices:
   `internal/localstatus` (Phase 2), `internal/overlay` (Phase 3, row 14).
 - Selftest uses a 250 ms pump interval (spec: 120 s) so three epochs take
   about a second. Every other value is the specification's.
-- Session-level timer not in the protocol: 60 s without any authenticated
+- Session-level timer not in the protocol (raised to 30 minutes on 2026-11-29, see the session log): 60 s without any authenticated
   packet from a locked peer ends the session (exit 8).
 - `postqpn down` exists in Phase 3 (the brief places the daemon in Phase 4):
   it reaches the running session through the local status socket.

@@ -210,7 +210,7 @@ over:
 
 No locks guard protocol state. Crypto work (an X-Wing encapsulation is well
 under a millisecond) runs inline. Time-based work runs on a 50 ms tick.
-While a path is locked, 60 s without any authenticated packet from the peer
+While a path is locked, 30 minutes without any authenticated packet from the peer (`PeerSilence`; it was 60 s until 2026-11-29, which ended every session to a sleeping phone after a minute: a silent peer now gets one warning after 60 s and the session continues when it is back, with pings every 25 s meanwhile; ages use the wall clock, because Go's monotonic clock stops while a phone is suspended)
 ends the session ("connection lost", exit code 8); pings every second keep
 that from happening on a healthy path. Sockets are safe for concurrent writes, so
 the loop sends directly. Reading stdin happens in its own goroutine that only

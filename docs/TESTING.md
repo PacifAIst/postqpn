@@ -590,7 +590,7 @@ share a message:
 | `The invite could not be decrypted …` | 3 | The `#k=` part is missing, truncated or wrong | Copy the whole link |
 | `This invite has expired …` / `… already been used.` | 4 | Older than 10 minutes, or someone already joined | New invite |
 | `Your public network address changed while waiting …` | 4 | The inviter's NAT mapping changed during the wait | New invite |
-| `The connection to your peer was lost …` | 8 | Nothing heard for 60 s | Check both connections |
+| `The connection to your peer was lost …` | 8 | Nothing heard for 30 minutes (after 60 s of silence the session only warns and continues when the peer is back; a sleeping phone is not a lost one) | Check both connections |
 | `Your peer ended the session.` | 7 | The other side pressed Ctrl+C or ran `postqpn down` | — |
 | `Stopped by postqpn down. The tunnel is closed and the keys were erased from memory.` | 0 | You ran `postqpn down` on this device | — |
 | `Creating the tunnel needs administrator rights.` | 9 | Phase 3 build without admin rights | `sudo` / "Run as administrator", or `--no-tunnel` |
