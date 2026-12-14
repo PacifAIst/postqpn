@@ -27,4 +27,18 @@ same MIT License. There is no separate agreement to sign.
 - Every Go file starts with `// SPDX-License-Identifier: MIT`.
 - `gofmt`, `go vet ./...`, `staticcheck ./...`, `govulncheck ./...` and
   `go test ./...` must pass.
+- **New behaviour comes with automated tests**, and a bug fix with a test
+  that fails without the fix. CI (`.github/workflows/ci.yml`) runs the
+  tests on six platforms, plus fuzzing, the race detector and a NAT lab.
+- The security scanners (`.github/workflows/security.yml`: CodeQL, Semgrep,
+  Snyk) run on every pull request; new findings in the Security tab are
+  fixed or explained before a merge.
 - Secrets never appear in logs, errors or status output.
+
+## Reporting bugs
+
+Open a GitHub issue with what you did, what you expected, what happened,
+the program's version (`postqpn version`, or the version under the app's
+Donate button) and your system. Paste the output with addresses removed
+(`--report FILE` writes a copy with them redacted). Issues are answered as
+soon as possible, normally within two weeks.

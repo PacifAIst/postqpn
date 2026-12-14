@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: MIT
+# Security scanners (docs/guides/security-badges.md): CodeQL (Go, the
+# Android app's Java, the Python tools and these workflows), Semgrep and
+# Snyk, on every push
+# to main, every pull request and once a week (new advisories for unchanged
+# code). Each uploads SARIF to the repository's Security tab (Code
+# scanning). Findings do not block a push: they are triaged there. The
+# optional last two jobs turn the three SARIF files into one Cejel trust
+# certificate and badge, published on the `badges` branch.
+#
+# Every action is pinned by commit SHA (docs/DEPENDENCIES.md section 6), and
+# third-party code never runs in a job that can write to the repository.
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload the results
+      actions: read # CodeQL reads the workflow run
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            build-mode: autobuild
+          - language: java-kotlin # android/src; the gomobile classes are generated at build time
+            build-mode: none
+          - language: actions # the workflows themselves
+            build-mode: none
+          - language: python # tools/vectorcheck.py and the lab tools
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+          output: sarif
+      - name: keep the SARIF for the trust certificate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-codeql-${{ matrix.language }}
+          path: sarif/*.sarif
+          retention-days: 1
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    container:
+      image: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Public rule packs, no account; --metrics=off sends no usage data.
+      # testdata holds deterministic test keys (vectors), not secrets.
+      - name: scan
+        run: >
+          semgrep scan --metrics=off
+          --config p/golang --config p/java --config p/secrets --config p/github-actions
+          --exclude testdata
+          --sarif --output semgrep.sarif
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-semgrep
+          path: semgrep.sarif
+          retention-days: 1
+
+  snyk:
+    name: Snyk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # A repository secret (Settings > Secrets and variables > Actions).
+      # Without it (and in pull requests from forks) the job only says so.
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+    steps:
+      - name: no token yet
+        if: env.SNYK_TOKEN == ''
+        run: echo "::notice title=Snyk skipped::SNYK_TOKEN is not set (docs/guides/security-badges.md, step 3)."
+      - if: env.SNYK_TOKEN != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: env.SNYK_TOKEN != ''
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - if: env.SNYK_TOKEN != ''
+        uses: snyk/actions/setup@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
+        with:
+          snyk-version: v1.1309.0
+      - name: test the Go dependencies
+        if: env.SNYK_TOKEN != ''
+        continue-on-error: true # findings go to the Security tab
+        run: snyk test --sarif-file-output=snyk.sarif
+      - name: monitor (keeps the Snyk dashboard and badge current)
+        if: env.SNYK_TOKEN != '' && github.event_name != 'pull_request'
+        continue-on-error: true
+        run: snyk monitor
+      - if: env.SNYK_TOKEN != '' && hashFiles('snyk.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: snyk.sarif
+          category: snyk
+      - if: env.SNYK_TOKEN != '' && hashFiles('snyk.sarif') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sarif-snyk
+          path: snyk.sarif
+          retention-days: 1
+
+  # Optional: one Cejel trust certificate over the SARIF files above. It runs
+  # the third-party tool with read-only rights; the next job publishes.
+  cejel:
+    name: Cejel trust certificate
+    needs: [codeql, semgrep, snyk]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sarif-*
+          path: sarif
+          merge-multiple: true
+      - name: certificate
+        run: |
+          set -euo pipefail
+          args=()
+          for f in sarif/*.sarif; do [ -f "$f" ] && args+=(--ingest "$f"); done
+          npx --yes @cejel/cejel@0.6.12 . "${args[@]}" --out .cejel
+          ls -l .cejel
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cejel
+          path: |
+            .cejel/*.json
+            .cejel/*.svg
+            .cejel/*.html
+          retention-days: 1
+
+  cejel-publish:
+    name: Publish the trust badge
+    needs: cejel
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # pushes the badge files to the badges branch
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cejel
+          path: badge
+      - name: push to the badges branch
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd badge
+          git init -q -b badges
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Trust certificate for $SHA"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" badges

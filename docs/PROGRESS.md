@@ -932,3 +932,22 @@ Implementation-level choices:
   under the new exception to the two-week rule (DEPENDENCIES.md 5c). All
   tests pass, the vector check matches, govulncheck clean for Windows,
   Linux and macOS.
+- **2026-12-14, security scanners and badges (owner's brief; the repo is
+  public again).** `.github/workflows/security.yml`: CodeQL
+  (`security-extended`; Go with autobuild, Java, Python and the workflows
+  without a build), Semgrep (container 1.187.0 pinned by digest; public
+  packs golang, java, secrets, github-actions; metrics off; `testdata`
+  excluded, its keys are test vectors) and Snyk (CLI v1.1309.0; skipped
+  with a notice while `SNYK_TOKEN` is not set), on pushes to main, pull
+  requests and weekly; SARIF to the Security tab, findings do not block a
+  push. Optional Cejel 0.6.12 certificate over the SARIF files: run with
+  read-only rights, published by a separate job (no third-party code) to
+  the `badges` branch. Every action pinned by SHA, versions at least two
+  weeks old; actionlint clean. README: CodeQL, Semgrep and Snyk badges at
+  the top; OpenSSF and Cejel commented until registered.
+  `docs/guides/security-badges.md`: the owner's steps and the OpenSSF
+  Passing form answered criterion by criterion with evidence;
+  CONTRIBUTING.md gained the test policy and a bug-report section.
+  **Found: private vulnerability reporting is off**, although SECURITY.md
+  points to it: an owner step (guide step 1). CodeQL default setup is
+  "not-configured", as the advanced setup needs.
