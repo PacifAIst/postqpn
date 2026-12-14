@@ -875,3 +875,24 @@ Implementation-level choices:
   regenerated in the copy, all Go tests and the independent vector check
   pass there, identity scan 0. Where it is hosted and its link stay outside
   the repo (`paper/`, untracked), as before.
+- **2026-12-14, faster reconnect and app polish (owner: "it takes a random
+  2-30 seconds to go from connecting to connected, most of times around 11").**
+  Cause: `RunConnect` ran the full `prepare()` before sending RESUME: STUN
+  NAT discovery for IPv4 and then IPv6 (each request retries until it gives
+  up after 7.5 s; IPv6 STUN often never answers on mobile networks) and, on
+  desktops, a router port-mapping attempt (2.5 s). A reconnect uses none of
+  it: the server answers the address the RESUME came from and the client
+  offers no candidates. Now `RunConnect` opens only the socket; invite, join
+  and serve are unchanged. `TestConnectSendsNoSTUN` (a STUN server that
+  counts requests and never answers): without the fix 4 requests and 8.9 s,
+  with it 0 requests and the whole test, pairing included, in 2.1 s.
+  Android: **Remember this server** is now on by default (as **Use as VPN**
+  already was); a small green **♥ Donate** button (whydonate.com page)
+  replaces the "Experimental, unaudited" line, the version stays beside it
+  (the README keeps its warning); target API 35 → **36** (required by
+  Google Play for new apps and updates since 2026-08-31), with the screen
+  kept clear of the system bars for Android 15+ edge-to-edge drawing; the
+  version code now counts the commits (Play needs it to rise; the CI
+  checkout fetches the full history for it); the build also makes
+  `postqpn-android-arm64.apk`, 64-bit ARM only, under half the size of the
+  universal APK. Java compile-checked locally against android-36.1.

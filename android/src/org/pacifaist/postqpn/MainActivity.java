@@ -50,6 +50,8 @@ public final class MainActivity extends Activity {
     private static final int BLUE = Color.rgb(0x0B, 0x3D, 0x5C);
     private static final int INK = Color.rgb(0x22, 0x2B, 0x33);
     private static final int MUTED = Color.rgb(0x5B, 0x66, 0x70);
+    private static final int GREEN = Color.rgb(0x1F, 0x9D, 0x55);
+    static final String DONATE_URL = "https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/";
 
     /** Where the running session's output goes (TunnelService forwards to it). */
     static volatile Listener sink;
@@ -167,7 +169,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams sw = full();
         sw.topMargin = dp(14);
         root.addView(allTraffic, sw);
-        rememberSwitch = toggle(R.string.remember, false);
+        rememberSwitch = toggle(R.string.remember, true);
         root.addView(rememberSwitch, full());
         forget = new Button(this, null, android.R.attr.borderlessButtonStyle);
         forget.setAllCaps(false);
@@ -240,13 +242,40 @@ public final class MainActivity extends Activity {
         detailsBox.addView(log);
         root.addView(detailsBox, full());
 
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        Button donate = new Button(this);
+        donate.setText(R.string.donate);
+        donate.setAllCaps(false);
+        donate.setTextSize(13);
+        donate.setTextColor(Color.WHITE);
+        donate.setMinHeight(0);
+        donate.setMinimumHeight(0);
+        donate.setMinWidth(0);
+        donate.setMinimumWidth(0);
+        donate.setPadding(dp(14), 0, dp(14), 0);
+        donate.setBackground(rounded(GREEN, 0, 16));
+        donate.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openDonate();
+            }
+        });
+        footer.addView(donate, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
         TextView version = text(11, false, MUTED);
-        version.setText(getString(R.string.experimental) + "  ·  " + Mobile.version());
-        version.setPadding(0, dp(12), 0, 0);
-        root.addView(version);
+        version.setText(Mobile.version());
+        version.setPadding(dp(10), 0, 0, 0);
+        footer.addView(version);
+        LinearLayout.LayoutParams footerParams = full();
+        footerParams.topMargin = dp(12);
+        root.addView(footer, footerParams);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.rgb(0xF4, 0xF6, 0xF8));
+        // Android 15 and later draw apps that target API 35+ edge to edge:
+        // keep the content clear of the status and navigation bars.
+        scroll.setFitsSystemWindows(true);
         scroll.addView(root);
         setContentView(scroll);
         idle();
@@ -312,6 +341,15 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         sink = null; // the session keeps running in TunnelService
         super.onDestroy();
+    }
+
+    /** The donation page, in the browser. */
+    private void openDonate() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(DONATE_URL)));
+        } catch (Exception e) {
+            Toast.makeText(this, DONATE_URL, Toast.LENGTH_LONG).show(); // no browser installed
+        }
     }
 
     private TextView text(int sp, boolean bold, int color) {

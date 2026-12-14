@@ -13,7 +13,10 @@ screen and three buttons.
    <https://github.com/PacifAIst/postqpn/actions/workflows/android.yml>
    (you need a free GitHub account), click the newest run with a green
    tick, and under **Artifacts** download **postqpn-android-apk**. Unzip
-   it: you get `postqpn-android.apk`.
+   it: you get `postqpn-android-arm64.apk` (smaller, for almost every
+   phone made since 2017) and `postqpn-android.apk` (for every phone,
+   including old 32-bit ones, and for emulators). Take the arm64 one; if
+   Android says the app is not compatible, take the other.
 2. Copy the file to the phone (USB cable, or send it to yourself), and
    open it on the phone. Android asks to allow installing apps from that
    source: allow it, then tap **Install**.
@@ -55,11 +58,15 @@ server's address.
 ## Next time with one tap: remember the server
 
 If the server was started with `--remember` and runs `postqpn serve`
-(the PC scripts' `deploy` sets that up; see [vpn.md](vpn.md)), turn on
-**Remember this server** before you tap **Paste invite and connect**. The
-app says when the server is remembered. From then on the screen shows
-**Connect to …**: one tap, no codes. **Forget …** removes the server from
-the phone. Without the switch, the app stores nothing.
+(the PC scripts' `deploy` sets that up; see [vpn.md](vpn.md)), keep
+**Remember this server** on (it is on by default, like **Use as VPN**)
+when you tap **Paste invite and connect**. The app says when the server is
+remembered. From then on the screen shows **Connect to …**: one tap, no
+codes, and the tunnel is up within a few seconds. **Forget …** removes the
+server from the phone. With the switch off, the app stores nothing.
+
+The green **♥ Donate** button at the bottom opens the project's donation
+page in your browser; next to it is the app's version.
 
 Once the server is remembered, the app **stays connected by itself**: if
 the connection ends without you pressing Disconnect (you closed the PuTTY

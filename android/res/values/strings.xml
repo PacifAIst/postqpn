@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 <resources>
     <string name="app_name">PostQPN</string>
-    <string name="experimental">Experimental, unaudited</string>
+    <string name="donate">♥ Donate</string>
     <string name="how_to">1. Copy the invite you received in your messenger.\n2. Tap Paste invite and connect.\n3. Send the reply code back the same way.</string>
     <string name="paste_connect">Paste invite and connect</string>
     <string name="copy_reply">Copy reply code</string>
