@@ -636,8 +636,10 @@ The inviter (the server) stores `id`, `K_dev` and the dates. The joiner
 only by the administrator (root), one per peer.
 
 **Reconnect.** The server runs `postqpn serve`, listening on
-`RESUME_PORT`. The client opens a socket, makes a fresh WireGuard key pair
-and sends, with `k_r = Expand(Extract("postqpn v1 resume", K_dev),
+`RESUME_PORT`. The client opens a socket (no STUN discovery and no port
+mapping: the server answers the address the RESUME arrives from, and the
+client offers no candidates), makes a fresh WireGuard key pair and sends,
+with `k_r = Expand(Extract("postqpn v1 resume", K_dev),
 "postqpn v1 resume aead", 32)` and XChaCha20-Poly1305 with the header as
 associated data:
 

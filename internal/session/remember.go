@@ -153,12 +153,15 @@ func RunConnect(ctx context.Context, o FlowOptions, name string) error {
 		return err
 	}
 	defer closeUnused(&tunOpts)
-	m, _, n, _, err := prepare(ctx, o)
+	// Only the socket: no STUN discovery and no port mapping. The server
+	// answers the address this socket's RESUME arrives from and this side
+	// offers no candidates, so discovery only delayed every reconnect (up to
+	// 7.5 s per address family when a STUN server does not answer).
+	m, _, err := OpenMux(o.Port, o.Loopback)
 	if err != nil {
-		return err
+		return ui.Usage("Could not open the UDP port (is it already in use?).")
 	}
 	defer m.Close()
-	defer n.closePortMap()
 	priv, pub, err := newWGKey()
 	if err != nil {
 		return ui.Internal("creating a WireGuard key")
