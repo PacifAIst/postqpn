@@ -3,9 +3,9 @@
 [![CodeQL](https://img.shields.io/github/check-runs/PacifAIst/postqpn/main?nameFilter=CodeQL%20%28go%29&label=CodeQL)](https://github.com/PacifAIst/postqpn/actions/workflows/security.yml)
 [![Semgrep](https://img.shields.io/github/check-runs/PacifAIst/postqpn/main?nameFilter=Semgrep&label=Semgrep)](https://github.com/PacifAIst/postqpn/actions/workflows/security.yml)
 [![Snyk](https://snyk.io/test/github/PacifAIst/postqpn/badge.svg)](https://snyk.io/test/github/PacifAIst/postqpn)
-<!-- After registering (docs/guides/security-badges.md steps 4 and 5):
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/NUMBER/badge)](https://www.bestpractices.dev/projects/NUMBER)
 [![Cejel trust certificate](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FPacifAIst%2Fpostqpn%2Fbadges%2Fbadge.json)](https://github.com/PacifAIst/postqpn/blob/badges/certificate.html)
+<!-- After registering (docs/guides/security-badges.md step 4):
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/NUMBER/badge)](https://www.bestpractices.dev/projects/NUMBER)
 -->
 
 > **⚠ Experimental, unaudited. Do not rely on it for life-critical security.**
