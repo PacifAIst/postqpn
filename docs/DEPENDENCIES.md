@@ -26,8 +26,8 @@ Last verified: **2026-11-23** (Phase 0).
 
 | | |
 |---|---|
-| `go.mod` | `go 1.27.0`, `toolchain go1.27.4` |
-| Latest stable on 2026-11-23 | **go1.27.4** (also supported: go1.26.11), from `https://go.dev/dl/?mode=json` |
+| `go.mod` | `go 1.27.0`, `toolchain go1.27.5` (go1.27.4 until 2026-12-14; section 5c) |
+| Latest stable on 2026-12-14 | **go1.27.5** (also supported: go1.26.12), from `https://go.dev/dl/?mode=json` |
 | Installed system Go on the dev machine | go1.26.5. With `GOTOOLCHAIN=auto` (the default), the `toolchain` line makes `go` download go1.27.4 as a checksum-verified module; the system install is not modified |
 | Why not 1.26 | The brief asks for the latest stable release ≥ 1.26. The Go 1.27 release notes list **no changes** to `crypto/hpke`, `crypto/mlkem`, `crypto/ecdh`, `crypto/hkdf` or `net/netip` |
 | Side effect | Go 1.27 requires **macOS 13 Ventura or later**. PostQPN therefore supports macOS 13+ only (approved by the owner 2026-11-23; stated in the README) |
@@ -307,6 +307,42 @@ committed or published.
 | Brings in (module graph only, build tooling) | `golang.org/x/mod` v0.42.0, `golang.org/x/sync` v0.24.0, `golang.org/x/tools` v0.52.0, all BSD-3-Clause; used by gomobile's code generation, not compiled into any binary. `golang.org/x/sys` became a direct requirement (it already was in practice) |
 | Android build tools | The SDK's own `aapt2`, `d8`, `zipalign`, `apksigner` and the NDK, from the build machine (GitHub's runner has them); no Gradle, no AndroidX, no Maven downloads |
 
+## 5b. Windows tray app (`cmd/postqpn-tray`, 2026-12-14)
+
+Compiled only into `postqpn-tray.exe` (the files that import them carry
+`//go:build windows`); the command line and the Android app import none of
+them. On other systems `postqpn-tray` is a stub that points to `postqpn`.
+
+| Module | Version | Licence | Why |
+|---|---|---|---|
+| `github.com/tailscale/walk` | v0.0.0-20260702185836-28b80ea70d3b (2026-07-02) | BSD-3-Clause | Native Win32 window, tray icon (`NotifyIcon`), clipboard; Tailscale's maintained fork of lxn/walk, pure Go (no cgo) |
+| `github.com/tailscale/win` | v0.0.0-20260619195133-2d76c33a64c1 | BSD-3-Clause | Win32 API declarations walk uses; also used directly for the splash window style |
+| `github.com/dblohm7/wingoes` | v0.0.0-20231019175336-f6e33aa7cc34 (indirect) | BSD-3-Clause | Required by walk (COM helpers) |
+| `gopkg.in/Knetic/govaluate.v3` | v3.0.0 (indirect) | MIT | Required by walk's data binding (expressions) |
+| `golang.org/x/exp` | v0.0.0-20230425010034-47ecfdc1ba53 (indirect) | BSD-3-Clause | Required by walk |
+
+Build tool, not a module dependency: `github.com/tc-hib/go-winres` **v0.3.3**
+(2023-10-13, 0BSD), run as `go run …@v0.3.3 make` in the `desktop`
+workflow to embed the manifest (administrator, common controls 6, per-monitor
+DPI), the icon and the version information
+(`cmd/postqpn-tray/winres/winres.json`) as `.syso` files, which are build
+output and not committed.
+
+## 5c. Security update 2026-12-14 (exception to the two-week rule)
+
+govulncheck reported four standard-library vulnerabilities reachable from
+our code with go1.27.4 (GO-2026-7052 and GO-2026-7051 in `net/http` and its
+HTTP/2, GO-2026-7049 in `net/http`, GO-2026-7038 in `encoding/json`; two of
+them also in `golang.org/x/net` v0.62.0). Fixed in **go1.27.5** and
+**`golang.org/x/net` v0.64.0** (2026-12-08). Both were under two weeks old;
+security fixes for vulnerabilities govulncheck shows as reachable are taken
+at once, which this file now states as the one exception to the rule.
+`golang.org/x/crypto` moved to **v0.60.0** with them (required by x/net
+v0.64.0; `go.sum` `h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I=`); x/sys
+stays v0.50.0. After the update: all tests pass, the independent vector check
+matches (the cryptography is unchanged), `go mod verify` passes, and
+govulncheck finds no vulnerabilities for Windows, Linux and macOS.
+
 ## 6. Development tools (not module dependencies)
 
 Installed with `GOTOOLCHAIN=go1.27.4 go install …` so they understand the
@@ -336,5 +372,6 @@ is allowed only in the Store Lite build, behind the `lite` build tag (Phase 5).
 |---|---|
 | Phase 1 start | ✔ Done 2026-11-23: x/crypto v0.58.0, x/sys v0.49.0; go1.27.4 still the latest patch |
 | Phase 3 | ✔ Done 2026-11-26: x/crypto v0.59.0, x/net v0.62.0, x/sys v0.50.0; govulncheck clean (GO-2026-5932 gone) |
+| 2026-12-14 | ✔ go1.27.5, x/net v0.64.0, x/crypto v0.60.0 (section 5c, security fixes); tray app dependencies (section 5b) |
 | Phase 3 start | wireguard-go commit still current and unchanged `conn.Bind`; owner OK on transitive deps; wintun licence decision; `ecdh` vs wireguard-go public key equality |
 | Every release | `govulncheck`, toolchain patch level, `go mod verify` |
