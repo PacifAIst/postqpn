@@ -160,25 +160,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # Cejel reads the commit history; a shallow clone gets no score
+      # The SARIF files and the output stay outside the checkout, so the
+      # scanned tree is exactly the repository (and the output folder is not
+      # a hidden one, which upload-artifact would skip).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: sarif-*
-          path: sarif
+          path: ${{ runner.temp }}/sarif
           merge-multiple: true
       - name: certificate
+        env:
+          SARIF: ${{ runner.temp }}/sarif
+          OUT: ${{ runner.temp }}/cejel
         run: |
           set -euo pipefail
           args=()
-          for f in sarif/*.sarif; do [ -f "$f" ] && args+=(--ingest "$f"); done
-          npx --yes @cejel/cejel@0.6.12 . "${args[@]}" --out .cejel
-          ls -l .cejel
+          for f in "$SARIF"/*.sarif; do [ -f "$f" ] && args+=(--ingest "$f"); done
+          npx --yes @cejel/cejel@0.6.12 . "${args[@]}" --out "$OUT"
+          ls -l "$OUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cejel
+          if-no-files-found: error
           path: |
-            .cejel/*.json
-            .cejel/*.svg
-            .cejel/*.html
+            ${{ runner.temp }}/cejel/*.json
+            ${{ runner.temp }}/cejel/*.svg
+            ${{ runner.temp }}/cejel/*.html
           retention-days: 1
 
   cejel-publish:
