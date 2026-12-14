@@ -7,7 +7,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- only the pump interval's jitter; keys and nonces use crypto/rand
+	// Only for the pump interval's jitter; keys and nonces use crypto/rand.
+	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used
 	"net/netip"
 	"strings"
 	"sync"
