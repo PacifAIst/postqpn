@@ -24,6 +24,7 @@ pair once with **Remember this server**, then tap **Connect**. Details:
 | **Use my own server (VPS) as a VPN**, so that websites see my server's address instead of mine (from a Windows, Mac or Linux computer, or an Android phone) | [vpn.md](vpn.md) |
 | **Connect two of my devices privately**, as if they were on the same network (remote desktop, file sharing, games) | [two-devices.md](two-devices.md) |
 | **Use PostQPN on my Android phone** | [android.md](android.md) |
+| **Use PostQPN on Windows with a window** and an icon next to the clock, no terminal | [windows-tray.md](windows-tray.md) |
 | Get the program for my computer or server | [install.md](install.md) |
 | Fix an error message | [troubleshooting.md](troubleshooting.md) |
 

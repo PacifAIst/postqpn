@@ -37,6 +37,10 @@ jobs:
           # Wintun 0.14.1, checked against docs/DEPENDENCIES.md section 5.
           curl -sSfL -o wintun.zip https://www.wintun.net/builds/wintun-0.14.1.zip
           echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  wintun.zip" | sha256sum -c -
+          # The tray app's manifest (administrator, common controls 6, DPI
+          # aware), icon and version info, as .syso files that go build embeds
+          # (cmd/postqpn-tray/winres/winres.json; go-winres is a build tool only).
+          (cd cmd/postqpn-tray && go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64,arm64)
           for t in linux-amd64:linux/amd64 linux-arm64:linux/arm64 macos-apple:darwin/arm64 macos-intel:darwin/amd64 windows-amd64:windows/amd64 windows-arm64:windows/arm64; do
             dir=${t%%:*} goos=${t#*:}; goos=${goos%/*} arch=${t##*/}
             exe=postqpn; [ "$goos" = windows ] && exe=postqpn.exe
@@ -44,6 +48,8 @@ jobs:
             CGO_ENABLED=0 GOOS=$goos GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X main.version=0.1.0+$commit" -o "$out/$dir/$exe" ./cmd/postqpn
             if [ "$goos" = windows ]; then
+              CGO_ENABLED=0 GOOS=$goos GOARCH=$arch go build -trimpath \
+                -ldflags "-s -w -H windowsgui -X main.version=0.1.0+$commit" -o "$out/$dir/postqpn-tray.exe" ./cmd/postqpn-tray
               unzip -p wintun.zip "wintun/bin/$arch/wintun.dll" >"$out/$dir/wintun.dll"
               unzip -p wintun.zip wintun/LICENSE.txt >"$out/$dir/wintun-LICENSE.txt"
             fi
@@ -57,7 +63,7 @@ jobs:
             echo "PostQPN $commit (built $(date -u +%Y-%m-%d)). Experimental, unaudited. Not a release."
             echo
             echo "Pick the folder for your system:"
-            echo "  windows-amd64   Windows on an Intel or AMD processor (keep postqpn.exe and wintun.dll together)"
+            echo "  windows-amd64   Windows on an Intel or AMD processor (keep postqpn.exe, postqpn-tray.exe and wintun.dll together)"
             echo "  windows-arm64   Windows on ARM (Snapdragon)"
             echo "  macos-apple     Mac with an Apple chip (M1 and later)"
             echo "  macos-intel     Mac with an Intel chip"
@@ -66,6 +72,8 @@ jobs:
             echo
             echo "The easy way, your VPS as your VPN:"
             echo "  Windows:       double-click deploy.bat once, then run.bat to connect"
+            echo "                 or, with a window and an icon next to the clock: postqpn-tray.exe"
+            echo "                 in your windows-* folder (it asks for administrator rights)"
             echo "  Linux, macOS:  bash deploy.sh once, then bash run.sh to connect (in a terminal, in this folder)"
             echo
             echo "Step-by-step guides: https://github.com/PacifAIst/postqpn/tree/main/docs/guides"
@@ -73,7 +81,7 @@ jobs:
             echo "wintun.dll is Wintun 0.14.1 by WireGuard LLC, unmodified, redistributed under"
             echo "its prebuilt-binaries licence (wintun-LICENSE.txt next to it)."
           } >"$out/README.txt"
-          (cd "$out" && sha256sum */postqpn */postqpn.exe */wintun.dll >SHA256SUMS)
+          (cd "$out" && sha256sum */postqpn */postqpn.exe */postqpn-tray.exe */wintun.dll >SHA256SUMS)
           cat "$out/SHA256SUMS"
       - name: publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -896,3 +896,39 @@ Implementation-level choices:
   checkout fetches the full history for it); the build also makes
   `postqpn-android-arm64.apk`, 64-bit ARM only, under half the size of the
   universal APK. Java compile-checked locally against android-36.1.
+- **2026-12-14, Windows tray app `postqpn-tray.exe` (owner: "leave our
+  command line as it is … a new GUI near the clock … same features as the
+  App").** New `cmd/postqpn-tray`; the CLI, `run.bat` and the session code
+  are unchanged. `engine.go` (any OS, unit-tested) runs `session.RunJoin` /
+  `session.RunConnect` like the `mobile` package does for Android, reads
+  the output lines into the headline (connecting, reply code, connected,
+  safety number), and reconnects to the remembered server by itself with
+  the Android rules (not after exit codes 0, 2, 130; pauses 2 s doubling to
+  60 s, reset after a tunnel came up; Disconnect ends it). The Windows UI
+  (`main_windows.go`, tailscale/walk, native Win32): a 2-second borderless
+  "Loading…" splash, then the window (Paste invite and connect, Connect to
+  the remembered server, Copy reply code, Disconnect, Use as VPN and
+  Remember this server both on by default, Forget, speed, data used today
+  and this month in `tray-usage.json`, the details, a green ♥ Donate
+  button) and a tray icon (grey, or navy and teal when connected; menu
+  Open, Connect/Disconnect, Donate, Quit). Closing the window keeps it in
+  the tray; Quit disconnects first (routes and DNS restored). One instance
+  at a time (named mutex). The logo is drawn in Go (`logo.go`); the exe icon
+  `winres/icon.png` is generated from it (`TestIconFile`). The manifest
+  (administrator, common controls 6, per-monitor DPI) is embedded by
+  go-winres in the `desktop` workflow, which now puts `postqpn-tray.exe`
+  in both Windows folders and in SHA256SUMS (run.ps1 and run.sh match only
+  `postqpn.exe`/`postqpn`, checked). Checked on this PC with a non-elevated
+  preview build and screenshots: two walk quirks fixed on the way (an empty
+  toolbar every MainWindow creates drew a band over the header, so it is
+  hidden; `Canvas.BoundsPixels` is the screen's size, so custom painting
+  uses the widget's own bounds). Known gap, in the guide: no kill switch
+  between a drop and the reconnect (Android holds a block-all interface;
+  Windows would need a WFP filter). Guide: `docs/guides/windows-tray.md`.
+- **2026-12-14, security update: go1.27.5, x/net v0.64.0, x/crypto
+  v0.60.0.** govulncheck found four standard-library vulnerabilities
+  reachable with go1.27.4 (GO-2026-7052, -7051, -7049 in `net/http`,
+  -7038 in `encoding/json`; two also in x/net v0.62.0). Taken at once,
+  under the new exception to the two-week rule (DEPENDENCIES.md 5c). All
+  tests pass, the vector check matches, govulncheck clean for Windows,
+  Linux and macOS.

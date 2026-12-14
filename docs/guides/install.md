@@ -3,7 +3,9 @@
 PostQPN is one program, `postqpn`, used from a terminal window. There is
 no installer yet. You download a folder and run the program from it.
 
-Android has an app instead: see [android.md](android.md).
+Android has an app instead: see [android.md](android.md). On Windows there
+is also a small window with an icon next to the clock, `postqpn-tray.exe`:
+see [windows-tray.md](windows-tray.md).
 
 ## 1. Download
 
@@ -38,6 +40,7 @@ type". Not sure about the Mac? Apple menu > About This Mac > "Chip".
 | `deploy.sh`, `run.sh` | The same for Linux and macOS: `bash deploy.sh` once, then `bash run.sh` |
 | `vps-setup.sh` | Runs on the VPS (`deploy` copies it there): installs PostQPN as a service, opens UDP port 51900, checks the VPS can do tunnels |
 | `windows-amd64/`, `windows-arm64/`, `macos-*/`, `linux-*/` | The program itself, one folder per system |
+| `windows-*/postqpn-tray.exe` | Windows only: the same, as a window with an icon next to the clock ([windows-tray.md](windows-tray.md)) |
 | `SHA256SUMS` | Checksums; `run` checks them before starting |
 | `README.txt` | A short version of this table |
 
