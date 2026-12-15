@@ -13,6 +13,13 @@
     <string name="scan_cancelled">No photo taken.</string>
     <string name="scan_no_camera">This phone has no camera app to take the photo. Copy the invite instead and tap Paste invite and connect.</string>
     <string name="security_scans">✓ Passed CodeQL and Semgrep security scans</string>
+    <string name="kill_switch">Kill switch: block the internet while the VPN reconnects, so nothing leaves without it (with Use as VPN)</string>
+    <string name="always_on">Always-on VPN…</string>
+    <string name="always_on_how">In the list, tap the gear next to PostQPN and turn on Always-on VPN: Android then starts PostQPN by itself (also after a restart) and connects to your remembered server. Also turn on Block connections without VPN for the strongest protection: no app can reach the internet without the VPN, even before PostQPN starts.</string>
+    <string name="always_on_on">Always-on VPN: on (Android starts PostQPN by itself)</string>
+    <string name="always_on_lockdown">Always-on VPN: on, with Block connections without VPN</string>
+    <string name="always_on_off">Always-on VPN: off (tap the button above to turn it on in Android)</string>
+    <string name="always_on_unknown">Always-on VPN is an Android setting: the button above opens it.</string>
     <string name="copy_reply">Copy reply code</string>
     <string name="disconnect">Disconnect</string>
     <string name="all_traffic">Use as VPN: all internet traffic goes through the other device (when it offers it)</string>

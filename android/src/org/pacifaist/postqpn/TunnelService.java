@@ -56,6 +56,11 @@ public final class TunnelService extends VpnService implements VPN {
     static final String EXTRA_ALL = "all";
     static final String EXTRA_REMEMBER = "remember";
     static final String EXTRA_CONNECT = "connect";
+    static final String EXTRA_KILL = "kill";
+    /** The screen's switches, also read when Android starts the VPN itself (always-on). */
+    static final String PREFS = "settings";
+    /** What Android reports about always-on for this app (API 29+): "", "off", "on", "lockdown". */
+    static volatile String alwaysOn = "";
     private static final String CHANNEL = "postqpn";
     private static final int NOTIFY_ID = 1;
 
@@ -84,6 +89,7 @@ public final class TunnelService extends VpnService implements VPN {
     };
 
     private boolean all;            // this session wants the exit node
+    private boolean kill;           // kill switch: block traffic while reconnecting (with the exit node)
     private boolean reconnectable;  // a reconnect, or a pairing that was to be remembered
     private boolean upThisAttempt;  // the tunnel came up in the current attempt
     private int failures;           // attempts in a row that did not bring the tunnel up
@@ -120,8 +126,16 @@ public final class TunnelService extends VpnService implements VPN {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         final String invite = intent == null ? null : intent.getStringExtra(EXTRA_INVITE);
-        final boolean connect = intent != null && intent.getBooleanExtra(EXTRA_CONNECT, false);
+        boolean connect = intent != null && intent.getBooleanExtra(EXTRA_CONNECT, false);
         final boolean remember = intent != null && intent.getBooleanExtra(EXTRA_REMEMBER, false);
+        // Started by Android itself, not by the screen: the user set PostQPN
+        // as the Always-on VPN (or the phone restarted with it). Connect to
+        // the remembered server with the screen's saved switches.
+        final boolean bySystem = invite == null && !connect;
+        android.content.SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (bySystem && !running && !Mobile.rememberedServer().isEmpty()) {
+            connect = true;
+        }
         if ((invite == null && !connect) || running) {
             if (!running) {
                 stopSelf();
@@ -131,7 +145,16 @@ public final class TunnelService extends VpnService implements VPN {
         instance = this;
         running = true;
         stopRequested = false;
-        all = intent.getBooleanExtra(EXTRA_ALL, false);
+        if (bySystem) {
+            all = prefs.getBoolean("use_vpn", true);
+            kill = prefs.getBoolean("kill_switch", true);
+        } else {
+            all = intent.getBooleanExtra(EXTRA_ALL, false);
+            kill = intent.getBooleanExtra(EXTRA_KILL, true);
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            alwaysOn = isAlwaysOn() ? (isLockdownEnabled() ? "lockdown" : "on") : "off";
+        }
         reconnectable = connect || remember;
         failures = 0;
         reply = "";
@@ -221,7 +244,7 @@ public final class TunnelService extends VpnService implements VPN {
         forward.line("… The connection ended (" + why + "). Reconnecting to the remembered server in "
                 + (pause / 1000) + " s…");
         notifyStatus(getString(R.string.status_reconnecting));
-        if (all) {
+        if (all && kill) { // the kill switch: nothing leaves around the tunnel meanwhile
             holdTraffic();
         }
         pending = new Runnable() {

@@ -83,6 +83,9 @@ public final class MainActivity extends Activity {
     private long askedAt; // when Android was asked for the VPN permission
     private Switch allTraffic;
     private Switch rememberSwitch;
+    private Switch killSwitch;
+    private Button alwaysOnButton;
+    private TextView alwaysOnState;
     private TextView speedText;
     private Charts.Bars speedBars;
     private TextView usageText;
@@ -185,12 +188,44 @@ public final class MainActivity extends Activity {
         root.addView(copy, full());
         root.addView(disconnect, full());
 
-        allTraffic = toggle(R.string.all_traffic, true);
+        // The switches are saved: Android reads them too when it starts the
+        // VPN by itself (Always-on VPN, TunnelService).
+        final android.content.SharedPreferences prefs = getSharedPreferences(TunnelService.PREFS, MODE_PRIVATE);
+        allTraffic = toggle(R.string.all_traffic, prefs.getBoolean("use_vpn", true));
         LinearLayout.LayoutParams sw = full();
         sw.topMargin = dp(14);
         root.addView(allTraffic, sw);
-        rememberSwitch = toggle(R.string.remember, true);
+        rememberSwitch = toggle(R.string.remember, prefs.getBoolean("remember", true));
         root.addView(rememberSwitch, full());
+        killSwitch = toggle(R.string.kill_switch, prefs.getBoolean("kill_switch", true));
+        root.addView(killSwitch, full());
+        android.widget.CompoundButton.OnCheckedChangeListener save = new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
+                prefs.edit()
+                        .putBoolean("use_vpn", allTraffic.isChecked())
+                        .putBoolean("remember", rememberSwitch.isChecked())
+                        .putBoolean("kill_switch", killSwitch.isChecked())
+                        .apply();
+            }
+        };
+        allTraffic.setOnCheckedChangeListener(save);
+        rememberSwitch.setOnCheckedChangeListener(save);
+        killSwitch.setOnCheckedChangeListener(save);
+        alwaysOnButton = button(R.string.always_on, false, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                step(getString(R.string.always_on_how));
+                try {
+                    startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));
+                } catch (Throwable t) {
+                    failed(t);
+                }
+            }
+        });
+        root.addView(alwaysOnButton, full());
+        alwaysOnState = text(12, false, MUTED);
+        root.addView(alwaysOnState);
         forget = new Button(this, null, android.R.attr.borderlessButtonStyle);
         forget.setAllCaps(false);
         forget.setTextSize(13);
@@ -463,7 +498,23 @@ public final class MainActivity extends Activity {
         enable(disconnect, false);
         allTraffic.setEnabled(true);
         rememberSwitch.setEnabled(true);
+        killSwitch.setEnabled(true);
         refreshRemembered();
+        refreshAlwaysOn();
+    }
+
+    /** What Android last reported about Always-on VPN for this app. */
+    private void refreshAlwaysOn() {
+        String s = TunnelService.alwaysOn;
+        if ("lockdown".equals(s)) {
+            alwaysOnState.setText(R.string.always_on_lockdown);
+        } else if ("on".equals(s)) {
+            alwaysOnState.setText(R.string.always_on_on);
+        } else if ("off".equals(s)) {
+            alwaysOnState.setText(R.string.always_on_off);
+        } else {
+            alwaysOnState.setText(R.string.always_on_unknown);
+        }
     }
 
     private void busy() {
@@ -473,7 +524,9 @@ public final class MainActivity extends Activity {
         enable(disconnect, true);
         allTraffic.setEnabled(false);
         rememberSwitch.setEnabled(false);
+        killSwitch.setEnabled(false);
         forget.setVisibility(View.GONE);
+        refreshAlwaysOn();
     }
 
     /** Speed, usage, graph and details, once a second while the screen is shown. */
@@ -740,6 +793,7 @@ public final class MainActivity extends Activity {
             i.putExtra(TunnelService.EXTRA_REMEMBER, rememberSwitch.isChecked());
         }
         i.putExtra(TunnelService.EXTRA_ALL, allTraffic.isChecked());
+        i.putExtra(TunnelService.EXTRA_KILL, killSwitch.isChecked());
         if (Build.VERSION.SDK_INT >= 26) {
             startForegroundService(i);
         } else {

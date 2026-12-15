@@ -82,10 +82,24 @@ the connection ends without you pressing Disconnect (you closed the PuTTY
 window in which you made the invite, the network was gone for a minute,
 the phone slept for more than half an hour), it reconnects to the server's
 `postqpn serve`, first after 2 seconds, then with longer pauses (at most a
-minute), for as long as it takes: only **Disconnect** stops it. With **Use
-as VPN** on, the phone's traffic is blocked (not sent around the VPN) until
-it is back, like a commercial VPN's kill switch. So you can close PuTTY after the
-pairing: the app moves to `postqpn serve` on its own.
+minute), for as long as it takes: only **Disconnect** stops it. So you can
+close PuTTY after the pairing: the app moves to `postqpn serve` on its own.
+
+**Kill switch** (on by default, with **Use as VPN**): while it reconnects,
+the phone's traffic is blocked instead of going out around the VPN, so
+your own address never leaks. Turn it off if you prefer the internet to
+keep working without the VPN during a drop.
+
+**Always-on VPN** (an Android setting; the app cannot switch it on
+itself): tap **Always-on VPN…**, then the gear next to PostQPN, and turn on
+**Always-on VPN**. Android then starts PostQPN by itself, also after a
+restart, and it connects to the remembered server with your switches. Turn
+on **Block connections without VPN** there too for the strongest
+protection: no app reaches the internet without the VPN, not even before
+PostQPN has started. The line under the button shows what Android reports.
+Trade-off: while the VPN is down (no network, the server is off), nothing
+works, and a hotel or airport Wi-Fi login page cannot open: switch Block
+connections without VPN off for that moment, in the same place.
 
 ## While connected
 

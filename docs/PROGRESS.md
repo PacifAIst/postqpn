@@ -1004,3 +1004,33 @@ Implementation-level choices:
   - One `TestExitNode` failure in a full parallel run ("exit started …,
     stopped true"); 8 of 8 alone pass: a timing flake under load, to watch
     in CI.
+- **2026-12-15, kill switch and always-on in both apps (owner: VPN review
+  sites expect them).** Website, SEO plan and video kit are planned
+  (plan file); the website's external leak check will be ipleak.net.
+  - Windows tray: **Kill switch** (default on; only with Use as VPN):
+    WireGuard for Windows' WFP firewall package (dynamic session: removed
+    by Windows when the app ends or crashes) permits this process (its
+    connection to the server), the tunnel interface (LUID looked up by
+    the interface name PostQPN), loopback, DHCP, NDP and blocks the rest.
+    Engaged when the session prints that all traffic goes through the
+    server; kept between a drop and the reconnect (rebuilt for the new
+    tunnel's LUID); released on Disconnect, the end, Quit or the switch.
+    `TestKillSwitch` (Windows, administrator, so it runs on the CI
+    runners and skips on a normal PC): another program (curl) still
+    reaches loopback, its connection elsewhere is refused at once (exit 7,
+    not a timeout), this process passes. **Start with Windows**: a
+    scheduled task at sign-in with highest privileges (no UAC prompt each
+    time) runs `postqpn-tray.exe --autostart`: no splash, no panel,
+    connects to the remembered server. Switches saved in
+    `tray-settings.json` (`TestSettings`). Panel height 720 (two more
+    switches; it scrolls on small screens).
+  - Android: **Kill switch** switch (default on): the block-all "hold"
+    interface while reconnecting is now only with it (and Use as VPN), as
+    before by default. **Always-on VPN…** opens Android's VPN settings with
+    the steps (an app cannot turn Always-on or "Block connections without
+    VPN" on itself); the line under it shows what Android reports
+    (isAlwaysOn/isLockdownEnabled, API 29+). The service now accepts the
+    start by Android itself (always-on, or after a restart): it connects to
+    the remembered server with the saved switches (SharedPreferences
+    "settings", written whenever a switch changes); before, it stopped.
+    Lockdown still lets the VPN app itself reach its server.
