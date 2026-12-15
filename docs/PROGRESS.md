@@ -995,3 +995,12 @@ Implementation-level choices:
     is true today (0 open alerts). Not "audit": no human audit has taken
     place (README: unaudited). Snyk is added to the line once `SNYK_TOKEN`
     is set and it has run.
+  - Console windows (owner: "when windows app run it does a lot of quick
+    console pop-ups"): the tunnel's networking commands (netsh, route,
+    PowerShell, through `tunnel.run` and `netroute.Table`) now start with
+    CREATE_NO_WINDOW on Windows. A console program shares its console, so
+    the CLI never showed them; the windowed tray app flashed one per
+    command.
+  - One `TestExitNode` failure in a full parallel run ("exit started …,
+    stopped true"); 8 of 8 alone pass: a timing flake under load, to watch
+    in CI.
