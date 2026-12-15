@@ -47,6 +47,7 @@ type NetOptions struct {
 	RelayKey  []byte   `json:"relay_key,omitempty"`     // the key the CLI read from --relay-key-file (the daemon reads no files)
 	OfferExit bool     `json:"offer_exit,omitempty"`    // --offer-exit (Linux; the CLI printed the warning)
 	WantExit  bool     `json:"exit_via_peer,omitempty"` // --exit-via-peer
+	NoQR      bool     `json:"no_qr,omitempty"`         // invite --no-qr (absent: draw the QR code)
 }
 
 // Event is one line from the daemon.

@@ -137,6 +137,7 @@ func cmdInvite(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	nf.register(fs)
 	folder := fs.String("url", "", "web folder the invite file will be uploaded to")
 	text := fs.Bool("text", false, "print a PQN1 code instead of writing a file")
+	noQR := fs.Bool("no-qr", false, "do not draw the code (or the complete link) as a QR code for the app")
 	dir := fs.String("dir", ".", "where to write the invite file")
 	ttl := fs.Duration("expires", bundle.DefaultTTL, "invite lifetime")
 	relayAddr := fs.String("relay", "", "offer this relay (HOST:PORT) in the invite")
@@ -157,6 +158,10 @@ func cmdInvite(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	if o.Relay, err = relayOption(*relayAddr, *relayKey); err != nil {
 		return err
 	}
+	// The QR code only for a person at a terminal (PuTTY, a console): a
+	// script that reads the output (run.bat, run.sh) gets none, so its pipe
+	// never fills up while it waits for the code's reply.
+	o.QR = !*noQR && isTerminal(stdout)
 	if nf.useDaemon() {
 		return inviteViaDaemon(ctx, o, daemon.Request{TTL: int(ttl.Seconds()), Text: *text, Folder: *folder}, *dir, stdin, stdout, out)
 	}

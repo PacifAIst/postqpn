@@ -187,6 +187,7 @@ func (s *Server) flowOptions(req Request) (session.FlowOptions, error) {
 			return o, ui.Usage("Use either --text or --url, not both.")
 		}
 		o.TTL, o.Text, o.Folder = ttl, req.Text, req.Folder
+		o.QR = !n.NoQR
 	case "join":
 		if len(req.Secret) != 32 || len(req.Frame) == 0 {
 			return o, ui.BadCode

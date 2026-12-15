@@ -41,6 +41,7 @@ type FlowOptions struct {
 	TTL         time.Duration
 	Folder      string // --url: the web folder the invite file will be uploaded to
 	Text        bool   // --text: print a PQN1 code instead of writing a file
+	QR          bool   // invite: also draw the code or complete link as a QR code, for the app's scanner (CLI default; --no-qr)
 	Dir         string // where the invite file is written
 	Timing      Timing
 	UserAgent   string
@@ -305,6 +306,7 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 		o.Out.Info("")
 		o.Out.Info("%s", bundle.InviteText(inv.Frame, inv.Secret()))
 		o.Out.Info("")
+		printQR(o, bundle.InviteText(inv.Frame, inv.Secret()))
 		o.Out.Info("It works once and expires in %s. Anyone who sees it can use it, so do not post it publicly.", lifetime)
 	} else {
 		name, err := bundle.NewFileName(rand.Reader)
@@ -336,6 +338,7 @@ func RunInvite(ctx context.Context, o FlowOptions) error {
 			o.Out.Info("")
 			o.Out.Info("   %s", link)
 			o.Out.Info("")
+			printQR(o, link)
 		} else {
 			o.Out.Info("1. Upload %s to a folder on your web space.", name)
 			o.Out.Info("2. Send your friend the address of that file followed by this part (through an end-to-end encrypted messenger):")

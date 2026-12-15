@@ -328,6 +328,26 @@ DPI), the icon and the version information
 (`cmd/postqpn-tray/winres/winres.json`) as `.syso` files, which are build
 output and not committed.
 
+## 5b-2. QR codes (2026-12-14)
+
+The server draws the invite as a QR code in its terminal; the Android app
+reads it from a photo ("Scan QR").
+
+| Module | Version | Licence | Compiled into | Why |
+|---|---|---|---|---|
+| `rsc.io/qr` | v0.2.0 (2018) | BSD-3-Clause | the command line (`internal/qr`) | Encoder only, no dependencies: about 46 kB of binary. It always uses mask pattern 0 (valid; decoders read the mask from the format bits) |
+| `github.com/makiuchi-d/gozxing` | v0.1.2-0.20250720151325-95e256b768ac (2025-07-20; the last tag, v0.1.1, is from 2021) | MIT | the Android app only (`mobile/qr.go`) | Decoder (the Go port of ZXing), tried on the photo and its inverse |
+| `golang.org/x/text` | v0.44.0 (indirect) | BSD-3-Clause | the Android app (via gozxing's character sets) | |
+| `golang.org/x/xerrors` | v0.0.0-20200804184101-5ec99f83aff1 (indirect) | BSD-3-Clause | the Android app (via gozxing) | |
+
+gozxing's encoder was tried first for the server too, but its character-set
+tables added about 950 kB to the command line; with rsc.io/qr the command
+line has no gozxing package (`go list -deps ./cmd/postqpn`). The two are
+tested together: `mobile.TestDecodeQR` decodes what `internal/qr` draws,
+for a full-size invite, also inverted and with noise. `golang.org/x/sync`
+moved to v0.25.0 in the module graph (required by x/text); it is not
+compiled into any binary.
+
 ## 5c. Security update 2026-12-14 (exception to the two-week rule)
 
 govulncheck reported four standard-library vulnerabilities reachable from
