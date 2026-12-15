@@ -7,13 +7,12 @@ package main
 import (
 	"fmt"
 	"image"
-	"image/color"
-	"image/draw"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/tailscale/walk"
 	d "github.com/tailscale/walk/declarative"
@@ -24,39 +23,44 @@ import (
 	"github.com/PacifAIst/postqpn/internal/ui"
 )
 
-const donateURL = "https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/"
-
-var (
-	colInk   = walk.RGB(0x22, 0x2B, 0x33)
-	colMuted = walk.RGB(0x5B, 0x66, 0x70)
-	colNavy  = walk.RGB(0x0B, 0x3D, 0x5C)
-	colGreen = walk.RGB(0x1F, 0x9D, 0x55)
-	colPage  = walk.RGB(0xF4, 0xF6, 0xF8)
+const (
+	donateURL = "https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/"
+	// What the security workflow checks on every push (docs/guides/security-badges.md).
+	securityLine = "✓ Passed CodeQL and Semgrep security scans"
 )
 
-// app is the window, the tray icon and the engine behind them. Every
-// method that touches a widget runs on the UI thread (sync).
+// instanceName guards against a second copy running. A preview build (for
+// screenshots during development) sets another with -ldflags -X, so that
+// it can run next to the real app.
+var instanceName = "PostQPN-tray"
+
+// app is the panel, the tray icon and the engine behind them. Every method
+// that touches a widget runs on the UI thread (onUI).
 type app struct {
 	eng *Engine
 
-	mw                                            *walk.MainWindow
-	ni                                            *walk.NotifyIcon
-	status, detail, safety, speed, usage, version *walk.TextLabel
-	connectSaved, paste, copyReply, disconnect    *walk.PushButton
-	forget                                        *walk.PushButton
-	exitBox, rememberBox                          *walk.CheckBox
-	log                                           *walk.TextEdit
-	trayToggle                                    *walk.Action
-	iconOn, iconOff                               *walk.Icon
-	donateFont                                    *walk.Font
-	donate                                        *walk.CustomWidget
-	logoView                                      *walk.CustomWidget
-	headerLogo                                    *walk.Bitmap
+	mw                                   *walk.MainWindow
+	ni                                   *walk.NotifyIcon
+	status, detail, safety, speed, usage *walk.TextLabel
+	log                                  *walk.TextEdit
+	connectSaved, paste, copyReply       *pill
+	disconnect, donate, details, forget  *pill
+	exitVia, rememberIt                  *toggle
+	mark                                 *ring
+	logo                                 *picture
+	trayToggle                           *walk.Action
+	iconOn, iconOff                      *walk.Icon
+	fontButton, fontBody, fontSmall      *walk.Font
+	hovered                              hoverable
+	scroll                               *walk.ScrollView
 
-	state     State
-	reply     string
-	hidHint   bool // the "still running next to the clock" balloon was shown
-	quitting  bool
+	state        State
+	reply        string
+	shown        bool // the panel is out
+	animating    bool
+	lastAutoHide time.Time
+	quitting     bool
+
 	usageMu   sync.Mutex
 	used      Usage
 	usagePath string
@@ -67,9 +71,9 @@ type app struct {
 
 func main() {
 	// One tray app at a time: a second start only says so.
-	name, _ := windows.UTF16PtrFromString(`Local\PostQPN-tray`)
+	name, _ := windows.UTF16PtrFromString(`Local\` + instanceName)
 	if _, err := windows.CreateMutex(nil, false, name); err == windows.ERROR_ALREADY_EXISTS {
-		message("PostQPN is already running: look for its icon next to the clock.")
+		message("PostQPN is already running: click its icon next to the clock.")
 		return
 	}
 	if _, err := walk.InitApp(); err != nil {
@@ -81,12 +85,20 @@ func main() {
 	a.usagePath = filepath.Join(remember.DefaultDir(), "tray-usage.json")
 	a.used = LoadUsage(a.usagePath)
 	var err error
-	if a.iconOn, err = walk.NewIconFromImageForDPI(Logo(64, true), 96); err != nil {
-		message("PostQPN could not draw its icon: " + err.Error())
-		os.Exit(1)
+	if a.iconOn, err = walk.NewIconFromImageForDPI(Logo(64, true), 96); err == nil {
+		a.iconOff, err = walk.NewIconFromImageForDPI(Logo(64, false), 96)
 	}
-	if a.iconOff, err = walk.NewIconFromImageForDPI(Logo(64, false), 96); err != nil {
-		message("PostQPN could not draw its icon: " + err.Error())
+	if err == nil {
+		a.fontButton, err = walk.NewFont("Segoe UI Semibold", 10, 0)
+	}
+	if err == nil {
+		a.fontBody, err = walk.NewFont("Segoe UI", 10, 0)
+	}
+	if err == nil {
+		a.fontSmall, err = walk.NewFont("Segoe UI", 9, 0)
+	}
+	if err != nil {
+		message("PostQPN could not prepare its window: " + err.Error())
 		os.Exit(1)
 	}
 	a.splash(func() {
@@ -95,8 +107,8 @@ func main() {
 			walk.App().Exit(1)
 			return
 		}
-		a.mw.Show()
-		a.idle()
+		a.refresh()
+		a.slideIn() // once at start, so that people see where it lives
 		go a.ticker()
 	})
 	walk.App().Run()
@@ -115,21 +127,53 @@ func openURL(u string) {
 	_ = windows.ShellExecute(0, windows.StringToUTF16Ptr("open"), windows.StringToUTF16Ptr(u), nil, nil, windows.SW_SHOWNORMAL)
 }
 
-// splash shows the logo and "Loading…" for 2 seconds, centred and without
-// a title bar, then calls next.
+// hideEmptyBars hides the toolbar and menu bar that every walk MainWindow
+// creates. Empty, the toolbar still draws a band of the system colour over
+// the top of the content (the layout reserves no room for it).
+func hideEmptyBars(mw *walk.MainWindow) {
+	if tb := mw.ToolBar(); tb != nil && tb.Actions().Len() == 0 {
+		tb.SetVisible(false)
+	}
+	if mw.Menu() != nil && mw.Menu().Actions().Len() == 0 {
+		win.SetMenu(mw.Handle(), 0)
+	}
+}
+
+var procSetWindowTheme = windows.NewLazySystemDLL("uxtheme.dll").NewProc("SetWindowTheme")
+
+// darkScrollbars gives a window Windows' dark scrollbars (Windows 10 1809
+// and later; older versions keep the light ones).
+func darkScrollbars(hwnd win.HWND) {
+	theme, _ := windows.UTF16PtrFromString("DarkMode_Explorer")
+	procSetWindowTheme.Call(uintptr(hwnd), uintptr(unsafe.Pointer(theme)), 0)
+}
+
+// roundCorners asks Windows 11 for rounded corners (ignored before).
+func roundCorners(hwnd win.HWND) {
+	corner := win.DWMWCP_ROUND
+	win.DwmSetWindowAttribute(hwnd, win.DWMWA_WINDOW_CORNER_PREFERENCE, unsafe.Pointer(&corner), uint32(unsafe.Sizeof(corner)))
+}
+
+// splash shows the logo, "Loading…" and the security line for 2 seconds,
+// centred and without a title bar, then calls next.
 func (a *app) splash(next func()) {
 	var sw *walk.MainWindow
-	logo, _ := walk.NewBitmapFromImageForDPI(Logo(192, true), 96)
+	logo := &picture{img: func(s int) *image.RGBA { return Logo(s, true) }, bg: cAbyss}
 	err := d.MainWindow{
 		AssignTo:   &sw,
 		Title:      "PostQPN",
-		Size:       d.Size{Width: 300, Height: 260},
-		Background: d.SolidColorBrush{Color: colPage},
-		Layout:     d.VBox{Margins: d.Margins{Left: 20, Top: 24, Right: 20, Bottom: 20}},
+		Size:       d.Size{Width: 320, Height: 280},
+		Background: brush(cAbyss),
+		Layout:     d.VBox{Margins: d.Margins{Left: 20, Top: 28, Right: 20, Bottom: 20}, Spacing: 6},
 		Children: []d.Widget{
-			d.ImageView{Image: logo, Mode: d.ImageViewModeZoom, MinSize: d.Size{Width: 96, Height: 96}, MaxSize: d.Size{Width: 96, Height: 96}, Alignment: d.AlignHCenterVNear},
-			d.TextLabel{Text: "PostQPN", Font: d.Font{Family: "Segoe UI", PointSize: 16, Bold: true}, TextColor: colNavy, TextAlignment: d.AlignHCenterVNear},
-			d.TextLabel{Text: "Loading…", Font: d.Font{Family: "Segoe UI", PointSize: 10}, TextColor: colMuted, TextAlignment: d.AlignHCenterVNear},
+			d.Composite{
+				Layout:   d.HBox{MarginsZero: true},
+				Children: []d.Widget{d.HSpacer{}, logo.decl(88), d.HSpacer{}},
+			},
+			d.TextLabel{Text: "PostQPN", Font: d.Font{Family: "Segoe UI Semibold", PointSize: 18}, TextColor: wc(cFoam), TextAlignment: d.AlignHCenterVNear},
+			d.TextLabel{Text: "Loading…", Font: d.Font{Family: "Segoe UI", PointSize: 10}, TextColor: wc(cMist), TextAlignment: d.AlignHCenterVNear},
+			d.VSpacer{},
+			d.TextLabel{Text: securityLine, Font: d.Font{Family: "Segoe UI", PointSize: 9}, TextColor: wc(cScanOK), TextAlignment: d.AlignHCenterVNear},
 		},
 	}.Create()
 	if err != nil { // no splash: go on without it
@@ -140,7 +184,10 @@ func (a *app) splash(next func()) {
 	hideEmptyBars(sw)
 	hwnd := sw.Handle()
 	style := win.GetWindowLong(hwnd, win.GWL_STYLE)
-	win.SetWindowLong(hwnd, win.GWL_STYLE, style&^(win.WS_CAPTION|win.WS_THICKFRAME|win.WS_SYSMENU|win.WS_MINIMIZEBOX|win.WS_MAXIMIZEBOX)|win.WS_BORDER)
+	win.SetWindowLong(hwnd, win.GWL_STYLE, style&^(win.WS_CAPTION|win.WS_THICKFRAME|win.WS_SYSMENU|win.WS_MINIMIZEBOX|win.WS_MAXIMIZEBOX))
+	ex := win.GetWindowLong(hwnd, win.GWL_EXSTYLE)
+	win.SetWindowLong(hwnd, win.GWL_EXSTYLE, ex|win.WS_EX_TOOLWINDOW)
+	roundCorners(hwnd)
 	var r win.RECT
 	win.GetWindowRect(hwnd, &r)
 	w, h := r.Right-r.Left, r.Bottom-r.Top
@@ -156,152 +203,138 @@ func (a *app) splash(next func()) {
 }
 
 func (a *app) build() error {
-	font := d.Font{Family: "Segoe UI", PointSize: 10}
-	// The header logo, already on the page colour (no alpha to blend), drawn
-	// by paintLogo into its widget's own bounds.
-	a.headerLogo, _ = walk.NewBitmapFromImageForDPI(onBackground(Logo(128, true), colPage), 96)
+	a.logo = &picture{img: func(s int) *image.RGBA { return Logo(s, true) }, bg: cHeader}
+	a.mark = &ring{}
+	a.donate = newPill(a, "♥ Donate", kindDonate, cHeader, func() { openURL(donateURL) })
+	a.connectSaved = newPill(a, "Connect", kindPrimary, cAbyss, a.onConnect)
+	a.paste = newPill(a, "Paste invite and connect", kindSecondary, cAbyss, a.onPaste)
+	a.copyReply = newPill(a, "Copy reply code", kindSecondary, cAbyss, a.onCopyReply)
+	a.disconnect = newPill(a, "Disconnect", kindSecondary, cAbyss, func() { a.eng.Stop() })
+	a.details = newPill(a, "Show details", kindQuiet, cAbyss, a.onDetails)
+	a.forget = newPill(a, "Forget server", kindQuiet, cAbyss, a.onForget)
+	a.exitVia = newToggle(a, "Use as VPN", "All internet traffic through your server", true)
+	a.rememberIt = newToggle(a, "Remember this server", "Next time: one click, no codes", true)
+	unhover := func(x, y int, b walk.MouseButton) { a.hoverOn(nil) }
+	big := d.Size{Height: 42}
+
 	err := d.MainWindow{
-		AssignTo:        &a.mw,
-		Title:           "PostQPN",
-		Icon:            a.iconOn,
-		Size:            d.Size{Width: 440, Height: 780},
-		MinSize:         d.Size{Width: 400, Height: 420},
-		DisableMaximize: true,
-		Font:            font,
-		Background:      d.SolidColorBrush{Color: colPage},
-		Layout:          d.VBox{MarginsZero: true},
-		// The content scrolls when the window (or the screen) is too small for
-		// it, instead of being pushed under the title bar.
-		Children: []d.Widget{d.ScrollView{
-			HorizontalFixed: true,
-			Background:      d.SolidColorBrush{Color: colPage},
-			Layout:          d.VBox{Margins: d.Margins{Left: 16, Top: 14, Right: 16, Bottom: 12}, Spacing: 8},
-			Children: []d.Widget{
-				d.Composite{
-					MinSize: d.Size{Height: 44},
-					Layout:  d.HBox{MarginsZero: true, Spacing: 10},
-					Children: []d.Widget{
-						d.CustomWidget{
-							AssignTo: &a.logoView,
-							MinSize:  d.Size{Width: 40, Height: 40}, MaxSize: d.Size{Width: 40, Height: 40},
-							InvalidatesOnResize: true,
-							PaintPixels:         a.paintLogo,
+		AssignTo:   &a.mw,
+		Title:      "PostQPN",
+		Icon:       a.iconOn,
+		Size:       d.Size{Width: panelWidth, Height: panelHeight},
+		Font:       d.Font{Family: "Segoe UI", PointSize: 10},
+		Background: brush(cAbyss),
+		Layout:     d.VBox{MarginsZero: true, SpacingZero: true},
+		Children: []d.Widget{
+			d.Composite{ // header: the name, and Donate at the top right
+				Background:  brush(cHeader),
+				MinSize:     d.Size{Height: 54},
+				MaxSize:     d.Size{Height: 54},
+				Layout:      d.HBox{Margins: d.Margins{Left: 16, Top: 12, Right: 14, Bottom: 12}, Spacing: 10},
+				OnMouseMove: unhover,
+				Children: []d.Widget{
+					a.logo.decl(28),
+					d.TextLabel{Text: "PostQPN", Font: d.Font{Family: "Segoe UI Semibold", PointSize: 13}, TextColor: wc(cFoam)},
+					d.HSpacer{},
+					a.donate.decl(d.Size{Width: 98, Height: 30}, d.Size{Width: 98, Height: 30}),
+				},
+			},
+			d.ScrollView{
+				AssignTo:        &a.scroll,
+				HorizontalFixed: true,
+				Background:      brush(cAbyss),
+				Layout:          d.VBox{Margins: d.Margins{Left: 16, Top: 16, Right: 16, Bottom: 14}, Spacing: 10},
+				OnMouseMove:     unhover,
+				Children: []d.Widget{
+					d.Composite{ // the state: the ring, the headline and what to do
+						Background:  brush(cCard),
+						Layout:      d.HBox{Margins: d.Margins{Left: 14, Top: 14, Right: 14, Bottom: 14}, Spacing: 14},
+						OnMouseMove: unhover,
+						Children: []d.Widget{
+							a.mark.decl(52),
+							d.Composite{
+								Layout: d.VBox{MarginsZero: true, Spacing: 3},
+								Children: []d.Widget{
+									d.TextLabel{AssignTo: &a.status, Text: StateIdle.String(), Font: d.Font{Family: "Segoe UI Semibold", PointSize: 15}, TextColor: wc(cFoam)},
+									d.TextLabel{AssignTo: &a.detail, MinSize: d.Size{Width: 200}, Font: d.Font{Family: "Segoe UI", PointSize: 9}, TextColor: wc(cMist)},
+									d.TextLabel{AssignTo: &a.safety, Visible: false, MinSize: d.Size{Width: 200}, Font: d.Font{Family: "Segoe UI Semibold", PointSize: 12}, TextColor: wc(teal)},
+								},
+							},
 						},
-						d.TextLabel{Text: "PostQPN", Font: d.Font{Family: "Segoe UI", PointSize: 16, Bold: true}, TextColor: colNavy},
-						d.HSpacer{},
 					},
-				},
-				d.Composite{
-					Background: d.SolidColorBrush{Color: walk.RGB(0xFF, 0xFF, 0xFF)},
-					Layout:     d.VBox{Margins: d.Margins{Left: 14, Top: 12, Right: 14, Bottom: 12}, Spacing: 4},
-					Children: []d.Widget{
-						d.TextLabel{AssignTo: &a.status, Text: StateIdle.String(), Font: d.Font{Family: "Segoe UI", PointSize: 13, Bold: true}, TextColor: colInk},
-						d.TextLabel{AssignTo: &a.detail, MinSize: d.Size{Width: 300}, TextColor: colMuted,
-							Text: "1. Copy the invite you received in your messenger.\n2. Click Paste invite and connect.\n3. Send the reply code back the same way."},
-						d.TextLabel{AssignTo: &a.safety, Visible: false, MinSize: d.Size{Width: 300}, Font: d.Font{Family: "Segoe UI", PointSize: 13, Bold: true}, TextColor: colNavy},
+					a.connectSaved.decl(big, d.Size{}),
+					a.paste.decl(big, d.Size{}),
+					a.copyReply.decl(big, d.Size{}),
+					a.disconnect.decl(big, d.Size{}),
+					d.Composite{ // the two settings, on by default
+						Background:  brush(cCard),
+						Layout:      d.VBox{Margins: d.Margins{Left: 6, Top: 6, Right: 6, Bottom: 6}, Spacing: 2},
+						OnMouseMove: unhover,
+						Children:    []d.Widget{a.exitVia.decl(), a.rememberIt.decl()},
 					},
-				},
-				d.PushButton{AssignTo: &a.connectSaved, Text: "Connect", MinSize: d.Size{Height: 34}, OnClicked: a.onConnect},
-				d.PushButton{AssignTo: &a.paste, Text: "Paste invite and connect", MinSize: d.Size{Height: 34}, OnClicked: a.onPaste},
-				d.PushButton{AssignTo: &a.copyReply, Text: "Copy reply code", Enabled: false, OnClicked: a.onCopyReply},
-				d.PushButton{AssignTo: &a.disconnect, Text: "Disconnect", Enabled: false, OnClicked: func() { a.eng.Stop() }},
-				d.CheckBox{AssignTo: &a.exitBox, Checked: true, Alignment: d.AlignHNearVCenter, Text: "Use as VPN: all internet traffic through the other device (when it offers it)"},
-				d.CheckBox{AssignTo: &a.rememberBox, Checked: true, Alignment: d.AlignHNearVCenter, Text: "Remember this server: next time, one click and no codes"},
-				d.PushButton{AssignTo: &a.forget, Text: "Forget", Visible: false, OnClicked: a.onForget},
-				d.TextLabel{AssignTo: &a.speed, TextColor: colInk, Text: "No connection running."},
-				d.TextLabel{AssignTo: &a.usage, TextColor: colMuted},
-				d.TextLabel{Text: "Details", Font: d.Font{Family: "Segoe UI", PointSize: 9, Bold: true}, TextColor: colMuted},
-				d.TextEdit{AssignTo: &a.log, ReadOnly: true, VScroll: true, MinSize: d.Size{Height: 120}, Font: d.Font{Family: "Consolas", PointSize: 8}},
-				d.Composite{
-					Layout: d.HBox{MarginsZero: true, Spacing: 10},
-					Children: []d.Widget{
-						d.CustomWidget{
-							AssignTo: &a.donate,
-							MinSize:  d.Size{Width: 96, Height: 28}, MaxSize: d.Size{Width: 96, Height: 28},
-							ClearsBackground: true, InvalidatesOnResize: true,
-							PaintPixels: a.paintDonate,
-							OnMouseUp:   func(x, y int, b walk.MouseButton) { openURL(donateURL) },
+					d.Composite{ // speed and data used
+						Background:  brush(cCard),
+						Layout:      d.VBox{Margins: d.Margins{Left: 14, Top: 10, Right: 14, Bottom: 10}, Spacing: 3},
+						OnMouseMove: unhover,
+						Children: []d.Widget{
+							d.TextLabel{AssignTo: &a.speed, Text: "No connection running.", TextColor: wc(cFoam)},
+							d.TextLabel{AssignTo: &a.usage, Font: d.Font{Family: "Segoe UI", PointSize: 9}, TextColor: wc(cMist)},
 						},
-						d.TextLabel{AssignTo: &a.version, Text: version, TextColor: colMuted, Font: d.Font{Family: "Segoe UI", PointSize: 8}},
-						d.HSpacer{},
+					},
+					d.Composite{
+						Layout:   d.HBox{MarginsZero: true},
+						Children: []d.Widget{a.details.decl(d.Size{Width: 120, Height: 28}, d.Size{Width: 120, Height: 28}), d.HSpacer{}},
+					},
+					d.TextEdit{AssignTo: &a.log, Visible: false, ReadOnly: true, VScroll: true, MinSize: d.Size{Height: 150},
+						Background: brush(cLog), TextColor: wc(cMist), Font: d.Font{Family: "Consolas", PointSize: 8}},
+					d.VSpacer{},
+					d.TextLabel{Text: securityLine, Font: d.Font{Family: "Segoe UI", PointSize: 9}, TextColor: wc(cScanOK)},
+					d.Composite{
+						Layout: d.HBox{MarginsZero: true},
+						Children: []d.Widget{
+							d.TextLabel{Text: "Version " + version, Font: d.Font{Family: "Segoe UI", PointSize: 8}, TextColor: wc(cDimText)},
+							d.HSpacer{},
+							a.forget.decl(d.Size{Width: 150, Height: 26}, d.Size{Width: 200, Height: 26}),
+						},
 					},
 				},
-			}}},
+			},
+		},
 	}.Create()
 	if err != nil {
 		return err
 	}
 	a.mw.SetExitOnClose(false)
 	hideEmptyBars(a.mw)
+	a.flyout()
+	a.log.SetVisible(false) // "Show details" opens it
+	escape := func(k walk.Key) {
+		if k == walk.KeyEscape {
+			a.slideOut()
+		}
+	}
+	a.mw.KeyDown().Attach(escape)
+	a.log.KeyDown().Attach(escape)
+	darkScrollbars(a.scroll.Handle())
+	darkScrollbars(a.log.Handle())
 	a.mw.Closing().Attach(func(canceled *bool, _ walk.CloseReason) {
 		if a.quitting {
 			return
 		}
-		*canceled = true // closing the window keeps PostQPN next to the clock
-		a.mw.Hide()
-		if !a.hidHint && a.ni != nil {
-			a.hidHint = true
-			_ = a.ni.ShowInfo("PostQPN keeps running", "Click the icon next to the clock to open it again. Quit from its menu.")
-		}
+		*canceled = true // Alt+F4 or Escape: the panel slides away, PostQPN stays next to the clock
+		a.slideOut()
 	})
+	for _, p := range []*pill{a.donate, a.connectSaved, a.paste, a.copyReply, a.disconnect, a.details, a.forget} {
+		p := p
+		p.cw.SetCursor(walk.CursorHand())
+		p.cw.FocusedChanged().Attach(func() { p.cw.Invalidate() })
+	}
+	for _, t := range []*toggle{a.exitVia, a.rememberIt} {
+		t := t
+		t.cw.SetCursor(walk.CursorHand())
+		t.cw.FocusedChanged().Attach(func() { t.cw.Invalidate() })
+	}
 	return a.buildTray()
-}
-
-// hideEmptyBars hides the toolbar and menu bar that every walk MainWindow
-// creates. Empty, the toolbar still draws a band of the system colour over
-// the top of the content (the layout reserves no room for it), which cut
-// off the header.
-func hideEmptyBars(mw *walk.MainWindow) {
-	if tb := mw.ToolBar(); tb != nil && tb.Actions().Len() == 0 {
-		tb.SetVisible(false)
-	}
-	if mw.Menu() != nil && mw.Menu().Actions().Len() == 0 {
-		win.SetMenu(mw.Handle(), 0)
-	}
-}
-
-// paintLogo draws the header logo stretched over its widget's client area.
-func (a *app) paintLogo(c *walk.Canvas, _ walk.Rectangle) error {
-	if a.logoView == nil || a.headerLogo == nil {
-		return nil
-	}
-	return c.DrawImageStretchedPixels(a.headerLogo, a.logoView.ClientBoundsPixels())
-}
-
-// onBackground puts img (with transparent corners) on a solid colour.
-func onBackground(img *image.RGBA, c walk.Color) *image.RGBA {
-	out := image.NewRGBA(img.Bounds())
-	bg := color.RGBA{R: c.R(), G: c.G(), B: c.B(), A: 0xFF}
-	draw.Draw(out, out.Bounds(), &image.Uniform{C: bg}, image.Point{}, draw.Src)
-	draw.Draw(out, out.Bounds(), img, img.Bounds().Min, draw.Over)
-	return out
-}
-
-// paintDonate draws the small green button, in device pixels. The widget's
-// own client area, not Canvas.BoundsPixels (which is the whole screen's
-// size), and transparent text (GDI draws text on an opaque background by
-// default).
-func (a *app) paintDonate(c *walk.Canvas, _ walk.Rectangle) error {
-	if a.donate == nil {
-		return nil
-	}
-	b := a.donate.ClientBoundsPixels()
-	win.SetBkMode(c.HDC(), win.TRANSPARENT)
-	brush, err := walk.NewSolidColorBrush(colGreen)
-	if err != nil {
-		return err
-	}
-	defer brush.Dispose()
-	r := 14 * c.DPI() / 96
-	if err := c.FillRoundedRectanglePixels(brush, b, walk.Size{Width: r, Height: r}); err != nil {
-		return err
-	}
-	if a.donateFont == nil {
-		if a.donateFont, err = walk.NewFont("Segoe UI", 9, walk.FontBold); err != nil {
-			return err
-		}
-	}
-	return c.DrawTextPixels("♥ Donate", a.donateFont, walk.RGB(0xFF, 0xFF, 0xFF), b, walk.TextCenter|walk.TextVCenter|walk.TextSingleLine)
 }
 
 func (a *app) buildTray() error {
@@ -314,7 +347,7 @@ func (a *app) buildTray() error {
 	_ = ni.SetToolTip("PostQPN: " + StateIdle.String())
 	ni.MouseUp().Attach(func(x, y int, b walk.MouseButton) {
 		if b == walk.LeftButton {
-			a.showWindow()
+			a.togglePanel()
 		}
 	})
 	add := func(text string, f func()) *walk.Action {
@@ -324,7 +357,7 @@ func (a *app) buildTray() error {
 		_ = ni.ContextMenu().Actions().Add(act)
 		return act
 	}
-	add("Open PostQPN", a.showWindow)
+	add("Open PostQPN", a.slideIn)
 	a.trayToggle = add("Connect", func() {
 		if a.eng.Running() {
 			a.eng.Stop()
@@ -337,12 +370,6 @@ func (a *app) buildTray() error {
 	_ = ni.ContextMenu().Actions().Add(walk.NewSeparatorAction())
 	add("Quit", a.quit)
 	return ni.SetVisible(true)
-}
-
-func (a *app) showWindow() {
-	a.mw.Show()
-	win.ShowWindow(a.mw.Handle(), win.SW_RESTORE)
-	win.SetForegroundWindow(a.mw.Handle())
 }
 
 // quit ends the session first (the other device is told, routes and DNS
@@ -371,7 +398,7 @@ func (a *app) quit() {
 	}()
 }
 
-// ---- buttons
+// ---- actions
 
 func (a *app) onPaste() {
 	text, _ := walk.Clipboard().Text()
@@ -381,21 +408,21 @@ func (a *app) onPaste() {
 	}
 	a.log.SetText("")
 	a.reply = ""
-	if err := a.eng.Join(text, a.exitBox.Checked(), a.rememberBox.Checked()); err != nil {
+	if err := a.eng.Join(text, a.exitVia.on, a.rememberIt.on); err != nil {
 		a.detail.SetText(capital(err.Error()) + ".")
 		return
 	}
-	a.busy()
+	a.refresh()
 }
 
 func (a *app) onConnect() {
 	a.log.SetText("")
-	if err := a.eng.Connect(a.exitBox.Checked()); err != nil {
+	if err := a.eng.Connect(a.exitVia.on); err != nil {
 		a.detail.SetText(capital(err.Error()) + ".")
-		a.refreshRemembered()
+		a.refresh()
 		return
 	}
-	a.busy()
+	a.refresh()
 }
 
 func (a *app) onCopyReply() {
@@ -408,7 +435,17 @@ func (a *app) onCopyReply() {
 func (a *app) onForget() {
 	a.eng.Forget()
 	a.detail.SetText("Forgotten. The next connection needs a new invite.")
-	a.refreshRemembered()
+	a.refresh()
+}
+
+func (a *app) onDetails() {
+	show := !a.log.Visible()
+	a.log.SetVisible(show)
+	if show {
+		a.details.setText("Hide details")
+	} else {
+		a.details.setText("Show details")
+	}
 }
 
 func capital(s string) string {
@@ -418,40 +455,44 @@ func capital(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-// ---- states
+// ---- state
 
-func (a *app) idle() {
-	a.connectSaved.SetEnabled(true)
-	a.paste.SetEnabled(true)
-	a.copyReply.SetEnabled(false)
-	a.disconnect.SetEnabled(false)
-	a.exitBox.SetEnabled(true)
-	a.rememberBox.SetEnabled(true)
-	a.refreshRemembered()
-	_ = a.trayToggle.SetText("Connect")
-	_ = a.trayToggle.SetEnabled(a.eng.Remembered() != "")
-}
-
-func (a *app) busy() {
-	a.connectSaved.SetEnabled(false)
-	a.paste.SetEnabled(false)
-	a.disconnect.SetEnabled(true)
-	a.exitBox.SetEnabled(false)
-	a.rememberBox.SetEnabled(false)
-	a.forget.SetVisible(false)
-	_ = a.trayToggle.SetText("Disconnect")
-	_ = a.trayToggle.SetEnabled(true)
-}
-
-// refreshRemembered shows "Connect to SERVER" and "Forget SERVER" when a
-// server is remembered.
-func (a *app) refreshRemembered() {
+// refresh shows only what can be done now: Connect / Paste when idle,
+// Disconnect (and Copy reply code while pairing) when busy.
+func (a *app) refresh() {
+	busy := a.eng.Running()
 	server := a.eng.Remembered()
 	has := server != ""
-	a.connectSaved.SetVisible(has)
-	a.connectSaved.SetText("Connect to " + server)
-	a.forget.SetVisible(has && !a.eng.Running())
-	a.forget.SetText("Forget " + server)
+
+	a.connectSaved.cw.SetVisible(!busy && has)
+	a.connectSaved.setText("Connect to " + server)
+	a.paste.cw.SetVisible(!busy)
+	if has {
+		a.paste.setKind(kindSecondary)
+	} else {
+		a.paste.setKind(kindPrimary)
+	}
+	a.copyReply.cw.SetVisible(busy && a.reply != "")
+	a.disconnect.cw.SetVisible(busy)
+	a.exitVia.setEnabled(!busy)
+	a.rememberIt.setEnabled(!busy)
+	a.forget.cw.SetVisible(has && !busy)
+	a.forget.setText("Forget " + server)
+	if !busy && a.state == StateIdle && a.detail.Text() == "" {
+		if has {
+			a.detail.SetText("Connect to your server with one click, or pair with a new invite.")
+		} else {
+			a.detail.SetText("Copy the invite from your messenger, then click Paste invite and connect.")
+		}
+	}
+	if a.trayToggle != nil {
+		if busy {
+			_ = a.trayToggle.SetText("Disconnect")
+		} else {
+			_ = a.trayToggle.SetText("Connect")
+		}
+		_ = a.trayToggle.SetEnabled(busy || has)
+	}
 }
 
 func (a *app) setState(s State, detail string) {
@@ -460,15 +501,21 @@ func (a *app) setState(s State, detail string) {
 	if detail != "" {
 		a.detail.SetText(detail)
 	}
+	switch s {
+	case StateConnected:
+		a.mark.set(teal)
+	case StateIdle:
+		a.mark.set(cIdle)
+	default:
+		a.mark.set(cAmber)
+	}
 	icon := a.iconOff
 	if s == StateConnected {
 		icon = a.iconOn
 	}
 	_ = a.ni.SetIcon(icon)
 	_ = a.ni.SetToolTip("PostQPN: " + s.String())
-	if s != StateIdle {
-		a.busy()
-	}
+	a.refresh()
 }
 
 // ---- View (from the engine's goroutines)
@@ -488,20 +535,21 @@ func (a *app) State(s State, detail string) { onUI(func() { a.setState(s, detail
 func (a *app) Reply(code string) {
 	onUI(func() {
 		a.reply = code
-		a.copyReply.SetEnabled(true)
 		_ = walk.Clipboard().SetText(code) // copied at once; the button copies it again
+		a.refresh()
 	})
 }
 
 func (a *app) Safety(n string) {
 	onUI(func() {
-		a.safety.SetText("Safety number: " + n + "\nIt must match the other screen.")
+		a.safety.SetText("Safety number " + n + ": it must match the other screen.")
 		a.safety.SetVisible(true)
 	})
 }
 
 func (a *app) Ended(code ui.Code, detail string) {
 	onUI(func() {
+		a.reply = ""
 		a.setState(StateIdle, "")
 		if code == ui.CodeOK || code == ui.CodeInterrupted {
 			a.detail.SetText("Disconnected. The keys were erased.")
@@ -511,7 +559,7 @@ func (a *app) Ended(code ui.Code, detail string) {
 			a.log.AppendText(fmt.Sprintf("✖ %s (exit code %d)\r\n", detail, code))
 		}
 		a.safety.SetVisible(false)
-		a.idle()
+		a.refresh()
 	})
 }
 
@@ -540,11 +588,11 @@ func (a *app) ticker() {
 		a.saveUsage(false)
 		onUI(func() {
 			if ok {
-				a.speed.SetText("Speed: ↓ " + HumanRate(drx) + "   ↑ " + HumanRate(dtx))
+				a.speed.SetText("↓ " + HumanRate(drx) + "    ↑ " + HumanRate(dtx))
 			} else {
 				a.speed.SetText("No connection running.")
 			}
-			a.usage.SetText("Data used: today " + HumanBytes(today) + " · this month " + HumanBytes(month))
+			a.usage.SetText("Data used today " + HumanBytes(today) + ", this month " + HumanBytes(month))
 		})
 	}
 }
