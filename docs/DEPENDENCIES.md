@@ -379,6 +379,7 @@ module's Go version.
 | staticcheck | **v0.8.2** (2026.2.2, published 2026-10-12) | `staticcheck ./...` |
 | govulncheck | **v1.9.0** (published 2026-10-11) | v1.10.0 (2026-11-17) skipped under the two-week rule; vulnerability **data** is fetched live from vuln.go.dev either way |
 | gofmt, go vet | toolchain | |
+| bundletool (Google, Apache-2.0) | **1.18.3** (2025-12-15) | Packs the Android App Bundle for Google Play (`android/build.sh`, step 8). Downloaded from its GitHub release in CI and checked against its SHA-256 (`a099cfa1…028e29`, the same as GitHub's published digest); runs only at build time, nothing of it ships in the app |
 
 CI (`.github/workflows/ci.yml`) pins its actions by commit SHA:
 `actions/checkout` v7.0.1 = `3d3c42e5aac5ba805825da76410c181273ba90b1`
@@ -386,6 +387,13 @@ CI (`.github/workflows/ci.yml`) pins its actions by commit SHA:
 `b7ad1dad31e06c5925ef5d2fc7ad053ef454303e` (2026-07-16; v7.1.0 of 2026-11-17
 skipped under the two-week rule). CI runs staticcheck and govulncheck with
 `go run` at the versions above.
+
+The website (`website/`, 2026-12-15) has **no dependencies**: `node
+build.mjs` uses only Node's standard library. It ships two fonts, copied
+into `website/static/fonts/` with their licences: **Anybody** (Etcetera Type
+Co., SIL OFL 1.1) and **Atkinson Hyperlegible Next** (Braille Institute, SIL
+OFL 1.1), the Latin subsets as WOFF2 from Fontsource (cdn.jsdelivr.net,
+2026-12-15).
 
 ## 7. Explicitly not used
 

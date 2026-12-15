@@ -1111,3 +1111,32 @@ Implementation-level choices:
     Android app ready and at the reply-code step (emulator, real
     pairing). The Android connected screen could not be made locally (no
     UDP from Windows into WSL); the owner takes it on the phone.
+- **2026-12-15, Google Play kit (plan part D) and the launch kit (A, F, the
+  SEO plan).**
+  - **Google Play needs an Organization account for VPN apps**: Play
+    Console Requirements (answer 10788890, 1.3 and 2.1.2) list "apps
+    approved to use the VpnService class" among the developers who must
+    register as an Organization, with a D-U-N-S number. A personal account
+    cannot publish PostQPN: owner decision (D-U-N-S, organization account).
+    Organization accounts skip the 12-testers-for-14-days rule.
+  - App Bundle: `android/build.sh` step 8 links the resources in protobuf
+    format and packs the same dex and native libraries with bundletool
+    1.18.3 (SHA-256 pinned, DEPENDENCIES.md 6), validates it; signed with
+    the fixed key when configured, otherwise unsigned (CI: no secrets) for
+    signing with the upload key on the owner's PC. New artifact
+    `postqpn-android-aab`; the APK steps are unchanged. Rehearsed locally
+    with the CI APK's dex and libraries: `bundletool validate` passes, and
+    the device APKs bundletool makes from it (base + x86_64 split) install
+    on the emulator and start, the Go core loads (version line shown).
+  - `docs/play/`: listing in English, Spanish and Chinese (within Play's
+    limits, `check_lengths.py`), every Console form answered
+    (`declarations.md`: data safety "no data collected", VpnService and
+    foreground-service declarations, reviewer note, content rating,
+    18+), process and signing (`README.md`), graphics (icon 512, feature
+    graphic, two captioned phone screenshots per language).
+  - `launch/` (untracked, owner's drafts): 30-second video script with shot
+    list and Spanish voice-over, console stills rendered from the scripts'
+    own messages (deploy, run, invite; 203.0.113.10, a random invite),
+    LinkedIn post (EN/ES; LaLiga only as collateral damage to legitimate
+    sites), SEO plan (keywords per language, five guide pages, backlinks,
+    Search Console/Bing/IndexNow steps, measuring without tracking).

@@ -6,7 +6,8 @@
 # android/build/postqpn-android.apk (every ABI) and postqpn-android-arm64.apk
 # (64-bit ARM phones only, smaller), signed with the fixed test key if it is
 # configured, otherwise with a throwaway key made for this build (a new
-# build then replaces an old one only after uninstalling it).
+# build then replaces an old one only after uninstalling it); and
+# postqpn-android.aab, the App Bundle for Google Play (docs/play/README.md).
 #
 # Needs: Go (the version in go.mod), a JDK (javac, keytool), ANDROID_HOME
 # with build-tools and a platform, and the NDK (ANDROID_NDK_HOME, or
@@ -89,6 +90,7 @@ if [ -n "${ANDROID_TEST_KEYSTORE_B64:-}" ] && [ -n "${ANDROID_TEST_KEYSTORE_PASS
       --out "$2" "$1"
   }
   echo "signing with the fixed test key"
+  FIXED_KEY=1
 else
   keytool -genkeypair -keystore "$OUT/test.keystore" -storepass postqpn-test -keypass postqpn-test \
     -alias test -keyalg RSA -keysize 2048 -validity 365 -dname "CN=PostQPN test build" -noprompt >/dev/null 2>&1
@@ -97,12 +99,46 @@ else
       --out "$2" "$1"
   }
   echo "signing with a throwaway key (no fixed test key configured)"
+  FIXED_KEY=0
 fi
 sign "$OUT/apk/aligned.apk" "$OUT/postqpn-android.apk"
 sign "$OUT/apk/aligned-arm64.apk" "$OUT/postqpn-android-arm64.apk"
+
+# 8. The App Bundle for Google Play: the same classes, native libraries and
+# resources as the universal APK, the resources linked in protobuf format,
+# packed and checked by bundletool (pinned by version and SHA-256). Google
+# Play makes and signs the APKs it serves (Play App Signing); the bundle
+# itself carries the upload key: the fixed key when it is configured,
+# otherwise no signature, to be signed with the upload key before an upload
+# (docs/play/README.md).
+BUNDLETOOL=1.18.3
+BUNDLETOOL_SHA256=a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+curl -fsSL -o "$OUT/bin/bundletool.jar" "https://github.com/google/bundletool/releases/download/$BUNDLETOOL/bundletool-all-$BUNDLETOOL.jar"
+echo "$BUNDLETOOL_SHA256  $OUT/bin/bundletool.jar" | sha256sum -c - >/dev/null
+mkdir -p "$OUT/aab/module/manifest" "$OUT/aab/module/dex"
+"$BT/aapt2" link --proto-format -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" \
+  --min-sdk-version $MIN_API --target-sdk-version $TARGET_API \
+  --version-code "$VERSION_CODE" --version-name "0.1.0-$VERSION" \
+  -o "$OUT/aab/proto.zip" "$OUT/res/res.zip"
+(cd "$OUT/aab/module" && unzip -q ../proto.zip && mv AndroidManifest.xml manifest/)
+cp "$OUT/dex/classes.dex" "$OUT/aab/module/dex/"
+cp -r "$OUT/apk/stage/lib" "$OUT/aab/module/"
+(cd "$OUT/aab/module" && zip -q -r ../base.zip .)
+java -jar "$OUT/bin/bundletool.jar" build-bundle --modules="$OUT/aab/base.zip" --output="$OUT/postqpn-android.aab"
+java -jar "$OUT/bin/bundletool.jar" validate --bundle="$OUT/postqpn-android.aab" >/dev/null
+if [ "$FIXED_KEY" = 1 ]; then
+  alias=$(keytool -list -keystore "$OUT/test.keystore" -storepass:env ANDROID_TEST_KEYSTORE_PASS | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
+  jarsigner -keystore "$OUT/test.keystore" -storepass:env ANDROID_TEST_KEYSTORE_PASS -keypass:env ANDROID_TEST_KEYSTORE_PASS \
+    "$OUT/postqpn-android.aab" "$alias" >/dev/null
+  echo "bundle signed with the fixed key"
+else
+  echo "bundle not signed: sign it with the upload key before uploading it to Google Play"
+fi
 rm -f "$OUT/test.keystore"
 for apk in "$OUT/postqpn-android.apk" "$OUT/postqpn-android-arm64.apk"; do
   "$BT/apksigner" verify "$apk"
   ls -l "$apk"
   sha256sum "$apk"
 done
+ls -l "$OUT/postqpn-android.aab"
+sha256sum "$OUT/postqpn-android.aab"
