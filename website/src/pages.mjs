@@ -214,9 +214,10 @@ export function home(t, ctx) {
       `<p><a class="btn btn-primary" href="${DL.windows}">${icon.download}<span>${s.s2.winApp}</span></a></p><p class="small">${s.s2.winAppNote}</p>${smart}
 <ol class="mini">
   <li>${s.s2.win1}</li>
-  <li>${s.s2.win2}${cmd(t, "sudo postqpn invite --text --foreground --offer-exit --remember", "#")}</li>
+  <li>${s.s2.win2}</li>
   <li>${s.s2.win3}</li>
-</ol>`,
+</ol>
+<p class="cli-note">${s.s2.winCli}</p>`,
     ],
     [
       "android",

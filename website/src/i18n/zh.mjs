@@ -107,7 +107,8 @@ export default {
       winApp: "下载 Windows 应用",
       winAppNote: "9 MB，适用于 64 位 Intel 或 AMD 电脑上的 Windows 10 和 11（ARM 版 Windows：使用第 1 步 zip 中的 <code>windows-arm64</code>）。",
       win1: "解压后双击 <code>postqpn-tray.exe</code>，并允许管理员权限提示。PostQPN 面板会在时钟旁打开。",
-      win2: "与服务器配对一次。在完成第 1 步的那台电脑上，最简单的方法是：双击该文件夹中的 <code>run.bat</code>，它会自动配对、无需任何代码，显示 <b>Tunnel up</b> 后即可关闭。在其他电脑上：在服务器上运行下面这行命令（PuTTY 或 <code>ssh</code>），在面板中点击 <b>Paste invite and connect</b>，再把它复制的回复码粘贴到服务器窗口：",
+      win2: "与服务器配对一次：在第 1 步的文件夹中双击 <code>run.bat</code>。它会自动配对，无需任何代码；显示 <b>Tunnel up</b> 后即可关闭。",
+      winCli: "不想用应用？单独使用 <code>run.bat</code> 也能连接。它是命令行窗口而不是应用，因此 Windows 不会显示 SmartScreen 警告。使用 VPN 期间请保持窗口打开（关闭即断开）；它没有断网保护，也不会随 Windows 启动。",
       win3: "之后，点击时钟旁的 PostQPN 图标，再点 <b>Connect to …</b>。<b>Remember this server</b>、<b>Kill switch</b> 和 <b>Start with Windows</b> 都在面板中。",
       smartscreenQ: "Windows 提示“Windows 已保护你的电脑”？",
       smartscreen:

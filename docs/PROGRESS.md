@@ -1181,3 +1181,11 @@ Implementation-level choices:
   tools report Linux). PC to PC: `--remember` on the invite and the join,
   and a fourth step "Next time: no codes" (`serve` on A, `connect` on B;
   B must reach A on UDP 51900: same network, or a forwarded port).
+- **2026-12-15, step 2 (Windows) after the owner's phone check.** On
+  phones the numbered steps ran outside their box (the long server command
+  widened the list; now `minmax(0, 1fr)`). The "on any other PC" invite
+  path is gone from the Windows steps (owner: repetitive, the PC-to-PC
+  section covers it): pair once with `run.bat`, then Connect. A note under
+  the steps: `run.bat` alone also connects; it is a command-line window,
+  not an app, so no SmartScreen warning; keep it open (closing it
+  disconnects); no kill switch, no start with Windows. All three languages.

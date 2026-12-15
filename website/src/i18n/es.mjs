@@ -107,7 +107,8 @@ export default {
       winApp: "Descargar la app de Windows",
       winAppNote: "9 MB, para Windows 10 y 11 en PC de 64 bits Intel o AMD (Windows en ARM: <code>windows-arm64</code> en el zip del paso 1).",
       win1: "Descomprímela y haz doble clic en <code>postqpn-tray.exe</code>; acepta el aviso de administrador. El panel de PostQPN se abre junto al reloj.",
-      win2: "Empareja una vez con tu servidor. En el PC donde hiciste el paso 1, lo más fácil: doble clic en <code>run.bat</code> en esa carpeta; se empareja solo, sin códigos, y puedes cerrarlo cuando diga <b>Tunnel up</b>. En cualquier otro PC: ejecuta esta línea en tu servidor (PuTTY o <code>ssh</code>), pulsa <b>Paste invite and connect</b> en el panel y pega en la ventana del servidor el código de respuesta que copia:",
+      win2: "Empareja una vez con tu servidor: en la carpeta del paso 1, haz doble clic en <code>run.bat</code>. Se empareja solo, sin códigos; ciérralo cuando diga <b>Tunnel up</b>.",
+      winCli: "¿Sin app? <code>run.bat</code> también conecta por sí solo. Es una ventana de línea de comandos, no una app, así que Windows no muestra el aviso de SmartScreen. Déjala abierta mientras uses la VPN (si la cierras, se desconecta); no tiene kill switch ni se inicia con Windows.",
       win3: "A partir de ahí, haz clic en el icono de PostQPN junto al reloj y luego en <b>Connect to …</b>. <b>Remember this server</b>, el <b>Kill switch</b> y <b>Start with Windows</b> están en el panel.",
       smartscreenQ: "¿Windows dice «Windows protegió su PC»?",
       smartscreen:

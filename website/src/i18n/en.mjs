@@ -107,7 +107,8 @@ export default {
       winApp: "Download the Windows app",
       winAppNote: "9 MB, for Windows 10 and 11 on 64-bit Intel or AMD PCs (Windows on ARM: <code>windows-arm64</code> in the zip from step 1).",
       win1: "Unzip it and double-click <code>postqpn-tray.exe</code>; allow the administrator prompt. The PostQPN panel opens next to the clock.",
-      win2: "Pair it once with your server. On the PC where you did step 1, the easiest way: double-click <code>run.bat</code> in that folder; it pairs by itself, with no codes, and you can close it once it says <b>Tunnel up</b>. On any other PC: run this line on your server (PuTTY or <code>ssh</code>), click <b>Paste invite and connect</b> in the panel, and paste the reply code it copies into the server window:",
+      win2: "Pair it once with your server: in the folder from step 1, double-click <code>run.bat</code>. It pairs by itself, with no codes; close it once it says <b>Tunnel up</b>.",
+      winCli: "No app needed? <code>run.bat</code> alone also connects. It is a command-line window, not an app, so Windows shows no SmartScreen warning. Keep it open while you use the VPN (closing it disconnects); it has no kill switch and does not start with Windows.",
       win3: "From then on, click the PostQPN icon next to the clock, then <b>Connect to …</b>. <b>Remember this server</b>, the <b>Kill switch</b> and <b>Start with Windows</b> are in the panel.",
       smartscreenQ: "Windows says “Windows protected your PC”?",
       smartscreen:
