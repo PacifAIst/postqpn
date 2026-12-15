@@ -46,6 +46,7 @@ type app struct {
 	connectSaved, paste, copyReply       *pill
 	disconnect, donate, details, forget  *pill
 	exitVia, rememberIt                  *toggle
+	killToggle, startToggle              *toggle
 	mark                                 *ring
 	logo                                 *picture
 	trayToggle                           *walk.Action
@@ -67,6 +68,12 @@ type app struct {
 	lastRx    uint64
 	lastTx    uint64
 	lastSave  time.Time
+
+	settings     Settings
+	settingsPath string
+	ks           killSwitch
+	exitActive   bool // this session sends all traffic through the server
+	autostarted  bool // started by Windows at sign-in (--autostart)
 }
 
 func main() {
@@ -84,6 +91,13 @@ func main() {
 	a.eng = NewEngine(a, "", version)
 	a.usagePath = filepath.Join(remember.DefaultDir(), "tray-usage.json")
 	a.used = LoadUsage(a.usagePath)
+	a.settingsPath = filepath.Join(remember.DefaultDir(), "tray-settings.json")
+	a.settings = LoadSettings(a.settingsPath)
+	for _, arg := range os.Args[1:] {
+		if arg == "--autostart" {
+			a.autostarted = true
+		}
+	}
 	var err error
 	if a.iconOn, err = walk.NewIconFromImageForDPI(Logo(64, true), 96); err == nil {
 		a.iconOff, err = walk.NewIconFromImageForDPI(Logo(64, false), 96)
@@ -101,16 +115,29 @@ func main() {
 		message("PostQPN could not prepare its window: " + err.Error())
 		os.Exit(1)
 	}
-	a.splash(func() {
+	start := func() {
 		if err := a.build(); err != nil {
 			message("PostQPN could not open its window: " + err.Error())
 			walk.App().Exit(1)
 			return
 		}
 		a.refresh()
-		a.slideIn() // once at start, so that people see where it lives
 		go a.ticker()
-	})
+		if a.autostarted {
+			// Started with Windows: connect quietly to the remembered
+			// server; the panel stays next to the clock until clicked.
+			if a.eng.Remembered() != "" {
+				a.onConnect()
+			}
+			return
+		}
+		a.slideIn() // once at start, so that people see where it lives
+	}
+	if a.autostarted {
+		start()
+	} else {
+		a.splash(start)
+	}
 	walk.App().Run()
 }
 
@@ -212,8 +239,22 @@ func (a *app) build() error {
 	a.disconnect = newPill(a, "Disconnect", kindSecondary, cAbyss, func() { a.eng.Stop() })
 	a.details = newPill(a, "Show details", kindQuiet, cAbyss, a.onDetails)
 	a.forget = newPill(a, "Forget server", kindQuiet, cAbyss, a.onForget)
-	a.exitVia = newToggle(a, "Use as VPN", "All internet traffic through your server", true)
-	a.rememberIt = newToggle(a, "Remember this server", "Next time: one click, no codes", true)
+	save := func(bool) {
+		a.settings.UseVPN, a.settings.Remember, a.settings.KillSwitch = a.exitVia.on, a.rememberIt.on, a.killToggle.on
+		_ = a.settings.Save(a.settingsPath)
+	}
+	a.exitVia = newToggle(a, "Use as VPN", "All internet traffic through your server", a.settings.UseVPN, save)
+	a.rememberIt = newToggle(a, "Remember this server", "Next time: one click, no codes", a.settings.Remember, save)
+	a.killToggle = newToggle(a, "Kill switch", "Block the internet if the VPN drops", a.settings.KillSwitch, func(on bool) {
+		save(on)
+		a.applyKillSwitch()
+	})
+	a.startToggle = newToggle(a, "Start with Windows", "Connect at sign-in, stay connected", autostartEnabled(), func(on bool) {
+		if err := setAutostart(on); err != nil {
+			a.startToggle.set(!on)
+			a.detail.SetText("Could not change the start with Windows: " + err.Error())
+		}
+	})
 	unhover := func(x, y int, b walk.MouseButton) { a.hoverOn(nil) }
 	big := d.Size{Height: 42}
 
@@ -270,7 +311,7 @@ func (a *app) build() error {
 						Background:  brush(cCard),
 						Layout:      d.VBox{Margins: d.Margins{Left: 6, Top: 6, Right: 6, Bottom: 6}, Spacing: 2},
 						OnMouseMove: unhover,
-						Children:    []d.Widget{a.exitVia.decl(), a.rememberIt.decl()},
+						Children:    []d.Widget{a.exitVia.decl(), a.rememberIt.decl(), a.killToggle.decl(), a.startToggle.decl()},
 					},
 					d.Composite{ // speed and data used
 						Background:  brush(cCard),
@@ -329,7 +370,7 @@ func (a *app) build() error {
 		p.cw.SetCursor(walk.CursorHand())
 		p.cw.FocusedChanged().Attach(func() { p.cw.Invalidate() })
 	}
-	for _, t := range []*toggle{a.exitVia, a.rememberIt} {
+	for _, t := range []*toggle{a.exitVia, a.rememberIt, a.killToggle, a.startToggle} {
 		t := t
 		t.cw.SetCursor(walk.CursorHand())
 		t.cw.FocusedChanged().Attach(func() { t.cw.Invalidate() })
@@ -380,6 +421,7 @@ func (a *app) quit() {
 	}
 	a.quitting = true
 	exit := func() {
+		a.ks.release()
 		a.saveUsage(true)
 		if a.ni != nil {
 			_ = a.ni.Dispose()
@@ -527,6 +569,10 @@ func (a *app) Line(s string) {
 			a.log.SetText(t[len(t)/2:])
 		}
 		a.log.AppendText(s + "\r\n")
+		if strings.Contains(s, exitLine) {
+			a.exitActive = true
+			a.applyKillSwitch() // a new tunnel after a reconnect: the filters follow it
+		}
 	})
 }
 
@@ -550,6 +596,8 @@ func (a *app) Safety(n string) {
 func (a *app) Ended(code ui.Code, detail string) {
 	onUI(func() {
 		a.reply = ""
+		a.exitActive = false
+		a.applyKillSwitch() // no session and no reconnect any more: the internet opens again
 		a.setState(StateIdle, "")
 		if code == ui.CodeOK || code == ui.CodeInterrupted {
 			a.detail.SetText("Disconnected. The keys were erased.")

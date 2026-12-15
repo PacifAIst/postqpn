@@ -229,11 +229,21 @@ type toggle struct {
 	on       bool
 	hover    bool
 	disabled bool
+	onChange func(on bool) // after a flip by the user; may be nil
 	cache    bitmaps
 }
 
-func newToggle(a *app, title, hint string, on bool) *toggle {
-	return &toggle{a: a, title: title, hint: hint, on: on, cache: bitmaps{}}
+func newToggle(a *app, title, hint string, on bool, onChange func(bool)) *toggle {
+	return &toggle{a: a, title: title, hint: hint, on: on, onChange: onChange, cache: bitmaps{}}
+}
+
+// set changes the switch without calling onChange (a revert after a
+// failure, or the state read back from the system).
+func (t *toggle) set(on bool) {
+	if t.on != on {
+		t.on = on
+		t.cw.Invalidate()
+	}
 }
 
 func (t *toggle) decl() d.CustomWidget {
@@ -266,6 +276,9 @@ func (t *toggle) flip() {
 	if !t.disabled {
 		t.on = !t.on
 		t.cw.Invalidate()
+		if t.onChange != nil {
+			t.onChange(t.on)
+		}
 	}
 }
 

@@ -27,7 +27,7 @@ var (
 
 const (
 	panelWidth  = 360 // at 96 DPI
-	panelHeight = 620
+	panelHeight = 720
 	slideFrames = 12
 	slideStep   = 14 * time.Millisecond
 )

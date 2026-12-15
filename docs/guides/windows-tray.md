@@ -41,6 +41,18 @@ panel appears without sliding.
 - When a connection to a remembered server drops (the server restarted,
   the network was gone), the app **reconnects by itself**, with pauses from
   2 seconds up to a minute, until you click **Disconnect**.
+- **Kill switch** (on by default; with Use as VPN): while all traffic goes
+  through your server, and between a drop and the reconnect, Windows lets
+  no other program reach the internet outside the tunnel, so your own
+  address never leaks. It uses Windows Filtering Platform rules that
+  Windows removes by itself when PostQPN ends or crashes; **Disconnect**,
+  **Quit** or the switch open the internet again. While it holds,
+  devices on your home network (printers, a NAS) are blocked too, and a
+  hotel or airport login page cannot open: turn the switch off for that.
+- **Start with Windows**: PostQPN starts when you sign in (a scheduled
+  task with administrator rights, so no prompt each time) and connects to
+  the remembered server without opening the panel. Together with the kill
+  switch, the PC is never online without the VPN after sign-in.
 - Below: the speed and the data used today and this month. **Show
   details** opens the same lines the command line prints.
 - The green **♥ Donate** button is at the top right. At the bottom: the
@@ -53,8 +65,7 @@ panel appears without sliding.
 
 - Only one PostQPN connection at a time on a PC: do not run `run.bat` and
   the tray app together.
-- Between a dropped connection and the reconnect, traffic is not blocked:
-  unlike the Android app, the tray app has no kill switch yet. With Use as
-  VPN on, websites may briefly see your own address while it reconnects.
-- The data counters are kept in `tray-usage.json` next to the remembered
-  servers (`%AppData%\PostQPN`).
+- The switches are kept in `tray-settings.json` and the data counters in
+  `tray-usage.json`, next to the remembered servers (`%AppData%\PostQPN`).
+- To undo Start with Windows by hand: Task Scheduler, task **PostQPN**,
+  Delete (or turn the switch off).

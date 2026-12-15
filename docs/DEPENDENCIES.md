@@ -340,6 +340,13 @@ reads it from a photo ("Scan QR").
 | `golang.org/x/text` | v0.44.0 (indirect) | BSD-3-Clause | the Android app (via gozxing's character sets) | |
 | `golang.org/x/xerrors` | v0.0.0-20200804184101-5ec99f83aff1 (indirect) | BSD-3-Clause | the Android app (via gozxing) | |
 
+## 5b-3. Windows kill switch (2026-12-15)
+
+| Module | Version | Licence | Compiled into | Why |
+|---|---|---|---|---|
+| `golang.zx2c4.com/wireguard/windows` | v1.1.1 (2026-09-20) | MIT | `postqpn-tray.exe` only: its package `tunnel/firewall`, which imports only `golang.org/x/sys/windows` | WireGuard for Windows' Windows Filtering Platform rules, in a dynamic WFP session (removed by Windows when the process ends): permit this process, the tunnel interface, loopback, DHCP and NDP, block the rest |
+| `github.com/lxn/walk`, `github.com/lxn/win` | 2021 pseudo-versions (indirect) | BSD-3-Clause | nothing | Required by that module's go.mod for its own UI; module graph only, never compiled here |
+
 gozxing's encoder was tried first for the server too, but its character-set
 tables added about 950 kB to the command line; with rsc.io/qr the command
 line has no gozxing package (`go list -deps ./cmd/postqpn`). The two are
