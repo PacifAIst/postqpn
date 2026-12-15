@@ -84,7 +84,7 @@ func LocalAddrs() []netip.Addr {
 // only used in error messages; it never contains keys. LC_ALL=C keeps the
 // messages that the exit client reads (allroutes.go) untranslated.
 func run(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	cmd := noConsole(exec.Command(name, args...)) // no console window on Windows
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

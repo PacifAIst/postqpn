@@ -951,3 +951,47 @@ Implementation-level choices:
   **Found: private vulnerability reporting is off**, although SECURITY.md
   points to it: an owner step (guide step 1). CodeQL default setup is
   "not-configured", as the advanced setup needs.
+- **2026-12-14, QR codes, the tray panel, the security line (owner: "all
+  working" after the tests; then a QR on the server, a Scan QR button
+  next to Paste, Donate top right, a better-looking Windows app that slides
+  out from the clock like ProtonVPN, and the passed security scans shown
+  in both apps and the splash).** No change to the protocol, the session
+  code or the engine.
+  - Server: `postqpn invite` draws the text code (or a complete `--url`
+    link) as a QR code under it (`internal/qr`, rsc.io/qr, half-block
+    characters, light modules drawn for dark terminals, quiet zone 2:
+    a full text invite is a version 20 code, 101 columns). Only when stdout
+    is a terminal (`isTerminal`): run.bat and run.sh read the output
+    through a pipe and get none, which also keeps their pipe from filling
+    while they wait (run.ps1 reads the VPS's output only after pairing; a
+    QR code is about 15 kB). `--no-qr` turns it off; the daemon gets it as
+    `no_qr` (absent means on, so an older daemon is never sent an unknown
+    field by default). `TestLines` (the drawing read back equals the
+    matrix), `TestPrintQR` (terminal only, never in ASCII mode).
+  - Android: **Scan QR** next to **Paste invite and connect** (owner: two
+    ways, not one instead of the other). The phone's camera app takes the
+    photo (ACTION_IMAGE_CAPTURE, no camera permission) and writes it
+    through a private `QrPhotoProvider` (FileProvider is AndroidX, which
+    the Gradle-free build does not have); the photo is decoded at about
+    2000 and 1000 px by `mobile.DecodeQR` (gozxing; the picture and its
+    inverse). `TestDecodeQR`: what the server draws decodes back exactly,
+    also inverted and with noise. Donate moved to the top right; at the
+    bottom "✓ Passed CodeQL and Semgrep security scans" and the version.
+  - Windows tray: redesigned with the frontend-design and ui-ux-pro-max
+    skills. A borderless panel that slides up (short slide and fade, like
+    the system flyouts; none with Windows animations off) next to the
+    clock on the monitor where the icon was clicked, hides when another
+    window is clicked or on Escape, no taskbar button, rounded corners and
+    shadow on Windows 11, dark scrollbars. Dark "deep sea" palette from
+    the logo (navy, one teal accent, amber while reconnecting), a status
+    ring echoing the logo, drawn buttons and switches (anti-aliased in Go,
+    `art.go`, `TestArt`; hover, pressed, keyboard focus shown only after
+    Tab, Space/Enter, hand cursor) because Win32 controls cannot be
+    coloured dark; only the buttons that apply are shown; details folded;
+    Donate top right; the security line on the panel and the splash.
+    Checked with preview builds and screenshots (a preview runs under its
+    own instance name, `-X main.instanceName`, next to the real app).
+  - Wording: the apps say "Passed CodeQL and Semgrep security scans", what
+    is true today (0 open alerts). Not "audit": no human audit has taken
+    place (README: unaudited). Snyk is added to the line once `SNYK_TOKEN`
+    is set and it has run.

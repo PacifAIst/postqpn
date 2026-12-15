@@ -4,11 +4,19 @@
 
 package netroute
 
-import "os/exec"
+import (
+	"os/exec"
+	"syscall"
 
-// Table reads the IPv4 routing table from `route print -4`.
+	"golang.org/x/sys/windows"
+)
+
+// Table reads the IPv4 routing table from `route print -4`, without a
+// console window (the tray app is a windowed program).
 func Table() ([]Route, error) {
-	out, err := exec.Command("route", "print", "-4").Output()
+	cmd := exec.Command("route", "print", "-4")
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
