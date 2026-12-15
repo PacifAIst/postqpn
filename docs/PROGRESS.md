@@ -1189,3 +1189,13 @@ Implementation-level choices:
   the steps: `run.bat` alone also connects; it is a command-line window,
   not an app, so no SmartScreen warning; keep it open (closing it
   disconnects); no kill switch, no start with Windows. All three languages.
+- **2026-12-15, postqpn.com is live** (owner, Cloudflare Pages from GitHub
+  with the Claude app; Namecheap nameservers moved to Cloudflare; www
+  redirects to the root). Checked: all 9 pages, `/api/ip`, robots.txt,
+  sitemap.xml and the IndexNow key answer 200; pushes to `website/`
+  publish within about a minute. SEO: the 9 URLs submitted to IndexNow
+  (202 Accepted: Bing, Yandex, Seznam, Naver); repository topics added
+  (wireguard, self-hosted, post-quantum, ml-kem, x-wing, quantum-safe,
+  kill-switch, golang, android, windows; the owner had set the homepage and
+  four topics). Google Search Console and Bing Webmaster Tools: owner, with
+  the Claude app (a DNS TXT record in Cloudflare).
