@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: MIT
+//
+// 简体中文. Strings are trusted HTML (written here, never user input).
+
+export default {
+  dir: "zh/",
+  hreflang: "zh-Hans",
+  htmlLang: "zh-Hans",
+  ogLocale: "zh_CN",
+  short: "中文",
+  name: "简体中文",
+  numberLocale: "zh-Hans",
+
+  meta: {
+    title: "PostQPN：自托管的后量子 VPN，运行在你选择的服务器上",
+    description:
+      "免费开源、由你自己托管的 VPN：WireGuard 加上 X-Wing（ML-KEM-768 + X25519）密钥交换，大约每两分钟更换一次密钥。五分钟即可部署到任意 VPS。",
+    ogImage: "img/og-zh.png",
+    ogAlt: "PostQPN：在你选择的服务器上获得后量子保护",
+  },
+
+  skip: "跳到正文",
+  nav: { setup: "部署", test: "检测", faq: "常见问题", code: "源代码" },
+  langLabel: "语言",
+  donate: "捐赠",
+  homeLabel: "PostQPN 首页",
+
+  hero: {
+    h1: "在你选择的 VPS 或独立服务器上，获得后量子 X-Wing 保护。",
+    lead:
+      "PostQPN 是一款由你自己托管的免费 VPN。它运行 WireGuard，并用 X-Wing（ML-KEM-768 + X25519）密钥交换为其提供密钥，大约每两分钟更换一次。无需账号，中间也没有任何公司。",
+    cta: "五分钟完成部署",
+    cta2: "查看源代码",
+    proof: ["已通过 CodeQL 和 Semgrep 安全扫描", "MIT 许可证", "Windows、macOS、Linux、Android"],
+  },
+
+  pump: {
+    label: "实时演示",
+    title: "只存活两分钟的密钥",
+    current: "当前密钥",
+    next: "距离更换",
+    erased: "已销毁",
+    note:
+      "PostQPN 大约每两分钟生成一个新的后量子密钥，并销毁旧密钥。本页面用一个随机密钥做同样的事，让你看到这个节奏。真正的密钥永远不会离开你的设备。",
+  },
+
+  paper: {
+    kicker: "arXiv 技术白皮书",
+    title: "Removing the Last Trusted Server: Self-Hosted VPNs with Live Post-Quantum Rekeying Through NATs",
+    meta: "arXiv:2612.18453，cs.CR，2026 年 12 月（英文）",
+    read: "阅读论文",
+  },
+
+  why: {
+    h2: "今天被录下，明天被解密",
+    p: [
+      "任何能看到你连接的人，无论是在咖啡馆的 Wi-Fi 上，还是在国家级网络内部，都可以先把你的加密流量存起来，然后等待。一旦大型量子计算机出现，它就能破解 X25519——普通 WireGuard 以及今天大部分互联网所依赖的密钥交换——并读取存下的内容。这被称为<em>“先收集，后解密”</em>。",
+      "PostQPN 补上了这个缺口。它每两分钟进行一次 X-Wing 交换，把 ML-KEM-768（NIST 以 FIPS 203 发布的后量子标准）与 X25519 结合起来，将结果混入 WireGuard 的密钥，并销毁旧密钥。加密本身使用 256 位密钥的 ChaCha20-Poly1305，已经能够抵御量子计算机。",
+    ],
+    points: [
+      ["你的服务器，你的密钥", "隧道终点是你租用或拥有的服务器。没有任何 VPN 公司能记录你的日志，因为根本没有 VPN 公司。"],
+      ["内核是 WireGuard", "你的流量在 WireGuard 中传输，这是一个小巧且经过充分研究的 VPN 协议。PostQPN 增加后量子密钥，并不取代 WireGuard 的加密。"],
+      ["免费且开放", "MIT 许可证。无需注册、无需订阅、没有遥测。代码、协议和论文全部公开。"],
+    ],
+  },
+
+  apps: {
+    h2: "电脑和手机，一键连接",
+    p: "在 Windows 上，面板从时钟旁滑出，和系统自带的面板一样。Android 应用只有一个界面。两者都能一键连接到已记住的服务器，网络中断后会自动重连。",
+    points: [
+      ["断网保护（Kill switch）", "默认开启：VPN 断开或重连期间，任何流量都不会绕过隧道离开你的设备。"],
+      ["始终开启", "随 Windows 启动，或使用 Android 的“始终开启的 VPN”：从登录那一刻起就受到保护。"],
+      ["安全码", "配对时，两个屏幕显示相同的六位数字，让你确认中间没有人插手。"],
+    ],
+    altWin: "Windows 上已连接的 PostQPN 面板：所有流量都经过你的服务器，断网保护已开启。",
+    altAndroid: "Android 上的 PostQPN 应用，等待粘贴邀请码，“Use as VPN”、“Remember this server”和“Kill switch”均已开启。",
+  },
+
+  video: {
+    h2: "30 秒了解 PostQPN",
+    play: "播放视频",
+    note: "视频来自 YouTube（增强隐私模式），只有在你滚动到这里时才会加载。",
+    open: "在 YouTube 上观看",
+    title: "30 秒了解 PostQPN",
+  },
+
+  setup: {
+    h2: "三步完成部署",
+    intro:
+      "你需要一台有公网 IPv4 地址和 root 权限的 Linux 服务器。小型 VPS 就够用（1 个 vCPU、512 MB 内存、Ubuntu 或 Debian），每月约 4 欧元起。第一步还需要一台电脑。",
+    copy: "复制",
+    copied: "已复制",
+    copyLabel: "复制这一行",
+    tabsLabel: "你的系统",
+    s1: {
+      h3: "把 PostQPN 装到你的服务器上",
+      p: "在你的电脑上下载 PostQPN 并运行部署脚本。它只会询问一次服务器的地址和密码，然后把 PostQPN 作为服务安装到服务器上，并打开 UDP 端口 51900。",
+      alt: "更喜欢点鼠标？下载 <a href=\"{desktop}\">postqpn-desktop.zip</a>，解压后双击 <code>deploy.bat</code>。",
+      altUnix: "以后再次运行即可更新服务器。<code>bash deploy.sh --uninstall</code> 会把 PostQPN 从服务器上移除。",
+    },
+    s2: {
+      h3: "连接你的设备",
+      win:
+        "在同一个文件夹里双击 <code>run.bat</code>，并允许管理员权限提示。第一次运行时，它会自动把你的电脑与服务器配对；之后就只需连接。关闭窗口即可断开。",
+      winTray:
+        "想要一个时钟旁的小窗口？运行 <code>windows-amd64\\postqpn-tray.exe</code>：它使用同一个配对，一键连接，并带有断网保护和随 Windows 启动。",
+      smartscreenQ: "Windows 提示“Windows 已保护你的电脑”？",
+      smartscreen:
+        "测试版尚未进行代码签名，所以 SmartScreen 不认识它。点击<b>更多信息</b>，然后点击<b>仍要运行</b>。如需确认文件来自我们，请与下载包中的 <code>SHA256SUMS</code> 文件核对（<code>run.bat</code> 会自动核对）。",
+      android:
+        "安装应用（Android 8 或更高版本），然后在服务器上生成邀请码：用 PuTTY 或 <code>ssh</code> 登录，运行第二行命令。",
+      apk: "下载应用（APK）",
+      apkNote: "Google Play：即将上架。旧的 32 位手机和模拟器请使用<a href=\"{apkAll}\">通用 APK</a>。",
+      android2:
+        "把 <code>PQN1-…</code> 代码发到你的手机上（发给自己的消息就行），打开 PostQPN，点击 <b>Paste invite and connect</b>。应用会复制一个回复码：把它粘贴到服务器窗口中。之后只需轻点一下即可连接。",
+      unix: "在 <code>postqpn-desktop</code> 文件夹中运行。第一次会与服务器配对；之后就只需连接。按 Ctrl+C 断开。",
+    },
+    s3: {
+      h3: "检查是否生效",
+      p: "连接 PostQPN 后，网站看到的应该是你的服务器，而不是你。本检测会询问我们的服务器你的浏览器从外部看起来是什么样子，并询问你的浏览器 WebRTC 会暴露哪些地址。",
+    },
+  },
+
+  test: {
+    run: "检测我的连接",
+    again: "重新检测",
+    running: "检测中…",
+    ip: "网站看到的地址",
+    network: "网络",
+    place: "位置",
+    webrtc: "WebRTC",
+    dns: "DNS",
+    pending: "尚未检测",
+    webrtcOk: "只显示上面的地址",
+    webrtcNone: "没有暴露任何公网地址",
+    webrtcLeak: "还暴露了 {ips}：你的浏览器向网站显示了隧道之外的地址",
+    webrtcOff: "此浏览器不支持",
+    dnsText: "此处不检测：DNS 检测需要自己的 DNS 服务器。PostQPN 会把你的 DNS 查询发送到隧道中；请用外部检测确认。",
+    verdict: "如果网络是你的服务器提供商，位置是你的服务器所在地，说明隧道工作正常。没有 PostQPN 时，这里显示的是你自己的网络运营商。",
+    error: "检测无法连接到服务器。请稍后再试。",
+    external: "在 ipleak.net 进行外部检测",
+    externalNote: "在新标签页中打开 ipleak.net：由第三方进行的 IP、DNS 和 WebRTC 泄漏检测。",
+  },
+
+  faq: {
+    h2: "常见问题",
+    items: [
+      [
+        "我需要准备什么？",
+        "一台 Linux 服务器（VPS 或独立服务器），有公网 IPv4 地址，运行带 systemd 的 Ubuntu 或 Debian，可以通过 SSH 以 root 登录，并允许 UDP。1 个 vCPU 和 512 MB 内存就够了。部署那一步需要一台 Windows、macOS 或 Linux 电脑。手机：Android 8 或更高版本。",
+      ],
+      [
+        "我该租哪家的 VPS？",
+        "任何提供公网 IPv4 地址和 Ubuntu 或 Debian 的服务商都可以。为了速度，选一个离你近的机房。网站会看到服务器所在的国家，所以也请慎重选择。",
+      ],
+      [
+        "“后量子”到底防的是什么？",
+        "防的是<em>“先收集，后解密”</em>：今天被录下的流量，几年后被量子计算机解密。量子计算机威胁的是密钥交换，而不是加密本身：PostQPN 保留 WireGuard 的 ChaCha20-Poly1305（256 位密钥），并用 X-Wing（ML-KEM-768 + X25519）替换密钥交换中的薄弱环节，大约每两分钟更新一次。",
+      ],
+      [
+        "什么是断网保护（Kill switch）？代价是什么？",
+        "当你的所有流量都经过你的服务器时，断网保护会阻止隧道之外的任何连接，重连期间也一样，这样你的真实地址永远不会泄露。Windows 面板和 Android 应用中默认开启。代价是：VPN 断开时，什么都无法访问互联网；你家里网络中的设备（打印机、NAS）也会被阻止；酒店或机场 Wi-Fi 的登录页面无法打开。要关闭它，请使用应用中的 <b>Kill switch</b> 开关。在 Windows 上，<b>Disconnect</b> 或 <b>Quit</b> 也会重新放行互联网；如果 PostQPN 崩溃，Windows 会自动解除阻止。",
+      ],
+      [
+        "“始终开启的 VPN”和“随 Windows 启动”有什么作用？",
+        "它们会在你不操作的情况下启动 PostQPN。在 Android 上，<b>始终开启的 VPN</b> 是系统设置（应用中的 <b>Always-on VPN…</b> 按钮会带你过去）：每次重启后 Android 都会启动 PostQPN；再开启<b>屏蔽未使用 VPN 的所有连接</b>，任何应用都无法绕过它访问互联网。在 Windows 上，<b>Start with Windows</b> 会在登录时自动连接。代价与断网保护相同，而且是一直生效：服务器无法访问时没有网络，需要网页登录的 Wi-Fi 无法使用，其他 VPN 应用也无法运行。关闭方法：Android 上依次进入“设置”、“网络和互联网”、“VPN”，点 PostQPN 旁边的齿轮；Windows 上使用 <b>Start with Windows</b> 开关。",
+      ],
+      [
+        "谁能看到我在做什么？",
+        "网站看到的是你服务器的地址。你的网络运营商只能看到发往你服务器的加密流量，看不到内容和目的地。你的服务器提供商可以看到服务器连接到了哪里，这和任何 VPN 一样，所以请选择你信任的提供商。除此之外没有人持有你的密钥。PostQPN 不是 Tor 那样的匿名工具。",
+      ],
+      [
+        "PostQPN 经过安全审计了吗？",
+        "没有，我们坦白说明。它是实验性的开源软件。每次改动都会经过 CodeQL 和 Semgrep 扫描，在六个平台上测试，协议在白皮书和代码仓库中有完整描述。它按 MIT 许可证提供，不附带任何担保。",
+      ],
+      [
+        "我所在的地方，有些网站在某些时段打不开。这能帮上忙吗？",
+        "有时可以。例如在西班牙，法院命令在足球转播期间封锁共享地址，结果连带封掉了许多无关的合法网站。使用 PostQPN 后，你的流量从你自己位于另一个网络中的服务器出去，本地运营商实施的封锁就不再影响这些网站。你仍需自行负责合法使用。",
+      ],
+      [
+        "真的免费吗？项目靠什么维持？",
+        "是的：免费开源，没有付费版本。你只需支付服务器的费用。项目靠捐赠维持。",
+      ],
+      [
+        "怎么卸载？",
+        "在你的电脑上运行 <code>deploy.bat -Uninstall</code>（或 <code>bash deploy.sh --uninstall</code>），即可把 PostQPN 从服务器上移除。在 Windows 上，先关闭 <b>Start with Windows</b>，再删除文件夹。在 Android 上，卸载应用即可。",
+      ],
+    ],
+  },
+
+  footer: {
+    about: "PostQPN 是 PacifAIst 推出的自由软件，采用 MIT 许可证。",
+    wg: "基于 WireGuard® 构建。“WireGuard”是 Jason A. Donenfeld 的注册商标。PostQPN 与 WireGuard 项目没有关联。",
+    code: "源代码",
+    paper: "白皮书",
+    security: "报告安全问题",
+    privacy: "隐私",
+    legal: "法律声明",
+    contact: "联系",
+    badges: "每次改动都会进行安全检查",
+    made: "献给每一个想要掌握自己隐私的人。",
+  },
+
+  privacy: {
+    title: "隐私",
+    metaTitle: "隐私政策：PostQPN",
+    metaDescription: "PostQPN 网站和应用收集什么：不收集任何关于你的信息。关于 IP 检测、视频和托管的说明。",
+    updated: "最后更新：2026 年 12 月 15 日",
+    sections: [
+      ["简而言之", "PostQPN 应用和本网站不收集个人数据，不设置 Cookie，不使用任何分析或广告。"],
+      [
+        "应用",
+        "Windows、macOS、Linux 和 Android 应用只连接你自己部署的服务器，以及在配对时连接公共 STUN 服务器（Google 和 Cloudflare），用来告诉设备它的公网地址。已记住的服务器、设置和流量统计都保存在你的设备上，不会发送给我们。Android 应用申请 VPN 权限只是为了创建到你服务器的隧道。",
+      ],
+      [
+        "本网站",
+        "本网站托管在 Cloudflare Pages 上。与任何托管服务一样，Cloudflare 会处理你的 IP 地址以提供页面，并可能保留技术日志；详见 Cloudflare 的隐私政策。我们不添加 Cookie、跟踪器或分析工具。",
+      ],
+      [
+        "连接检测",
+        "当你点击<b>检测我的连接</b>时，我们的服务器读取你的浏览器连接所用的地址，以及 Cloudflare 据此推断的大致位置和网络，并把它们返回给你，不做保存。WebRTC 部分会在你的浏览器中向 Cloudflare 的公共 STUN 服务器（stun.cloudflare.com）查询浏览器的公网地址。",
+      ],
+      [
+        "视频",
+        "视频以增强隐私模式（youtube-nocookie.com）从 YouTube 嵌入，只有在你滚动到它时才会加载。从那时起，视频适用 Google 的隐私政策。",
+      ],
+      ["联系", "隐私相关问题：<a href=\"mailto:{email}\">{email}</a>。"],
+    ],
+  },
+
+  legal: {
+    title: "法律声明",
+    metaTitle: "法律声明：PostQPN",
+    metaDescription: "谁在运营 postqpn.com，许可证、商标，以及你作为自有服务器运营者的责任。",
+    sections: [
+      ["本网站的运营者", "postqpn.com 是 PacifAIst 开源项目 PostQPN 的网站。联系方式：<a href=\"mailto:{email}\">{email}</a>。"],
+      ["许可证与担保", "PostQPN 是采用 MIT 许可证的自由软件。它处于实验阶段，未经审计。按“原样”提供，不附带任何形式的担保，详见许可证全文。"],
+      ["你的责任", "当你的服务器作为你设备的出口时，网站看到的是它的地址，流量由你负责。你需要对你自己以及你与之共享的人如何使用负责，并遵守法律和服务器提供商的条款。"],
+      ["商标", "“WireGuard”是 Jason A. Donenfeld 的注册商标；Wintun 是 Jason A. Donenfeld 的商标。PostQPN 与 WireGuard 项目没有关联，也未获其认可。其他名称归其各自所有者所有。"],
+      ["字体", "Anybody 和 Atkinson Hyperlegible Next，采用 SIL 开放字体许可证 1.1（许可证与字体文件一同发布）。"],
+    ],
+  },
+
+  notFound: {
+    title: "页面不存在",
+    p: "地址可能有误，或者页面已经移动。",
+    back: "返回首页",
+  },
+};

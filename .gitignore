@@ -23,3 +23,6 @@
 *.swp
 .DS_Store
 Thumbs.db
+
+# Website build output (website/build.mjs)
+/website/dist/

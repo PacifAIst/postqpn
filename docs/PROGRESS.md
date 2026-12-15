@@ -1070,3 +1070,44 @@ Implementation-level choices:
   and the tray icon dot. A daemon from these builds refuses a `qr` field
   (strict decoding), so the command line and the daemon must come from the
   same build (they always do: one binary).
+- **2026-12-15, website postqpn.com (plan part E) and the screenshots (A).**
+  - `website/`: one page in English, Spanish and Chinese (`/`, `/es/`,
+    `/zh/`) plus privacy and legal pages, built by `node build.mjs` without
+    dependencies (the plan said Astro; a zero-dependency build fits a
+    security project better and needs no npm install). Hero with the
+    owner's slogan, a live "key that lives two minutes" ring (a random key
+    on PostQPN's 120 s rhythm, labelled as a demonstration) and the arXiv
+    whitepaper (2612.18453, title checked on arXiv); harvest now, decrypt
+    later; the apps (real screenshots); the video (owner's temporary link
+    g7PNS3nt2VI, youtube-nocookie, loaded only when scrolled to, or on a
+    click with reduced motion); three steps with OS tabs and a copy button
+    per command line, the SmartScreen "?" pop-up, the APK button; the
+    connection check (Cloudflare Pages Function `/api/ip`: address,
+    network, place; WebRTC in the browser; DNS explained; ipleak.net as the
+    external check); FAQ with the kill switch and always-on trade-offs and
+    how to turn them off (plan C); footer with hello@pacifaist.com and the
+    security badges, proxied by a second Function (`/badge/NAME`) so
+    visitors never contact the badge services. Self-hosted OFL fonts
+    (Anybody, Atkinson Hyperlegible Next), strict CSP in `_headers`, no
+    cookies or analytics. SEO: titles and descriptions per language,
+    canonical + hreflang (x-default), Open Graph images per language,
+    JSON-LD SoftwareApplication + FAQPage, sitemap with alternates,
+    robots.txt, IndexNow key file. Downloads point to
+    `releases/latest/download/…`: they work once the owner approves a
+    GitHub release. Deploy steps (Cloudflare Pages, Namecheap nameservers)
+    in `website/README.md`. Checked in Chrome at 1440 px and, through
+    iframes, at 390 px in all three languages; the connection check
+    clicked end to end against `serve.mjs`.
+  - Tray: a demo build (`go build -tags demo`, `demo_windows.go`) for
+    screenshots: scripted sessions with 203.0.113.10, its own %AppData%
+    in a temporary folder, its own instance name, never a tunnel or the
+    firewall (two dormant hooks in the normal build: `demo` and the
+    engine's `counters`). Found with it: while connected, the locked
+    switches were drawn grey whatever their state, so Use as VPN looked
+    off during a VPN session; a locked switch that is on is now dimmed
+    teal.
+  - Screenshots for the video and the store in `launch/screenshots/`
+    (untracked): the Windows panel connected and ready, the splash, the
+    Android app ready and at the reply-code step (emulator, real
+    pairing). The Android connected screen could not be made locally (no
+    UDP from Windows into WSL); the owner takes it on the phone.

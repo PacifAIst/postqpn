@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: MIT
+//
+// Everything the pages link to, in one place.
+
+export const SITE = "https://postqpn.com";
+export const REPO = "https://github.com/PacifAIst/postqpn";
+export const DONATE = "https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/";
+export const EMAIL = "hello@pacifaist.com";
+export const ARXIV = "https://arxiv.org/abs/2612.18453";
+export const IPLEAK = "https://ipleak.net/";
+
+// The video. Temporary (owner, 2026-12-15): replace the id when the
+// PostQPN video is online.
+export const YOUTUBE_ID = "g7PNS3nt2VI";
+
+// Downloads: the newest GitHub release's files. They exist once a release
+// is published (README.md, "Downloads").
+const LATEST = `${REPO}/releases/latest/download`;
+export const DL = {
+  desktop: `${LATEST}/postqpn-desktop.zip`,
+  apk: `${LATEST}/postqpn-android-arm64.apk`,
+  apkAll: `${LATEST}/postqpn-android.apk`,
+  sums: `${LATEST}/SHA256SUMS`,
+};
+
+// IndexNow key (public by design: build.mjs publishes it as /KEY.txt).
+export const INDEXNOW_KEY = "fe769fe005532baf9cf6c39956c316e3";
