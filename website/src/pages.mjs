@@ -68,7 +68,7 @@ function head(t, ctx, { title, description, path, index = true, jsonld = [] }) {
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/anybody-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/atkinson-next-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/site.css?v=${ctx.v}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PostQPN">
   <meta property="og:title" content="${text(title)}">
@@ -82,7 +82,7 @@ function head(t, ctx, { title, description, path, index = true, jsonld = [] }) {
   ${ogAlternates}
   <meta name="twitter:card" content="summary_large_image">
   ${ld}
-  <script src="/js/site.js" defer></script>
+  <script src="/js/site.js?v=${ctx.v}" defer></script>
 </head>`;
 }
 

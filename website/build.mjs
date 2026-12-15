@@ -4,7 +4,8 @@
 // robots.txt and the static files. No dependencies: node build.mjs
 // (Cloudflare Pages runs the same command; see README.md).
 
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +18,13 @@ import { SITE, INDEXNOW_KEY } from "./src/site.mjs";
 const root = dirname(fileURLToPath(import.meta.url));
 const out = join(root, "dist");
 const langs = [en, es, zh];
+// The CSS and JS links carry a hash of their content (?v=…), so that browsers
+// fetch them again after every change (_headers lets them cache for a day).
+const v = createHash("sha256")
+  .update(readFileSync(join(root, "static/css/site.css")))
+  .update(readFileSync(join(root, "static/js/site.js")))
+  .digest("hex")
+  .slice(0, 10);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -39,12 +47,12 @@ const pages = [
 const urls = [];
 for (const t of langs) {
   for (const [file, build, path] of pages) {
-    write(t.dir + file, build(t, { langs, path }));
+    write(t.dir + file, build(t, { langs, path, v }));
   }
   urls.push(...pages.map(([, , path]) => path));
 }
 // One 404 page, in English (Cloudflare Pages serves /404.html).
-write("404.html", notFound(en, { langs, path: "" }));
+write("404.html", notFound(en, { langs, path: "", v }));
 
 // Sitemap: each page once per language, with its translations.
 const unique = [...new Set(urls)];
