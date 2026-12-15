@@ -34,7 +34,7 @@ func (n *netFlags) useDaemon() bool {
 
 // netOptions are the flags the daemon gets (no paths).
 func netOptions(o session.FlowOptions) *daemon.NetOptions {
-	n := &daemon.NetOptions{STUN: o.STUN, NoLAN: o.NoLAN, Port: o.Port, NoTunnel: o.NoTunnel, NoPortMap: o.NoPortMap, OfferExit: o.OfferExit, WantExit: o.WantExit, QR: o.QR}
+	n := &daemon.NetOptions{STUN: o.STUN, NoLAN: o.NoLAN, Port: o.Port, NoTunnel: o.NoTunnel, NoPortMap: o.NoPortMap, OfferExit: o.OfferExit, WantExit: o.WantExit}
 	if o.Overlay.IsValid() {
 		n.Overlay = o.Overlay.String()
 	}

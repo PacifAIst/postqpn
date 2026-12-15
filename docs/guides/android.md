@@ -36,21 +36,15 @@ Needs Android 8 or newer.
    postqpn invite --text --foreground --offer-exit
    ```
 
-2. Get the `PQN1-…` invite to the phone, in one of two ways:
-   - **Scan it**: add `--qr` to the invite command, and the server's
-     window also shows the invite as a **QR code**. It is about 105
-     characters wide and tall: maximise the window first (PuTTY), or it
-     looks broken. In PostQPN, tap **Scan QR**: the phone's camera opens;
-     photograph the QR code straight on, filling the picture, in focus.
-   - **Paste it**: copy it from the server window and send it to yourself
-     in your messenger. On the phone, long-press the message and **Copy**
-     it, then tap **Paste invite and connect**.
-3. Keep **Use as VPN** on. The first time, Android asks whether PostQPN
-   may create a VPN: tap **OK**. Or, without copying: long-press the
-   invite message in your messenger, tap **Share**, and choose
-   **PostQPN**. The card under the logo always says what the app is
-   doing; if something goes wrong, it says what, and **Details** has the
-   full log.
+2. Get the `PQN1-…` invite to the phone. The easiest way: copy it from
+   the server window and send it to yourself in your messenger. On the
+   phone, long-press the message and **Copy** it.
+3. Open PostQPN. Keep **Use as VPN** on. Tap **Paste invite and connect**.
+   The first time, Android asks whether PostQPN may create a VPN: tap
+   **OK**. Or, without copying: long-press the invite message in your
+   messenger, tap **Share**, and choose **PostQPN**. The card under the
+   logo always says what the app is doing; if something goes wrong, it
+   says what, and **Details** has the full log.
 4. The app copies the **reply code** for you. Send it back (paste it to
    yourself in the messenger), copy it on the computer, and paste it into
    the server's window, then press Enter.

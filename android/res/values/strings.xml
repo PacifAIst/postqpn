@@ -3,15 +3,8 @@
 <resources>
     <string name="app_name">PostQPN</string>
     <string name="donate">♥ Donate</string>
-    <string name="how_to">1. Copy the invite you received, then tap Paste invite and connect. Or tap Scan QR and photograph the QR code on the server\'s screen.\n2. Send the reply code back through your messenger.</string>
+    <string name="how_to">1. Copy the invite you received in your messenger.\n2. Tap Paste invite and connect.\n3. Send the reply code back the same way.</string>
     <string name="paste_connect">Paste invite and connect</string>
-    <string name="scan_qr">Scan QR</string>
-    <string name="step_scan">Opening the camera: photograph the QR code on the server\'s screen, straight on, filling the picture, in focus.</string>
-    <string name="step_reading_qr">Reading the QR code…</string>
-    <string name="step_scanned">Invite read from the QR code: %1$d characters.</string>
-    <string name="scan_nothing">No QR code found in the photo. Try again: hold the phone straight in front of the code, close enough that it fills the picture, and keep it sharp.</string>
-    <string name="scan_cancelled">No photo taken.</string>
-    <string name="scan_no_camera">This phone has no camera app to take the photo. Copy the invite instead and tap Paste invite and connect.</string>
     <string name="security_scans">✓ Passed CodeQL and Semgrep security scans</string>
     <string name="kill_switch">Kill switch: block the internet while the VPN reconnects, so nothing leaves without it (with Use as VPN)</string>
     <string name="always_on">Always-on VPN…</string>

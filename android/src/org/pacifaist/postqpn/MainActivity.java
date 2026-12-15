@@ -52,7 +52,6 @@ public final class MainActivity extends Activity {
     private static final int MUTED = Color.rgb(0x5B, 0x66, 0x70);
     private static final int GREEN = Color.rgb(0x1F, 0x9D, 0x55);
     private static final int SCAN_GREEN = Color.rgb(0x17, 0x80, 0x4A); // the security line, readable on the light page
-    private static final int REQ_SCAN = 3;
     static final String DONATE_URL = "https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/";
 
     /** Where the running session's output goes (TunnelService forwards to it). */
@@ -75,7 +74,6 @@ public final class MainActivity extends Activity {
     private LinearLayout detailsBox;
     private Button connectSaved;
     private Button connect;
-    private Button scan;
     private Button copy;
     private Button disconnect;
     private Button forget;
@@ -169,22 +167,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams first = full();
         first.topMargin = dp(16);
         root.addView(connectSaved, first);
-        // Two ways to get the invite: paste it (copied from the messenger),
-        // or photograph its QR code on the server's screen.
-        scan = button(R.string.scan_qr, false, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                scanQr();
-            }
-        });
-        scan.setPadding(dp(16), 0, dp(16), 0);
-        LinearLayout getInvite = new LinearLayout(this);
-        getInvite.setOrientation(LinearLayout.HORIZONTAL);
-        getInvite.addView(connect, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams scanParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        scanParams.leftMargin = dp(8);
-        getInvite.addView(scan, scanParams);
-        root.addView(getInvite, full());
+        root.addView(connect, full());
         root.addView(copy, full());
         root.addView(disconnect, full());
 
@@ -493,7 +476,6 @@ public final class MainActivity extends Activity {
     private void idle() {
         enable(connectSaved, true);
         enable(connect, true);
-        enable(scan, true);
         enable(copy, false);
         enable(disconnect, false);
         allTraffic.setEnabled(true);
@@ -520,7 +502,6 @@ public final class MainActivity extends Activity {
     private void busy() {
         enable(connectSaved, false);
         enable(connect, false);
-        enable(scan, false);
         enable(disconnect, true);
         allTraffic.setEnabled(false);
         rememberSwitch.setEnabled(false);
@@ -638,121 +619,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /**
-     * Scan QR: the phone's camera app takes a photo of the QR code that
-     * postqpn invite draws on the server's screen; onActivityResult reads
-     * it. No camera permission: the camera app does the capture and writes
-     * the photo through QrPhotoProvider.
-     */
-    private void scanQr() {
-        try {
-            log.setText("");
-            if (TunnelService.running) {
-                step(getString(R.string.step_running));
-                return;
-            }
-            QrPhotoProvider.file(this).delete();
-            android.net.Uri uri = QrPhotoProvider.uri(this);
-            Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
-            i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri);
-            i.setClipData(ClipData.newRawUri("", uri)); // carries the write grant on newer Android
-            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            step(getString(R.string.step_scan));
-            startActivityForResult(i, REQ_SCAN);
-        } catch (android.content.ActivityNotFoundException e) {
-            step(getString(R.string.scan_no_camera));
-        } catch (Throwable t) {
-            failed(t);
-        }
-    }
-
-    /** Reads the QR code in the photo (in the background), then joins it. */
-    private void readQrPhoto() {
-        step(getString(R.string.step_reading_qr));
-        final java.io.File photo = QrPhotoProvider.file(this);
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                String found;
-                try {
-                    found = decodeQr(photo);
-                } catch (Throwable t) {
-                    found = "";
-                }
-                photo.delete();
-                final String text = found.trim();
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (text.isEmpty()) {
-                            step(getString(R.string.scan_nothing));
-                            Toast.makeText(MainActivity.this, R.string.scan_nothing, Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        try {
-                            useInvite(text, getString(R.string.step_scanned, text.length()));
-                        } catch (Throwable t) {
-                            failed(t);
-                        }
-                    }
-                });
-            }
-        }, "postqpn-qr").start();
-    }
-
-    /**
-     * Decodes the photo at about 2000 and then 1000 pixels on its long side
-     * (a dense code needs pixels; a full-size photo needs too much memory),
-     * as luminance bytes for the core's QR reader (Mobile.decodeQR).
-     */
-    static String decodeQr(java.io.File photo) {
-        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        android.graphics.BitmapFactory.decodeFile(photo.getPath(), bounds);
-        int longest = Math.max(bounds.outWidth, bounds.outHeight);
-        if (longest <= 0) {
-            return "";
-        }
-        int sample = 1;
-        while (longest / sample > 2048) {
-            sample *= 2;
-        }
-        for (int s : new int[] {sample, sample * 2}) {
-            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-            o.inSampleSize = s;
-            android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(photo.getPath(), o);
-            if (b == null) {
-                continue;
-            }
-            int w = b.getWidth();
-            int h = b.getHeight();
-            int[] px = new int[w * h];
-            b.getPixels(px, 0, w, 0, 0, w, h);
-            b.recycle();
-            byte[] lum = new byte[w * h];
-            for (int i = 0; i < px.length; i++) {
-                int c = px[i];
-                lum[i] = (byte) ((((c >> 16) & 0xFF) * 299 + ((c >> 8) & 0xFF) * 587 + (c & 0xFF) * 114) / 1000);
-            }
-            String text = Mobile.decodeQR(w, h, lum);
-            if (text != null && !text.isEmpty()) {
-                return text;
-            }
-        }
-        return "";
-    }
-
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == REQ_SCAN) {
-            if (result == RESULT_OK) {
-                readQrPhoto();
-            } else {
-                step(getString(R.string.scan_cancelled));
-            }
-            return;
-        }
         if (request == REQ_VPN) {
             try {
                 if (result == RESULT_OK && (pendingConnect || !pending.isEmpty())) {

@@ -1055,3 +1055,18 @@ Implementation-level choices:
     labels, so the safety lines are hidden after creation (as the log).
   - **Tray icon dot** (owner): green when connected, red otherwise
     (`TrayIcon`, `TestTrayIcon`), drawn into the logo at any size.
+- **2026-12-15, QR code removed from the server and the Android app**
+  (owner, after `postqpn invite … --qr` failed on the VPS with "flag
+  provided but not defined: -qr", because the VPS still ran the build from
+  before c84df81: "remove from server and app as we said"). Gone: the
+  invite's QR code and the `--qr` flag, the daemon's `qr` field,
+  `internal/qr`, the session's QR printing and terminal check, the
+  printer's ASCII mode, `mobile.DecodeQR`; in the app the Scan QR button,
+  its photo provider and strings (the steps say "Paste invite and connect"
+  again). The six server files only the QR commits had changed are back to
+  their state before fad211e; `go.mod`/`go.sum` are identical to that state
+  (the four QR modules are gone, DEPENDENCIES.md 5b-2). Kept: Donate top
+  right, the security line, the kill switch and always-on, the panel fixes
+  and the tray icon dot. A daemon from these builds refuses a `qr` field
+  (strict decoding), so the command line and the daemon must come from the
+  same build (they always do: one binary).

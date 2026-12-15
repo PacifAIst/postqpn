@@ -63,10 +63,6 @@ func ASCIIConsole() bool { return os.Getenv("POSTQPN_ASCII") == "1" }
 // for a CLI whose console it cannot see).
 func NewPrinterMode(w io.Writer, ascii bool) *Printer { return &Printer{w: w, ascii: ascii} }
 
-// ASCII reports whether the printer writes ASCII symbols only (then it
-// cannot draw a QR code either).
-func (p *Printer) ASCII() bool { return p.ascii }
-
 // WithPrefix returns a printer that starts every line with prefix (used by
 // selftest to tell the two in-process peers apart).
 func (p *Printer) WithPrefix(prefix string) *Printer {

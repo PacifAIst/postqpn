@@ -70,10 +70,7 @@ postqpn invite --text --foreground --offer-exit
 
 It prints the legal warning, then a long code that starts with `PQN1-`.
 That code is the invite. Copy all of it. In PuTTY, selecting text with
-the mouse copies it. With `--qr` it also draws the invite as a **QR code**
-under it, for the Android app's **Scan QR** button; the code is about 105
-characters wide, so maximise the window first (in a narrower window it
-looks broken).
+the mouse copies it.
 
 The server now waits for the reply code. Leave this window open: if you
 close it, the VPN stops. (To keep it running after you close the window,
@@ -94,10 +91,9 @@ see "Keep the server's side running" below.)
 sudo ./postqpn join --foreground --exit-via-peer "PQN1-…paste the whole invite here…"
 ```
 
-**Android:** open the PostQPN app, keep **Use as VPN** on, and tap **Scan
-QR** to photograph the QR code in the server window. Or send the invite to
-your phone (for example to yourself in your messenger), copy it there, and
-tap **Paste invite and connect**. Details: [android.md](android.md).
+**Android:** send the invite to your phone (for example to yourself in
+your messenger), copy it there, open the PostQPN app, keep **Use as VPN**
+on, and tap **Paste invite and connect**. Details: [android.md](android.md).
 
 Your device prints a **reply code** that starts with `PQR1-`. The Android
 app copies it for you.

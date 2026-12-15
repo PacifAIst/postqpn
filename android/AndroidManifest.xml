@@ -45,12 +45,5 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's own VPN tunnel running while the app is in the background." />
         </service>
-        <!-- Scan QR: the camera app writes its photo here (QrPhotoProvider);
-             no camera permission is needed. -->
-        <provider
-            android:name=".QrPhotoProvider"
-            android:authorities="org.pacifaist.postqpn.qrphoto"
-            android:exported="false"
-            android:grantUriPermissions="true" />
     </application>
 </manifest>
