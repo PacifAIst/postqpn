@@ -38,9 +38,9 @@ always-on peer, a relay for difficult networks, or an internet exit.
 ## Quick start: your own VPN in two double-clicks
 
 You need a Linux VPS (any cheap one, with `root` login) and the PostQPN
-download (see [docs/guides/install.md](docs/guides/install.md): the
-`postqpn-desktop` zip and the `postqpn-android-apk`, from this repository's
-Actions page).
+download from the [newest release](https://github.com/PacifAIst/postqpn/releases/latest): `postqpn-desktop.zip` for
+computers, `postqpn-android-arm64.apk` for phones (details in
+[docs/guides/install.md](docs/guides/install.md)).
 
 | Device | Once | Every time |
 |---|---|---|

@@ -5,6 +5,32 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+## 0.1.0 (2026-12-15)
+
+The first release: an experimental test build, not independently audited.
+Downloads: the GitHub release (desktop zip for Windows, macOS and Linux
+with the scripts; two Android APKs; checksums).
+
+### Apps, kill switch, security scans, website (2026-12-14 and 15)
+
+- Faster reconnect: `postqpn connect` skips network discovery (STUN and
+  router port mapping), which it never needed; a reconnect no longer waits
+  up to 30 seconds for it.
+- Windows: `postqpn-tray.exe`, a panel that slides out from the clock:
+  pair with an invite, connect with one click, a **kill switch** (Windows
+  Filtering Platform rules that Windows removes by itself if the app
+  ends), **Start with Windows**, speed and usage, and a green or red dot on
+  the tray icon. No console windows flash any more.
+- Android: a **Kill switch** switch and **Always-on VPN** support (the app
+  connects when Android starts it); Use as VPN and Remember on by default;
+  a Donate button; target API 36; a smaller arm64-only APK (3.3 MB).
+- Security: CodeQL, Semgrep, Snyk and Cejel run on every change; go1.27.5
+  and golang.org/x/net v0.64.0 fix four reachable standard-library
+  vulnerabilities.
+- The invite's QR code (added on 2026-12-14) was removed again.
+- An Android App Bundle for Google Play is built in CI (not published).
+- The website postqpn.com lives in `website/`.
+
 ### Phase 4, P5 and usability: remembered devices, scripts, the app's usage (2026-11-28)
 
 - `--remember` on both devices of a pairing stores it (nothing is stored

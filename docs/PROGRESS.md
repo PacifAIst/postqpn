@@ -1155,3 +1155,14 @@ Implementation-level choices:
   A invites, PC B joins, A pastes the reply code; OS tabs with copy
   buttons; from docs/guides/two-devices.md). Owner: no Google Play for now:
   "coming soon" removed from the site, the Play kit stays for later.
+- **2026-12-15, first release: v0.1.0** (owner: "publish the release").
+  https://github.com/PacifAIst/postqpn/releases/tag/v0.1.0, tag at
+  776f00f (all five workflows green), full release (not a pre-release, so
+  that the website's `releases/latest/download/…` links work; all four
+  checked, and the files downloaded from GitHub match `SHA256SUMS`).
+  Assets: `postqpn-desktop.zip` (the CI artifact as built, `postqpn
+  version` = `0.1.0+776f00f`), `postqpn-android-arm64.apk` and
+  `postqpn-android.apk` (CI builds re-signed with the fixed key, SHA-256
+  903d76bf…f418db), `SHA256SUMS`. CHANGELOG: "Unreleased" became 0.1.0 with
+  a December summary. install.md, android.md and the README now send people
+  to the release (Actions stays for builds between releases).

@@ -9,14 +9,10 @@ see [windows-tray.md](windows-tray.md).
 
 ## 1. Download
 
-There is no release yet. The latest test build is on GitHub (you need a
-free GitHub account to download it):
-
-1. Open <https://github.com/PacifAIst/postqpn/actions/workflows/desktop.yml>.
-2. Click the newest run with a green tick.
-3. At the bottom, under **Artifacts**, click **postqpn-desktop**. A zip file
-   downloads.
-4. Unzip it. Inside there is one folder per system:
+1. Open the newest release: <https://github.com/PacifAIst/postqpn/releases/latest> (no account needed).
+2. Under **Assets**, click **postqpn-desktop.zip**.
+3. Unzip it (right-click, *Extract All…* on Windows). Inside there is one
+   folder per system:
 
 | Folder | For |
 |---|---|
@@ -44,8 +40,11 @@ type". Not sure about the Mac? Apple menu > About This Mac > "Chip".
 | `SHA256SUMS` | Checksums; `run` checks them before starting |
 | `README.txt` | A short version of this table |
 
-The Android app is a separate download: `postqpn-android-apk`, from the
-`android` workflow (see [android.md](android.md)).
+The Android app is a separate file in the same release:
+`postqpn-android-arm64.apk` (see [android.md](android.md)). The newest test
+builds between releases are on the repository's Actions page (artifacts
+`postqpn-desktop` and `postqpn-android-apk`; a free GitHub account is
+needed there).
 
 Everything below is the manual way, if you do not use the scripts.
 

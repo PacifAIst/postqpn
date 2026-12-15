@@ -9,14 +9,11 @@ screen and three buttons.
 
 ## Install
 
-1. On a computer, open
-   <https://github.com/PacifAIst/postqpn/actions/workflows/android.yml>
-   (you need a free GitHub account), click the newest run with a green
-   tick, and under **Artifacts** download **postqpn-android-apk**. Unzip
-   it: you get `postqpn-android-arm64.apk` (smaller, for almost every
-   phone made since 2017) and `postqpn-android.apk` (for every phone,
-   including old 32-bit ones, and for emulators). Take the arm64 one; if
-   Android says the app is not compatible, take the other.
+1. Open the newest release, <https://github.com/PacifAIst/postqpn/releases/latest>, on the phone (or on a
+   computer), and under **Assets** download `postqpn-android-arm64.apk`
+   (for almost every phone made since 2017). If Android says the app is not
+   compatible, take `postqpn-android.apk` instead (every phone, including
+   old 32-bit ones, and emulators).
 2. Copy the file to the phone (USB cable, or send it to yourself), and
    open it on the phone. Android asks to allow installing apps from that
    source: allow it, then tap **Install**.
