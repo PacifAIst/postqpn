@@ -1,3 +1,12 @@
+<p align="center">
+  <img src="assets/logo.svg" width="110" alt="PostQPN logo">
+</p>
+<p align="center">
+  <img src="website/static/img/windows-panel.webp" height="420" alt="The PostQPN panel on Windows, connected: all traffic goes through your server, with the kill switch on">
+  &nbsp;&nbsp;
+  <img src="website/static/img/android-app.webp" height="420" alt="The PostQPN app on Android, ready to paste an invite">
+</p>
+
 # PostQPN
 
 [![CodeQL](https://img.shields.io/github/check-runs/PacifAIst/postqpn/main?nameFilter=CodeQL%20%28go%29&label=CodeQL)](https://github.com/PacifAIst/postqpn/actions/workflows/security.yml)
