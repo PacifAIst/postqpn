@@ -42,22 +42,111 @@ always-on peer, a relay for difficult networks, or an internet exit.
 - Website: <https://postqpn.com>
 - Licence: [MIT](LICENSE)
 
-## Quick start: your own VPN in two double-clicks
+## Quick start: your own VPN in about five minutes
 
-You need a Linux VPS (any cheap one, with `root` login) and the PostQPN
-download from the [newest release](https://github.com/PacifAIst/postqpn/releases/latest): `postqpn-desktop.zip` for
-computers, `postqpn-android-arm64.apk` for phones (details in
-[docs/guides/install.md](docs/guides/install.md)).
+You need a **Linux VPS** (Ubuntu or Debian, a public IPv4 address, `root`
+login; 1 vCPU and 512 MB RAM are enough) and a computer. Copy each block
+with the copy button. The same steps with pictures: **[postqpn.com](https://postqpn.com)**.
 
-| Device | Once | Every time |
-|---|---|---|
-| **Windows** | Double-click **`deploy.bat`**: it asks for the VPS address and its password (once), sets up the VPS, and installs PostQPN there as a service | Double-click **`run.bat`**: all your traffic goes through the VPS until you close the window or press Ctrl+C |
-| **Linux, macOS** | `bash deploy.sh` | `bash run.sh` |
-| **Android** | Install the APK; pair once with an invite from the VPS, with **Remember this server** on | Tap **Connect to (your VPS)** |
+### 1. Put PostQPN on your VPS (once)
 
-The scripts check everything on the way (administrator rights, missing
-programs, an old session, another VPN, the VPS's firewall, …) and say what
-to do when something is wrong. Step by step: [docs/guides/vpn.md](docs/guides/vpn.md).
+**Windows** (PowerShell), or download [postqpn-desktop.zip](https://github.com/PacifAIst/postqpn/releases/latest/download/postqpn-desktop.zip), unzip it and double-click `deploy.bat`:
+
+```powershell
+Invoke-WebRequest https://github.com/PacifAIst/postqpn/releases/latest/download/postqpn-desktop.zip -OutFile postqpn-desktop.zip
+Expand-Archive postqpn-desktop.zip -DestinationPath postqpn-desktop
+.\postqpn-desktop\deploy.bat
+```
+
+**macOS or Linux** (Terminal):
+
+```sh
+curl -LO https://github.com/PacifAIst/postqpn/releases/latest/download/postqpn-desktop.zip
+unzip postqpn-desktop.zip -d postqpn-desktop && cd postqpn-desktop
+bash deploy.sh
+```
+
+It asks once for the VPS address and password, installs PostQPN there as a
+service and opens UDP port 51900. Run it again later to update the VPS.
+
+### 2. Connect
+
+**Windows**: in the same place, run the line below (or double-click
+`run.bat`). The first time it pairs your PC with the VPS by itself, no codes
+to copy; after that it just connects. Keep the window open while you use
+the VPN; Ctrl+C or closing it disconnects.
+
+```powershell
+.\postqpn-desktop\run.bat
+```
+
+Prefer an app next to the clock, with a kill switch and start with Windows?
+Download [postqpn-windows.zip](https://github.com/PacifAIst/postqpn/releases/latest/download/postqpn-windows.zip), unzip it,
+double-click `postqpn-tray.exe`, and click **Connect to …** (it uses the
+pairing `run.bat` made).
+
+**macOS or Linux**, in the `postqpn-desktop` folder (Ctrl+C disconnects):
+
+```sh
+bash run.sh
+```
+
+**Android**: install [postqpn-android-arm64.apk](https://github.com/PacifAIst/postqpn/releases/latest/download/postqpn-android-arm64.apk),
+then make an invite on the VPS (log in with PuTTY or `ssh root@YOUR-VPS`):
+
+```sh
+sudo postqpn invite --text --foreground --offer-exit --remember
+```
+
+Copy the `PQN1-…` code to the phone (a message to yourself works), tap
+**Paste invite and connect**, and paste the reply code the app copies back
+into the VPS window. From then on: one tap on **Connect to …**.
+
+### 3. Check
+
+Open [postqpn.com](https://postqpn.com/#test) and press **Check my
+connection**, or [ipleak.net](https://ipleak.net/): websites should see your
+VPS's address, not yours. More: [docs/guides/vpn.md](docs/guides/vpn.md).
+
+## Connect two computers directly (PC A and PC B, no VPS)
+
+Two of your computers get a private, post-quantum-encrypted network between
+them, wherever they are (remote desktop, file sharing, games, SSH; their
+other traffic is untouched). Unzip `postqpn-desktop.zip` on both and open a
+terminal **as administrator** in the folder for your system:
+`windows-amd64`, `macos-apple` (`macos-intel` on Intel Macs) or
+`linux-amd64`. On a Mac the first time, allow the program as
+[install.md](docs/guides/install.md) shows.
+
+1. **PC A** makes an invite. Send the whole `PQN1-…` code to PC B as one
+   message.
+
+   ```powershell
+   .\postqpn.exe invite --text --foreground --remember        # Windows
+   ```
+   ```sh
+   sudo ./postqpn invite --text --foreground --remember        # macOS, Linux
+   ```
+
+2. **PC B** joins, with the whole invite between the quotes, and sends the
+   `PQR1-…` reply code it prints back to PC A.
+
+   ```powershell
+   .\postqpn.exe join --foreground --remember "PQN1-…"        # Windows
+   ```
+   ```sh
+   sudo ./postqpn join --foreground --remember "PQN1-…"        # macOS, Linux
+   ```
+
+3. **PC A** pastes the reply code and presses Enter. Both windows show the
+   same six-digit **safety number**: compare them. Test from B with
+   `ping 10.77.0.1`. Ctrl+C in either window ends it and erases the keys.
+
+**Next time, no codes** (thanks to `--remember`): PC A runs
+`postqpn serve` (Windows: `.\postqpn.exe serve`) and PC B runs
+`postqpn connect` (with `sudo ./` on macOS and Linux). PC B must reach PC A
+on UDP port 51900: on the same network it just works; over the internet,
+forward that port on A's router. More: [docs/guides/two-devices.md](docs/guides/two-devices.md).
 
 ## How it works
 
