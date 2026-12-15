@@ -8,8 +8,8 @@ import (
 	"net"
 	"sync"
 
+	firewall "github.com/PacifAIst/postqpn/internal/wfp"
 	"golang.org/x/sys/windows"
-	"golang.zx2c4.com/wireguard/windows/tunnel/firewall"
 )
 
 // tunnelName is the Wintun interface the tunnel creates (internal/tunnel).
@@ -20,7 +20,7 @@ const tunnelName = "PostQPN"
 // Filtering Platform permits only this program (its own connection to the
 // server), the tunnel interface, loopback, DHCP and IPv6 neighbour
 // discovery, and blocks everything else. The filters live in a dynamic WFP
-// session (WireGuard for Windows' firewall package), so Windows removes
+// session (internal/wfp, from WireGuard for Windows), so Windows removes
 // them if PostQPN exits or crashes: it can never lock the PC out after the
 // app is gone.
 type killSwitch struct {

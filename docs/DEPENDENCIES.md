@@ -342,10 +342,20 @@ reads it from a photo ("Scan QR").
 
 ## 5b-3. Windows kill switch (2026-12-15)
 
-| Module | Version | Licence | Compiled into | Why |
-|---|---|---|---|---|
-| `golang.zx2c4.com/wireguard/windows` | v1.1.1 (2026-09-20) | MIT | `postqpn-tray.exe` only: its package `tunnel/firewall`, which imports only `golang.org/x/sys/windows` | WireGuard for Windows' Windows Filtering Platform rules, in a dynamic WFP session (removed by Windows when the process ends): permit this process, the tunnel interface, loopback, DHCP and NDP, block the rest |
-| `github.com/lxn/walk`, `github.com/lxn/win` | 2021 pseudo-versions (indirect) | BSD-3-Clause | nothing | Required by that module's go.mod for its own UI; module graph only, never compiled here |
+No module: `internal/wfp` is WireGuard for Windows' `tunnel/firewall`
+package (golang.zx2c4.com/wireguard/windows v1.1.1, 2026-09-20, MIT,
+Copyright WireGuard LLC; its LICENSE is in the folder), **copied** with one
+change. Imported as a module (as first tried on 2026-12-15) it failed in
+the CI test: it permits its own traffic by the executable's path AND its
+Windows service's SID, which only a Windows service has ("The specified
+group does not exist" in a desktop program). The copy matches the path
+alone (`permitSelf`); the service-SID helper and the commented-out Hyper-V
+rule are removed; otherwise only the package name, Windows build tags,
+header lines and per-file lint ignores differ (upstream style). Its own
+`types_windows_test.go` (the struct layouts) is copied too. It imports only
+`golang.org/x/sys/windows`, and only `postqpn-tray.exe` uses it. Dynamic
+WFP session (Windows removes the rules when the process ends): permit this
+program, the tunnel interface, loopback, DHCP and NDP; block the rest.
 
 gozxing's encoder was tried first for the server too, but its character-set
 tables added about 950 kB to the command line; with rsc.io/qr the command
