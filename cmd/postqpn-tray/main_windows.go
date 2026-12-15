@@ -34,6 +34,10 @@ const (
 // it can run next to the real app.
 var instanceName = "PostQPN-tray"
 
+// demo is set only in a demo build (demo_windows.go, go build -tags demo):
+// scripted sessions with example addresses, for the website's screenshots.
+var demo func(a *app)
+
 // app is the panel, the tray icon and the engine behind them. Every method
 // that touches a widget runs on the UI thread (onUI).
 type app struct {
@@ -121,6 +125,9 @@ func main() {
 			message("PostQPN could not open its window: " + err.Error())
 			walk.App().Exit(1)
 			return
+		}
+		if demo != nil {
+			demo(a)
 		}
 		a.refresh()
 		go a.ticker()

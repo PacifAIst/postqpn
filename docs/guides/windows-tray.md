@@ -18,7 +18,8 @@ server you paired with `run.bat` shows up in the tray app too.
 4. A small "Loading…" window shows for two seconds, then the PostQPN panel
    slides up next to the clock, and the PostQPN icon sits in the taskbar's
    notification area (open the **^** arrow if Windows hides it there). The
-   icon is grey when not connected and navy and teal when connected.
+   icon has a dot at the bottom right: green when connected, red when not
+   (and the logo is grey then).
 
 The panel works like the system's own flyouts: **click the icon** to slide
 it in, click anywhere else (or press Escape) to slide it away; PostQPN

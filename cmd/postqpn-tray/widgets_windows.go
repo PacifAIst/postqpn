@@ -31,6 +31,7 @@ var (
 	cScanOK   = color.RGBA{0x74, 0xD9, 0x9F, 0xFF} // the security line
 	cDimFill  = color.RGBA{0x12, 0x38, 0x4F, 0xFF} // disabled
 	cDimText  = color.RGBA{0x5F, 0x83, 0x93, 0xFF}
+	cDimOn    = color.RGBA{0x27, 0x73, 0x7D, 0xFF} // a switch that is on but locked (while connected)
 	cLog      = color.RGBA{0x05, 0x1C, 0x2A, 0xFF} // the details box
 )
 
@@ -319,6 +320,9 @@ func (t *toggle) paint(c *walk.Canvas, _ walk.Rectangle) error {
 	}
 	if t.disabled {
 		track, knob = cDimFill, cDimText
+		if t.on {
+			track, knob = cDimOn, cMist // still reads as on
+		}
 	}
 	key := fmt.Sprintf("%dx%d %v %v %v %v", sw, sh, bg, track, knob, t.on)
 	sr := walk.Rectangle{X: b.Width - sw - pad, Y: (b.Height - sh) / 2, Width: sw, Height: sh}

@@ -87,6 +87,9 @@ type Engine struct {
 	join    func(ctx context.Context, o session.FlowOptions, invite string) error
 	connect func(ctx context.Context, o session.FlowOptions, name string) error
 	after   func(d time.Duration) <-chan time.Time
+	// counters replaces the session's byte counters in a demo build
+	// (demo_windows.go, go build -tags demo); nil otherwise.
+	counters func() (rx, tx uint64, ok bool)
 
 	mu       sync.Mutex
 	running  bool
@@ -211,6 +214,9 @@ func (e *Engine) Forget() {
 
 // Counters are the running tunnel's received and sent bytes.
 func (e *Engine) Counters() (rx, tx uint64, ok bool) {
+	if e.counters != nil {
+		return e.counters()
+	}
 	e.mu.Lock()
 	st := e.status
 	e.mu.Unlock()
