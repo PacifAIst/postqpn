@@ -42,6 +42,7 @@ type app struct {
 	mw                                   *walk.MainWindow
 	ni                                   *walk.NotifyIcon
 	status, detail, safety, speed, usage *walk.TextLabel
+	safetyHint                           *walk.TextLabel
 	log                                  *walk.TextEdit
 	connectSaved, paste, copyReply       *pill
 	disconnect, donate, details, forget  *pill
@@ -99,11 +100,11 @@ func main() {
 		}
 	}
 	var err error
-	if a.iconOn, err = walk.NewIconFromImageForDPI(Logo(64, true), 96); err == nil {
-		a.iconOff, err = walk.NewIconFromImageForDPI(Logo(64, false), 96)
+	if a.iconOn, err = walk.NewIconFromImageForDPI(TrayIcon(64, true), 96); err == nil {
+		a.iconOff, err = walk.NewIconFromImageForDPI(TrayIcon(64, false), 96)
 	}
 	if err == nil {
-		a.fontButton, err = walk.NewFont("Segoe UI Semibold", 10, 0)
+		a.fontButton, err = walk.NewFont("Segoe UI Semibold", 11, 0)
 	}
 	if err == nil {
 		a.fontBody, err = walk.NewFont("Segoe UI", 10, 0)
@@ -256,7 +257,7 @@ func (a *app) build() error {
 		}
 	})
 	unhover := func(x, y int, b walk.MouseButton) { a.hoverOn(nil) }
-	big := d.Size{Height: 42}
+	big := d.Size{Height: 40}
 
 	err := d.MainWindow{
 		AssignTo:   &a.mw,
@@ -298,7 +299,8 @@ func (a *app) build() error {
 								Children: []d.Widget{
 									d.TextLabel{AssignTo: &a.status, Text: StateIdle.String(), Font: d.Font{Family: "Segoe UI Semibold", PointSize: 15}, TextColor: wc(cFoam)},
 									d.TextLabel{AssignTo: &a.detail, MinSize: d.Size{Width: 200}, Font: d.Font{Family: "Segoe UI", PointSize: 9}, TextColor: wc(cMist)},
-									d.TextLabel{AssignTo: &a.safety, Visible: false, MinSize: d.Size{Width: 200}, Font: d.Font{Family: "Segoe UI Semibold", PointSize: 12}, TextColor: wc(teal)},
+									d.TextLabel{AssignTo: &a.safety, Visible: false, Font: d.Font{Family: "Segoe UI Semibold", PointSize: 11}, TextColor: wc(teal)},
+									d.TextLabel{AssignTo: &a.safetyHint, Visible: false, Text: "Compare it with the other screen.", Font: d.Font{Family: "Segoe UI", PointSize: 8}, TextColor: wc(cMist)},
 								},
 							},
 						},
@@ -348,7 +350,10 @@ func (a *app) build() error {
 	a.mw.SetExitOnClose(false)
 	hideEmptyBars(a.mw)
 	a.flyout()
+	// walk ignores Visible: false at creation for these: hide them here.
 	a.log.SetVisible(false) // "Show details" opens it
+	a.safety.SetVisible(false)
+	a.safetyHint.SetVisible(false)
 	escape := func(k walk.Key) {
 		if k == walk.KeyEscape {
 			a.slideOut()
@@ -522,9 +527,9 @@ func (a *app) refresh() {
 	a.forget.setText("Forget " + server)
 	if !busy && a.state == StateIdle && a.detail.Text() == "" {
 		if has {
-			a.detail.SetText("Connect to your server with one click, or pair with a new invite.")
+			a.detail.SetText("Ready to connect to your server.")
 		} else {
-			a.detail.SetText("Copy the invite from your messenger, then click Paste invite and connect.")
+			a.detail.SetText("Copy the invite, then paste it here.")
 		}
 	}
 	if a.trayToggle != nil {
@@ -588,8 +593,9 @@ func (a *app) Reply(code string) {
 
 func (a *app) Safety(n string) {
 	onUI(func() {
-		a.safety.SetText("Safety number " + n + ": it must match the other screen.")
+		a.safety.SetText("Safety number " + n)
 		a.safety.SetVisible(true)
+		a.safetyHint.SetVisible(true)
 	})
 }
 
@@ -607,6 +613,7 @@ func (a *app) Ended(code ui.Code, detail string) {
 			a.log.AppendText(fmt.Sprintf("✖ %s (exit code %d)\r\n", detail, code))
 		}
 		a.safety.SetVisible(false)
+		a.safetyHint.SetVisible(false)
 		a.refresh()
 	})
 }

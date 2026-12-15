@@ -1034,3 +1034,24 @@ Implementation-level choices:
     the remembered server with the saved switches (SharedPreferences
     "settings", written whenever a switch changes); before, it stopped.
     Lockdown still lets the VPN app itself reach its server.
+- **2026-12-15, fixes after the owner's test of the 6707741 builds.**
+  - **Windows kill switch did not work**: CI's `TestKillSwitch` (both
+    Windows runners, administrator) failed with "The specified group does
+    not exist": WireGuard for Windows' firewall package permits its own
+    traffic by exe path AND service SID, which a desktop program does not
+    have, so on the owner's PC it could not engage either (the panel would
+    have said "The kill switch could not start"). Now `internal/wfp`, a
+    copy of that package with `permitSelf` matching the exe path alone
+    (DEPENDENCIES.md 5b-3; upstream's layout test copied too); the module
+    is gone from go.mod.
+  - **QR code is opt-in** (owner: in an 80-column PuTTY window it wrapped
+    and broke, was taller than the screen, and mixed with the text when
+    copying): `postqpn invite --qr`; without it the output is as before.
+    Daemon field `qr` (absent: off).
+  - **Panel** (owner: text wrapping, big buttons with small text): short
+    status texts (one line), the safety number on its own line with a
+    small "Compare it with the other screen" under it, button text 11 pt
+    and buttons 40 px; walk ignores `Visible: false` at creation for
+    labels, so the safety lines are hidden after creation (as the log).
+  - **Tray icon dot** (owner): green when connected, red otherwise
+    (`TrayIcon`, `TestTrayIcon`), drawn into the logo at any size.

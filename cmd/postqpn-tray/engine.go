@@ -369,23 +369,24 @@ func (w *lineWriter) emit(line string) {
 		v.Safety(m[1])
 	}
 	switch {
+	// Short texts: the panel's status card has room for one or two lines.
 	case strings.Contains(line, "Invite decrypted"):
-		v.State(StateReply, "The reply code is copied. Paste it into the other device's PostQPN window (send it through your messenger).")
+		v.State(StateReply, "Reply code copied: send it to the other device.")
 	case strings.Contains(line, "no codes needed"):
-		v.State(StateConnecting, "The server knows this PC: no codes needed.")
+		v.State(StateConnecting, "Known server: no codes needed.")
 	case strings.Contains(line, "goes through your relay"):
 		w.viaRelay = true
 	case strings.Contains(line, "Tunnel up"):
 		w.up = true
-		detail := "Private tunnel to the other device is up."
+		detail := "Private tunnel is up."
 		if w.viaRelay {
 			detail = "Connected through your relay."
 		}
 		v.State(StateConnected, detail)
 	case strings.Contains(line, "All internet traffic of this device goes through"):
-		v.State(StateConnected, "All internet traffic goes through the other device: websites see its address.")
+		v.State(StateConnected, "All traffic goes through your server.")
 	case strings.Contains(line, "does not offer to be an exit node"):
-		v.State(StateConnected, "The other device does not offer to carry all traffic, so only the private tunnel is used.")
+		v.State(StateConnected, "Private tunnel only: the server is no exit.")
 	}
 }
 

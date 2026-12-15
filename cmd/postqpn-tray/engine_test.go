@@ -309,6 +309,23 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+// TestTrayIcon: the status dot at the bottom right is green when connected
+// and red otherwise; the logo's centre is unchanged.
+func TestTrayIcon(t *testing.T) {
+	for _, tc := range []struct {
+		connected bool
+		dot       color.RGBA
+	}{{true, dotGreen}, {false, dotRed}} {
+		img := TrayIcon(108, tc.connected)
+		if got := img.RGBAAt(82, 82); got != tc.dot {
+			t.Fatalf("connected %v: dot %v, want %v", tc.connected, got, tc.dot)
+		}
+		if got := img.RGBAAt(50, 50); got != Logo(108, tc.connected).RGBAAt(50, 50) {
+			t.Fatalf("connected %v: the logo's centre changed to %v", tc.connected, got)
+		}
+	}
+}
+
 func TestLogo(t *testing.T) {
 	for _, connected := range []bool{true, false} {
 		img := Logo(64, connected)

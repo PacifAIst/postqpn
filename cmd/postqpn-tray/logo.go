@@ -27,6 +27,38 @@ func Logo(size int, connected bool) *image.RGBA {
 	if connected {
 		bg, accent = navy, teal
 	}
+	return draw108(size, func(x, y float64) (color.RGBA, bool) { return logoAt(x, y, bg, accent) })
+}
+
+var (
+	dotGreen = color.RGBA{0x2F, 0xBF, 0x71, 0xFF}
+	dotRed   = color.RGBA{0xE5, 0x48, 0x4D, 0xFF}
+	dotRim   = color.RGBA{0x06, 0x22, 0x33, 0xFF}
+)
+
+// TrayIcon is the logo with a status dot at the bottom right, green when
+// connected and red otherwise, readable at the tray's 16 to 32 pixels.
+func TrayIcon(size int, connected bool) *image.RGBA {
+	bg, accent, dot := slate, mist, dotRed
+	if connected {
+		bg, accent, dot = navy, teal, dotGreen
+	}
+	return draw108(size, func(x, y float64) (color.RGBA, bool) {
+		d := math.Hypot(x-82, y-82)
+		switch {
+		case d <= 21: // the dot
+			return dot, true
+		case d <= 27: // a dark rim that separates it from the logo
+			return dotRim, true
+		}
+		return logoAt(x, y, bg, accent)
+	})
+}
+
+// draw108 renders a picture given in the 108-unit square at size×size
+// pixels, anti-aliased (4×4 samples per pixel); at points where at returns
+// false it is transparent.
+func draw108(size int, at func(x, y float64) (color.RGBA, bool)) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
 	const ss = 4
 	scale := 108.0 / float64(size)
@@ -37,7 +69,7 @@ func Logo(size int, connected bool) *image.RGBA {
 				for sx := 0; sx < ss; sx++ {
 					x := (float64(px) + (float64(sx)+0.5)/ss) * scale
 					y := (float64(py) + (float64(sy)+0.5)/ss) * scale
-					c, ok := logoAt(x, y, bg, accent)
+					c, ok := at(x, y)
 					if !ok {
 						continue
 					}
