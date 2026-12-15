@@ -14,13 +14,15 @@ export default {
   meta: {
     title: "PostQPN: your own post-quantum VPN, on a server you pick",
     description:
-      "Free, open-source VPN you host yourself: WireGuard with an X-Wing (ML-KEM-768 + X25519) key exchange that replaces the key about every two minutes. Set it up on any VPS in five minutes.",
+      "Free, open-source VPN on your own server: WireGuard with X-Wing post-quantum keys renewed every two minutes. No account, and no more websites lost to LaLiga's IP blocking.",
+    keywords:
+      "self-hosted VPN, post-quantum VPN, quantum-safe VPN, WireGuard VPS, X-Wing, ML-KEM, harvest now decrypt later, LaLiga IP blocking, LaLiga Cloudflare block, websites blocked in Spain, free VPN no account",
     ogImage: "img/og-en.png",
     ogAlt: "PostQPN: post-quantum protection on a server you pick",
   },
 
   skip: "Skip to content",
-  nav: { setup: "Set up", test: "Test", faq: "Questions", code: "Code" },
+  nav: { setup: "Set up", test: "Test", faq: "FAQ", code: "Code" },
   langLabel: "Language",
   donate: "Donate",
   homeLabel: "PostQPN home",
@@ -28,7 +30,7 @@ export default {
   hero: {
     h1: '<span class="nb">Post-quantum</span> <span class="nb">X-Wing</span> protection on a VPS or dedicated server you pick.',
     lead:
-      "PostQPN is a free VPN you host yourself. It runs WireGuard and feeds it a key from an X-Wing exchange (ML-KEM-768 + X25519) that it replaces about every two minutes. No account, and no company in the middle.",
+      "PostQPN is a free VPN you host yourself. It runs WireGuard and feeds it a key from an X-Wing exchange (ML-KEM-768 + X25519) that it replaces about every two minutes. No account, no company in the middle, and no more legitimate websites knocked out by LaLiga’s IP blocking.",
     cta: "Set it up in 5 minutes",
     cta2: "Read the code",
     proof: ["Passed CodeQL and Semgrep security scans", "MIT licence", "Windows, macOS, Linux, Android"],
@@ -110,7 +112,7 @@ export default {
       android:
         "Install the app (Android 8 or newer), then make an invite on your server: log in with PuTTY or <code>ssh</code> and run the second line.",
       apk: "Download the app (APK)",
-      apkNote: "Google Play: coming soon. For older 32-bit phones and emulators: <a href=\"{apkAll}\">the universal APK</a>.",
+      apkNote: "For older 32-bit phones and emulators: <a href=\"{apkAll}\">the universal APK</a>.",
       android2:
         "Copy the <code>PQN1-…</code> code to your phone (a message to yourself works), open PostQPN and tap <b>Paste invite and connect</b>. The app copies a reply code: paste it into the server window. From then on, it is one tap.",
       unix: "In the <code>postqpn-desktop</code> folder. The first time it pairs with your server; after that it just connects. Press Ctrl+C to disconnect.",
@@ -119,6 +121,23 @@ export default {
       h3: "Check that it works",
       p: "With PostQPN connected, websites should see your server, not you. This check asks our server what your browser looks like from outside, and asks your browser which addresses WebRTC reveals.",
     },
+  },
+
+  pcs: {
+    h2: "Connect two computers directly",
+    intro:
+      "No server needed: two of your computers, for example your home PC and your laptop, get a private network between them with the same post-quantum keys, wherever they are. Remote desktop, file sharing, a game server or SSH work over it; their other internet traffic is not touched. Unzip the download from step 1 on both, and open a terminal as administrator.",
+    hintWin: "PowerShell, as administrator",
+    hintUnix: "Terminal",
+    intelMac: "On a Mac with an Intel chip: <code>macos-intel</code>.",
+    a1h: "On PC A: make an invite",
+    a1p: "It prints a long code that starts with <code>PQN1-</code> and waits. Send the whole code to PC B as one message (through an end-to-end encrypted messenger if B is far away).",
+    bh: "On PC B: join with that invite",
+    bp: "Paste the whole invite between the quotes. PC B prints a reply code that starts with <code>PQR1-</code>: send it back to PC A the same way.",
+    a2h: "On PC A: paste the reply code",
+    a2p: "Paste it into A’s window and press Enter. Both windows show the same six-digit <b>safety number</b>: compare them. Each PC now has an address in the tunnel (10.77.0.1 and 10.77.0.2). Test it from B:",
+    a2note:
+      "Ctrl+C in either window ends the connection and erases the keys. An invite works once, for ten minutes. The first time on a Mac, allow the program as the <a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/install.md\">install guide</a> shows. More in the <a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/two-devices.md\">two-devices guide</a>.",
   },
 
   test: {
@@ -144,7 +163,7 @@ export default {
   },
 
   faq: {
-    h2: "Questions",
+    h2: "FAQ",
     items: [
       [
         "What do I need?",
@@ -175,8 +194,8 @@ export default {
         "No, and we say so plainly. It is experimental, open-source software. Every change is scanned by CodeQL and Semgrep, it is tested on six platforms, and the protocol is described in full in the whitepaper and the repository. It comes without warranty, under the MIT licence.",
       ],
       [
-        "Some websites fail at certain times where I live. Will this help?",
-        "Sometimes. In Spain, for example, court-ordered blocking of shared addresses during football broadcasts has also cut off unrelated, legitimate websites. With PostQPN, your traffic leaves from your own server in another network, so blocks applied by your local provider no longer reach those sites. You remain responsible for using it lawfully.",
+        "Websites go down during LaLiga’s IP blocking. Will PostQPN help?",
+        "Yes, for legitimate websites. In Spain, the court-ordered blocking of shared IP addresses during LaLiga matches also cuts off unrelated, legitimate websites that happen to share those addresses (for example behind Cloudflare). With PostQPN, your traffic leaves from your own server in another network, so the blocks your Spanish provider applies no longer reach those sites. Rent the server outside Spain for this. You remain responsible for using it lawfully: it is for reaching legitimate sites, not for watching content you have no right to.",
       ],
       [
         "Is it really free? How is it funded?",
@@ -224,6 +243,7 @@ export default {
       [
         "The video",
         "The video is embedded from YouTube in privacy-enhanced mode (youtube-nocookie.com) and loads only when you scroll to it. From then on, Google’s privacy policy applies to the video.",
+        "video",
       ],
       ["Contact", "Questions about privacy: <a href=\"mailto:{email}\">{email}</a>."],
     ],

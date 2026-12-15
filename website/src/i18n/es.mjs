@@ -12,15 +12,17 @@ export default {
   numberLocale: "es",
 
   meta: {
-    title: "PostQPN: tu propia VPN post-cuántica, en el servidor que elijas",
+    title: "PostQPN: VPN post-cuántica propia, sin bloqueos de LaLiga",
     description:
-      "VPN gratuita y de código abierto que alojas tú: WireGuard con un intercambio de claves X-Wing (ML-KEM-768 + X25519) que renueva la clave cada dos minutos. Instálala en cualquier VPS en cinco minutos.",
+      "VPN gratuita y de código abierto en tu propio servidor: WireGuard con claves post-cuánticas X-Wing renovadas cada dos minutos. Sin cuentas y sin webs caídas por los bloqueos de LaLiga.",
+    keywords:
+      "VPN propia, VPN autoalojada, VPN post-cuántica, montar VPN en VPS, WireGuard VPS, bloqueos de LaLiga, bloqueo LaLiga Cloudflare, webs caídas por LaLiga, webs bloqueadas en España, VPN gratis sin registro",
     ogImage: "img/og-es.png",
     ogAlt: "PostQPN: protección post-cuántica en el servidor que elijas",
   },
 
   skip: "Saltar al contenido",
-  nav: { setup: "Instalar", test: "Comprobar", faq: "Preguntas", code: "Código" },
+  nav: { setup: "Instalar", test: "Comprobar", faq: "FAQ", code: "Código" },
   langLabel: "Idioma",
   donate: "Donar",
   homeLabel: "Inicio de PostQPN",
@@ -28,7 +30,7 @@ export default {
   hero: {
     h1: 'Protección <span class="nb">post-cuántica</span> <span class="nb">X-Wing</span> en el VPS o servidor dedicado que elijas.',
     lead:
-      "PostQPN es una VPN gratuita que alojas tú. Usa WireGuard y le da una clave de un intercambio X-Wing (ML-KEM-768 + X25519) que renueva cada dos minutos, más o menos. Sin cuentas y sin ninguna empresa en medio.",
+      "PostQPN es una VPN gratuita que alojas tú. Usa WireGuard y le da una clave de un intercambio X-Wing (ML-KEM-768 + X25519) que renueva cada dos minutos, más o menos. Sin cuentas, sin ninguna empresa en medio y sin más webs legítimas caídas por los bloqueos de IP de LaLiga.",
     cta: "Instálala en 5 minutos",
     cta2: "Ver el código",
     proof: ["Ha superado los análisis de seguridad de CodeQL y Semgrep", "Licencia MIT", "Windows, macOS, Linux, Android"],
@@ -110,7 +112,7 @@ export default {
       android:
         "Instala la app (Android 8 o posterior) y crea una invitación en tu servidor: entra con PuTTY o <code>ssh</code> y ejecuta la segunda línea.",
       apk: "Descargar la app (APK)",
-      apkNote: "Google Play: muy pronto. Para móviles antiguos de 32 bits y emuladores: <a href=\"{apkAll}\">el APK universal</a>.",
+      apkNote: "Para móviles antiguos de 32 bits y emuladores: <a href=\"{apkAll}\">el APK universal</a>.",
       android2:
         "Pasa el código <code>PQN1-…</code> a tu móvil (un mensaje a ti mismo sirve), abre PostQPN y pulsa <b>Paste invite and connect</b>. La app copia un código de respuesta: pégalo en la ventana del servidor. A partir de ahí, basta un toque.",
       unix: "En la carpeta <code>postqpn-desktop</code>. La primera vez se empareja con tu servidor; después, solo conecta. Pulsa Ctrl+C para desconectar.",
@@ -119,6 +121,23 @@ export default {
       h3: "Comprueba que funciona",
       p: "Con PostQPN conectado, las webs deberían ver tu servidor, no a ti. Esta comprobación pregunta a nuestro servidor cómo se ve tu navegador desde fuera, y a tu navegador qué direcciones revela WebRTC.",
     },
+  },
+
+  pcs: {
+    h2: "Conecta dos ordenadores directamente",
+    intro:
+      "Sin servidor: dos de tus ordenadores, por ejemplo el PC de casa y el portátil, tienen una red privada entre ellos con las mismas claves post-cuánticas, estén donde estén. Escritorio remoto, compartir archivos, un servidor de juegos o SSH funcionan por ella; el resto de su tráfico de internet no cambia. Descomprime la descarga del paso 1 en los dos y abre un terminal como administrador.",
+    hintWin: "PowerShell, como administrador",
+    hintUnix: "Terminal",
+    intelMac: "En un Mac con chip Intel: <code>macos-intel</code>.",
+    a1h: "En el PC A: crea una invitación",
+    a1p: "Muestra un código largo que empieza por <code>PQN1-</code> y espera. Envía el código entero al PC B en un solo mensaje (por un mensajero cifrado de extremo a extremo si B está lejos).",
+    bh: "En el PC B: únete con esa invitación",
+    bp: "Pega la invitación entera entre las comillas. El PC B muestra un código de respuesta que empieza por <code>PQR1-</code>: devuélveselo al PC A por el mismo camino.",
+    a2h: "En el PC A: pega el código de respuesta",
+    a2p: "Pégalo en la ventana de A y pulsa Intro. Las dos ventanas muestran el mismo <b>número de seguridad</b> de seis dígitos: compáralos. Cada PC tiene ya una dirección en el túnel (10.77.0.1 y 10.77.0.2). Pruébalo desde B:",
+    a2note:
+      "Ctrl+C en cualquiera de las dos ventanas corta la conexión y borra las claves. Una invitación sirve una vez, durante diez minutos. La primera vez en un Mac, permite el programa como explica la <a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/install.md\">guía de instalación</a> (en inglés). Más en la <a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/two-devices.md\">guía de dos dispositivos</a>.",
   },
 
   test: {
@@ -144,7 +163,7 @@ export default {
   },
 
   faq: {
-    h2: "Preguntas",
+    h2: "Preguntas frecuentes",
     items: [
       [
         "¿Qué necesito?",
@@ -175,8 +194,8 @@ export default {
         "No, y lo decimos claro. Es software experimental de código abierto. Cada cambio pasa por los análisis de CodeQL y Semgrep, se prueba en seis plataformas, y el protocolo está descrito entero en el artículo y en el repositorio. Se ofrece sin garantía, con la licencia MIT.",
       ],
       [
-        "Algunas webs fallan a ciertas horas donde vivo. ¿Me ayuda?",
-        "A veces. En España, por ejemplo, el bloqueo de direcciones compartidas ordenado por un juez durante las retransmisiones de fútbol también ha dejado sin servicio a webs legítimas que no tenían nada que ver. Con PostQPN, tu tráfico sale desde tu propio servidor en otra red, así que los bloqueos que aplica tu proveedor local ya no afectan a esas webs. Tú sigues siendo responsable de usarlo dentro de la ley.",
+        "Con los bloqueos de LaLiga se caen otras webs. ¿Me ayuda PostQPN?",
+        "Sí, con las webs legítimas. En España, el bloqueo de direcciones IP compartidas ordenado por un juez durante los partidos de LaLiga también deja sin servicio a webs legítimas que no tienen nada que ver y que comparten esas direcciones (por ejemplo, detrás de Cloudflare). Con PostQPN, tu tráfico sale desde tu propio servidor en otra red, así que los bloqueos que aplica tu operador español ya no afectan a esas webs. Para esto, alquila el servidor fuera de España. Tú sigues siendo responsable de usarlo dentro de la ley: sirve para llegar a webs legítimas, no para ver contenidos sobre los que no tienes derechos.",
       ],
       [
         "¿De verdad es gratis? ¿Cómo se financia?",
@@ -224,6 +243,7 @@ export default {
       [
         "El vídeo",
         "El vídeo está incrustado desde YouTube en modo de privacidad mejorada (youtube-nocookie.com) y solo se carga cuando llegas a él. Desde ese momento, al vídeo se le aplica la política de privacidad de Google.",
+        "video",
       ],
       ["Contacto", "Preguntas sobre privacidad: <a href=\"mailto:{email}\">{email}</a>."],
     ],

@@ -38,8 +38,10 @@ reserved for documentation) and the badges with placeholders.
 | `functions/` | The two Cloudflare Pages Functions |
 | `build.mjs` | Writes `dist/`: the pages per language, `sitemap.xml` (with hreflang), `robots.txt`, the IndexNow key file |
 
-To change the video: `YOUTUBE_ID` in `src/site.mjs`. A text: the same key
-in all three language files.
+The video section is hidden (`SHOW_VIDEO = false` in `src/site.mjs`) until
+the PostQPN video exists; then set `YOUTUBE_ID` and `SHOW_VIDEO = true` (the
+privacy page's video paragraph follows the same switch). A text: the same
+key in all three language files.
 
 ## Downloads
 

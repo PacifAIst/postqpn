@@ -2,7 +2,7 @@
 //
 // The pages, as functions of a language's strings (src/i18n/*.mjs).
 
-import { ARXIV, DL, DONATE, EMAIL, IPLEAK, REPO, SITE, YOUTUBE_ID } from "./site.mjs";
+import { ARXIV, DL, DONATE, EMAIL, IPLEAK, REPO, SHOW_VIDEO, SITE, YOUTUBE_ID } from "./site.mjs";
 
 // fill replaces {name} placeholders in a translated string.
 const vars = { email: EMAIL, desktop: DL.desktop, apkAll: DL.apkAll };
@@ -56,6 +56,7 @@ function head(t, ctx, { title, description, path, index = true, jsonld = [] }) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${text(title)}</title>
   <meta name="description" content="${text(description)}">
+  ${t.meta.keywords ? `<meta name="keywords" content="${text(t.meta.keywords)}">` : ""}
   ${index ? "" : '<meta name="robots" content="noindex">'}
   <link rel="canonical" href="${url}">
   ${alternates}
@@ -240,9 +241,36 @@ export function home(t, ctx) {
   <p class="small">${T.externalNote}</p>
 </div>`;
 
+  // PC A to PC B (docs/guides/two-devices.md).
+  const P = t.pcs;
+  const dirs = { windows: "postqpn-desktop\\windows-amd64", macos: "postqpn-desktop/macos-apple", linux: "postqpn-desktop/linux-amd64" };
+  const pcTabs = (name, sub) =>
+    tabs(t, name, [
+      ["windows", "Windows", `<p class="hint">${P.hintWin}</p>${cmd(t, `cd ${dirs.windows}`, "&gt;")}${cmd(t, `.\\postqpn.exe ${sub}`, "&gt;")}`],
+      ["macos", "macOS", `<p class="hint">${P.hintUnix}</p>${cmd(t, `cd ${dirs.macos}`, "$")}${cmd(t, `sudo ./postqpn ${sub}`, "$")}<p class="small">${P.intelMac}</p>`],
+      ["linux", "Linux", `<p class="hint">${P.hintUnix}</p>${cmd(t, `cd ${dirs.linux}`, "$")}${cmd(t, `sudo ./postqpn ${sub}`, "$")}`],
+    ]);
+  const pcA = pcTabs("pca", "invite --text --foreground");
+  const pcB = pcTabs("pcb", 'join --foreground "PQN1-…"');
+
   const faqItems = t.faq.items
     .map(([q, a]) => `<details><summary><h3>${q}</h3></summary><div class="answer"><p>${fill(a)}</p></div></details>`)
     .join("\n");
+
+  // The video stays out of the page until it exists (SHOW_VIDEO in site.mjs).
+  const videoSection = SHOW_VIDEO
+    ? `<section class="video" aria-labelledby="video-title">
+  <div class="wrap">
+    <h2 id="video-title">${t.video.h2}</h2>
+  </div>
+  <div class="video-frame" data-video="${YOUTUBE_ID}" data-title="${text(t.video.title)}">
+    <button type="button" class="video-play" data-play>${logo("video-logo")}<span>${t.video.play}</span></button>
+    <noscript><a href="https://www.youtube.com/watch?v=${YOUTUBE_ID}">${t.video.open}</a></noscript>
+  </div>
+  <div class="wrap"><p class="small">${t.video.note} <a href="https://www.youtube.com/watch?v=${YOUTUBE_ID}" rel="noopener">${t.video.open}</a></p></div>
+</section>
+`
+    : "";
 
   const body = `
 <section class="hero" aria-labelledby="hero-title">
@@ -257,6 +285,12 @@ export function home(t, ctx) {
       <ul class="proof">${t.hero.proof.map((p, i) => `<li>${i === 0 ? icon.check : ""}${p}</li>`).join("")}</ul>
     </div>
     <div class="hero-side">
+      <a class="paper" href="${ARXIV}">
+        <span class="paper-kicker">${t.paper.kicker}</span>
+        <span class="paper-title">${t.paper.title}</span>
+        <span class="paper-meta">${t.paper.meta}</span>
+        <span class="paper-read">${t.paper.read}${icon.external}</span>
+      </a>
       <figure class="pump" data-pump aria-labelledby="pump-title">
         <p class="pump-label">${t.pump.label}</p>
         <p class="pump-title" id="pump-title">${t.pump.title}</p>
@@ -275,25 +309,7 @@ export function home(t, ctx) {
         </div>
         <figcaption>${t.pump.note}</figcaption>
       </figure>
-      <a class="paper" href="${ARXIV}">
-        <span class="paper-kicker">${t.paper.kicker}</span>
-        <span class="paper-title">${t.paper.title}</span>
-        <span class="paper-meta">${t.paper.meta}</span>
-        <span class="paper-read">${t.paper.read}${icon.external}</span>
-      </a>
     </div>
-  </div>
-</section>
-
-<section class="why" aria-labelledby="why-title">
-  <div class="wrap why-grid">
-    <div class="why-copy">
-      <h2 id="why-title">${t.why.h2}</h2>
-      ${t.why.p.map((p) => `<p>${p}</p>`).join("\n      ")}
-    </div>
-    <dl class="points">
-      ${t.why.points.map(([h, p]) => `<div><dt>${h}</dt><dd>${p}</dd></div>`).join("\n      ")}
-    </dl>
   </div>
 </section>
 
@@ -313,17 +329,19 @@ export function home(t, ctx) {
   </div>
 </section>
 
-<section class="video" aria-labelledby="video-title">
-  <div class="wrap">
-    <h2 id="video-title">${t.video.h2}</h2>
+<section class="why" aria-labelledby="why-title">
+  <div class="wrap why-grid">
+    <div class="why-copy">
+      <h2 id="why-title">${t.why.h2}</h2>
+      ${t.why.p.map((p) => `<p>${p}</p>`).join("\n      ")}
+    </div>
+    <dl class="points">
+      ${t.why.points.map(([h, p]) => `<div><dt>${h}</dt><dd>${p}</dd></div>`).join("\n      ")}
+    </dl>
   </div>
-  <div class="video-frame" data-video="${YOUTUBE_ID}" data-title="${text(t.video.title)}">
-    <button type="button" class="video-play" data-play>${logo("video-logo")}<span>${t.video.play}</span></button>
-    <noscript><a href="https://www.youtube.com/watch?v=${YOUTUBE_ID}">${t.video.open}</a></noscript>
-  </div>
-  <div class="wrap"><p class="small">${t.video.note} <a href="https://www.youtube.com/watch?v=${YOUTUBE_ID}" rel="noopener">${t.video.open}</a></p></div>
 </section>
 
+${videoSection}
 <section class="setup" id="setup" aria-labelledby="setup-title">
   <div class="wrap">
     <h2 id="setup-title">${s.h2}</h2>
@@ -342,6 +360,31 @@ export function home(t, ctx) {
         <h3>${s.s3.h3}</h3>
         <p>${s.s3.p}</p>
         ${testPanel}
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="pcs" id="pc-to-pc" aria-labelledby="pcs-title">
+  <div class="wrap">
+    <h2 id="pcs-title">${P.h2}</h2>
+    <p class="intro">${P.intro}</p>
+    <ol class="steps">
+      <li class="step" data-mark="A">
+        <h3>${P.a1h}</h3>
+        ${pcA}
+        <p>${P.a1p}</p>
+      </li>
+      <li class="step" data-mark="B">
+        <h3>${P.bh}</h3>
+        ${pcB}
+        <p>${P.bp}</p>
+      </li>
+      <li class="step" data-mark="A">
+        <h3>${P.a2h}</h3>
+        <p>${P.a2p}</p>
+        ${cmd(t, "ping 10.77.0.1", "B&gt;")}
+        <p class="small">${fill(P.a2note)}</p>
       </li>
     </ol>
   </div>
@@ -396,7 +439,10 @@ function textPage(t, ctx, p, path) {
   <div class="wrap doc-wrap">
     <h1>${p.title}</h1>
     ${p.updated ? `<p class="small">${p.updated}</p>` : ""}
-    ${p.sections.map(([h, x]) => `<h2>${h}</h2>\n    <p>${fill(x)}</p>`).join("\n    ")}
+    ${p.sections
+      .filter(([, , only]) => only !== "video" || SHOW_VIDEO)
+      .map(([h, x]) => `<h2>${h}</h2>\n    <p>${fill(x)}</p>`)
+      .join("\n    ")}
   </div>
 </section>`;
   return page(t, ctx, { title: p.metaTitle, description: p.metaDescription, path, onHome: false }, body);

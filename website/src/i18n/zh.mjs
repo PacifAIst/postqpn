@@ -14,7 +14,9 @@ export default {
   meta: {
     title: "PostQPN：自托管的后量子 VPN，运行在你选择的服务器上",
     description:
-      "免费开源、由你自己托管的 VPN：WireGuard 加上 X-Wing（ML-KEM-768 + X25519）密钥交换，大约每两分钟更换一次密钥。五分钟即可部署到任意 VPS。",
+      "免费开源、运行在你自己服务器上的 VPN：WireGuard 加 X-Wing 后量子密钥，大约每两分钟更换一次。无需账号，合法网站也不再受西甲（LaLiga）IP 封锁殃及。",
+    keywords:
+      "自建 VPN, 后量子 VPN, 抗量子加密, VPS 搭建 VPN, WireGuard 服务器, X-Wing, ML-KEM, 先收集后解密, 西甲 IP 封锁, LaLiga 封锁, 西班牙 网站 封锁",
     ogImage: "img/og-zh.png",
     ogAlt: "PostQPN：在你选择的服务器上获得后量子保护",
   },
@@ -28,7 +30,7 @@ export default {
   hero: {
     h1: "在你选择的 VPS 或独立服务器上，获得后量子 X-Wing 保护。",
     lead:
-      "PostQPN 是一款由你自己托管的免费 VPN。它运行 WireGuard，并用 X-Wing（ML-KEM-768 + X25519）密钥交换为其提供密钥，大约每两分钟更换一次。无需账号，中间也没有任何公司。",
+      "PostQPN 是一款由你自己托管的免费 VPN。它运行 WireGuard，并用 X-Wing（ML-KEM-768 + X25519）密钥交换为其提供密钥，大约每两分钟更换一次。无需账号，中间没有任何公司，合法网站也不再因西甲（LaLiga）的 IP 封锁而无法访问。",
     cta: "五分钟完成部署",
     cta2: "查看源代码",
     proof: ["已通过 CodeQL 和 Semgrep 安全扫描", "MIT 许可证", "Windows、macOS、Linux、Android"],
@@ -110,7 +112,7 @@ export default {
       android:
         "安装应用（Android 8 或更高版本），然后在服务器上生成邀请码：用 PuTTY 或 <code>ssh</code> 登录，运行第二行命令。",
       apk: "下载应用（APK）",
-      apkNote: "Google Play：即将上架。旧的 32 位手机和模拟器请使用<a href=\"{apkAll}\">通用 APK</a>。",
+      apkNote: "旧的 32 位手机和模拟器请使用<a href=\"{apkAll}\">通用 APK</a>。",
       android2:
         "把 <code>PQN1-…</code> 代码发到你的手机上（发给自己的消息就行），打开 PostQPN，点击 <b>Paste invite and connect</b>。应用会复制一个回复码：把它粘贴到服务器窗口中。之后只需轻点一下即可连接。",
       unix: "在 <code>postqpn-desktop</code> 文件夹中运行。第一次会与服务器配对；之后就只需连接。按 Ctrl+C 断开。",
@@ -119,6 +121,23 @@ export default {
       h3: "检查是否生效",
       p: "连接 PostQPN 后，网站看到的应该是你的服务器，而不是你。本检测会询问我们的服务器你的浏览器从外部看起来是什么样子，并询问你的浏览器 WebRTC 会暴露哪些地址。",
     },
+  },
+
+  pcs: {
+    h2: "直接连接两台电脑",
+    intro:
+      "无需服务器：你的两台电脑（例如家里的台式机和笔记本）无论身在何处，都能用同样的后量子密钥在彼此之间建立私有网络。远程桌面、文件共享、游戏服务器或 SSH 都可以在上面运行；其他网络流量不受影响。在两台电脑上解压第 1 步的下载包，并以管理员身份打开终端。",
+    hintWin: "PowerShell（以管理员身份）",
+    hintUnix: "终端",
+    intelMac: "使用 Intel 芯片的 Mac：<code>macos-intel</code>。",
+    a1h: "在电脑 A 上：生成邀请码",
+    a1p: "它会输出一段以 <code>PQN1-</code> 开头的长代码并等待。把整段代码作为一条消息发给电脑 B（如果 B 在远处，请用端到端加密的聊天工具）。",
+    bh: "在电脑 B 上：用邀请码加入",
+    bp: "把完整的邀请码粘贴到引号之间。电脑 B 会输出一个以 <code>PQR1-</code> 开头的回复码：用同样的方式发回给电脑 A。",
+    a2h: "在电脑 A 上：粘贴回复码",
+    a2p: "把它粘贴到 A 的窗口中并按回车。两个窗口会显示相同的六位<b>安全码</b>：请核对。现在每台电脑在隧道中都有一个地址（10.77.0.1 和 10.77.0.2）。在 B 上测试：",
+    a2note:
+      "在任一窗口按 Ctrl+C 即可结束连接并销毁密钥。邀请码只能使用一次，有效期十分钟。第一次在 Mac 上使用时，请按<a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/install.md\">安装指南</a>（英文）允许运行该程序。更多内容见<a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/two-devices.md\">双设备指南</a>。",
   },
 
   test: {
@@ -174,8 +193,8 @@ export default {
         "没有，我们坦白说明。它是实验性的开源软件。每次改动都会经过 CodeQL 和 Semgrep 扫描，在六个平台上测试，协议在白皮书和代码仓库中有完整描述。它按 MIT 许可证提供，不附带任何担保。",
       ],
       [
-        "我所在的地方，有些网站在某些时段打不开。这能帮上忙吗？",
-        "有时可以。例如在西班牙，法院命令在足球转播期间封锁共享地址，结果连带封掉了许多无关的合法网站。使用 PostQPN 后，你的流量从你自己位于另一个网络中的服务器出去，本地运营商实施的封锁就不再影响这些网站。你仍需自行负责合法使用。",
+        "西甲（LaLiga）IP 封锁期间其他网站也打不开，PostQPN 能帮上忙吗？",
+        "对合法网站可以。在西班牙，法院命令在西甲比赛期间封锁共享 IP 地址，结果连带封掉了恰好共享这些地址的无关合法网站（例如位于 Cloudflare 之后的网站）。使用 PostQPN 后，你的流量从你自己位于另一个网络中的服务器出去，西班牙运营商实施的封锁就不再影响这些网站。为此请把服务器租在西班牙以外。你仍需自行负责合法使用：它用于访问合法网站，而不是观看你无权观看的内容。",
       ],
       [
         "真的免费吗？项目靠什么维持？",
@@ -223,6 +242,7 @@ export default {
       [
         "视频",
         "视频以增强隐私模式（youtube-nocookie.com）从 YouTube 嵌入，只有在你滚动到它时才会加载。从那时起，视频适用 Google 的隐私政策。",
+        "video",
       ],
       ["联系", "隐私相关问题：<a href=\"mailto:{email}\">{email}</a>。"],
     ],

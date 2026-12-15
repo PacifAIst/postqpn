@@ -1140,3 +1140,18 @@ Implementation-level choices:
     LinkedIn post (EN/ES; LaLiga only as collateral damage to legitimate
     sites), SEO plan (keywords per language, five guide pages, backlinks,
     Search Console/Bing/IndexNow steps, measuring without tracking).
+- **2026-12-15, website changes after the owner's review; Google Play not
+  for now.** Sections closer together (the vertical band about 40% smaller);
+  the video section hidden until the video exists (`SHOW_VIDEO` in
+  `website/src/site.mjs`, which also hides the privacy page's video
+  paragraph); "One tap, on your PC and your phone" now before "Recorded
+  today, decrypted tomorrow"; "FAQ" instead of "Questions" (Spanish
+  "Preguntas frecuentes"); in the hero, the whitepaper card above the live
+  key demonstration. LaLiga, always as collateral damage to legitimate
+  websites: the hero's lead, the meta description in all three languages,
+  the Spanish title, a keywords tag, and the FAQ entry (now named for
+  LaLiga, with "rent the server outside Spain" and the lawful-use line).
+  New section under the three steps: "Connect two computers directly" (PC
+  A invites, PC B joins, A pastes the reply code; OS tabs with copy
+  buttons; from docs/guides/two-devices.md). Owner: no Google Play for now:
+  "coming soon" removed from the site, the Play kit stays for later.

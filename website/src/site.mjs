@@ -12,6 +12,9 @@ export const IPLEAK = "https://ipleak.net/";
 // The video. Temporary (owner, 2026-12-15): replace the id when the
 // PostQPN video is online.
 export const YOUTUBE_ID = "g7PNS3nt2VI";
+// The video section is hidden until the PostQPN video exists (owner,
+// 2026-12-15): true shows it (and its paragraph in the privacy policy).
+export const SHOW_VIDEO = false;
 
 // Downloads: the newest GitHub release's files. They exist once a release
 // is published (README.md, "Downloads").

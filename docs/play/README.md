@@ -1,6 +1,8 @@
 # Google Play: the kit
 
-Everything needed to publish the Android app on Google Play.
+Everything needed to publish the Android app on Google Play. **Not used for
+now** (owner, 2026-12-15): the app is distributed as the APK on the website
+and in the GitHub release; this kit stays ready for later.
 
 | File | What |
 |---|---|
