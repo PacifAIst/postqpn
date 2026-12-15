@@ -37,13 +37,11 @@ Needs Android 8 or newer.
    ```
 
 2. Get the `PQN1-…` invite to the phone, in one of two ways:
-   - **Scan it**: under the code, the server's window also shows it as a
-     **QR code**. In PostQPN, tap **Scan QR**: the phone's camera opens;
+   - **Scan it**: add `--qr` to the invite command, and the server's
+     window also shows the invite as a **QR code**. It is about 105
+     characters wide and tall: maximise the window first (PuTTY), or it
+     looks broken. In PostQPN, tap **Scan QR**: the phone's camera opens;
      photograph the QR code straight on, filling the picture, in focus.
-     The QR code is about 100 characters wide: if it looks broken, make
-     the server window wider (PuTTY: maximise it). It appears only in a
-     terminal window, not when a script reads the output; `--no-qr`
-     turns it off.
    - **Paste it**: copy it from the server window and send it to yourself
      in your messenger. On the phone, long-press the message and **Copy**
      it, then tap **Paste invite and connect**.
