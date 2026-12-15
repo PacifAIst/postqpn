@@ -7,12 +7,15 @@ const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---- tabs: arrow keys, Home/End; the visitor's system is picked first
 
+// Windows first for everyone (most visitors); only phones (Android) and
+// Macs get their own tab first. Linux users pick Linux themselves: browsers
+// in virtual machines and tools also report Linux, and then the general
+// public would land on the wrong instructions.
 function detectOS() {
   const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.userAgent || "";
   if (/android/i.test(p)) return "android";
   if (/win/i.test(p)) return "windows";
-  if (/mac|iphone|ipad/i.test(p)) return "macos";
-  if (/linux|x11|cros/i.test(p)) return "linux";
+  if (/macintosh|mac ?os|^mac/i.test(p)) return "macos";
   return "windows";
 }
 

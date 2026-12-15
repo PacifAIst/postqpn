@@ -97,15 +97,18 @@ export default {
     s1: {
       h3: "把 PostQPN 装到你的服务器上",
       p: "在你的电脑上下载 PostQPN 并运行部署脚本。它只会询问一次服务器的地址和密码，然后把 PostQPN 作为服务安装到服务器上，并打开 UDP 端口 51900。",
-      alt: "更喜欢点鼠标？下载 <a href=\"{desktop}\">postqpn-desktop.zip</a>，解压后双击 <code>deploy.bat</code>。",
       altUnix: "以后再次运行即可更新服务器。<code>bash deploy.sh --uninstall</code> 会把 PostQPN 从服务器上移除。",
+      zipBtn: "下载 PostQPN（zip，30 MB）",
+      zipSteps: "解压（右键，<b>全部解压缩</b>），然后双击文件夹中的 <code>deploy.bat</code>。",
+      orPowerShell: "或者，在 PowerShell 中：",
     },
     s2: {
       h3: "连接你的设备",
-      win:
-        "在同一个文件夹里双击 <code>run.bat</code>，并允许管理员权限提示。第一次运行时，它会自动把你的电脑与服务器配对；之后就只需连接。关闭窗口即可断开。",
-      winTray:
-        "想要一个时钟旁的小窗口？运行 <code>windows-amd64\\postqpn-tray.exe</code>：它使用同一个配对，一键连接，并带有断网保护和随 Windows 启动。",
+      winApp: "下载 Windows 应用",
+      winAppNote: "9 MB，适用于 64 位 Intel 或 AMD 电脑上的 Windows 10 和 11（ARM 版 Windows：使用第 1 步 zip 中的 <code>windows-arm64</code>）。",
+      win1: "解压后双击 <code>postqpn-tray.exe</code>，并允许管理员权限提示。PostQPN 面板会在时钟旁打开。",
+      win2: "与服务器配对一次。在完成第 1 步的那台电脑上，最简单的方法是：双击该文件夹中的 <code>run.bat</code>，它会自动配对、无需任何代码，显示 <b>Tunnel up</b> 后即可关闭。在其他电脑上：在服务器上运行下面这行命令（PuTTY 或 <code>ssh</code>），在面板中点击 <b>Paste invite and connect</b>，再把它复制的回复码粘贴到服务器窗口：",
+      win3: "之后，点击时钟旁的 PostQPN 图标，再点 <b>Connect to …</b>。<b>Remember this server</b>、<b>Kill switch</b> 和 <b>Start with Windows</b> 都在面板中。",
       smartscreenQ: "Windows 提示“Windows 已保护你的电脑”？",
       smartscreen:
         "测试版尚未进行代码签名，所以 SmartScreen 不认识它。点击<b>更多信息</b>，然后点击<b>仍要运行</b>。如需确认文件来自我们，请与下载包中的 <code>SHA256SUMS</code> 文件核对（<code>run.bat</code> 会自动核对）。",
@@ -138,6 +141,9 @@ export default {
     a2p: "把它粘贴到 A 的窗口中并按回车。两个窗口会显示相同的六位<b>安全码</b>：请核对。现在每台电脑在隧道中都有一个地址（10.77.0.1 和 10.77.0.2）。在 B 上测试：",
     a2note:
       "在任一窗口按 Ctrl+C 即可结束连接并销毁密钥。邀请码只能使用一次，有效期十分钟。第一次在 Mac 上使用时，请按<a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/install.md\">安装指南</a>（英文）允许运行该程序。更多内容见<a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/two-devices.md\">双设备指南</a>。",
+    nh: "下次：无需代码",
+    np: "两台电脑都加上 <code>--remember</code> 后会互相记住。下次只需在电脑 A 上用 <code>serve</code> 等待，在电脑 B 上连接，无需邀请码或回复码：",
+    nnote: "电脑 B 必须能通过 UDP 端口 51900 访问电脑 A：在同一网络中可直接使用；跨互联网时，请在 A 的路由器上把 UDP 51900 转发到电脑 A。否则请像上面那样重新生成邀请码。",
   },
 
   test: {

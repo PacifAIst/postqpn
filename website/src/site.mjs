@@ -21,6 +21,7 @@ export const SHOW_VIDEO = false;
 const LATEST = `${REPO}/releases/latest/download`;
 export const DL = {
   desktop: `${LATEST}/postqpn-desktop.zip`,
+  windows: `${LATEST}/postqpn-windows.zip`, // the Windows app alone (tray, command line, wintun.dll)
   apk: `${LATEST}/postqpn-android-arm64.apk`,
   apkAll: `${LATEST}/postqpn-android.apk`,
   sums: `${LATEST}/SHA256SUMS`,

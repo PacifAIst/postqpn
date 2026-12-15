@@ -47,8 +47,8 @@ key in all three language files.
 
 The download buttons and commands point to the newest **GitHub release**:
 `https://github.com/PacifAIst/postqpn/releases/latest/download/` +
-`postqpn-desktop.zip`, `postqpn-android-arm64.apk`, `postqpn-android.apk`,
-`SHA256SUMS`. They work once a release with these four files is published
+`postqpn-desktop.zip`, `postqpn-windows.zip` (the Windows app alone),
+`postqpn-android-arm64.apk`, `postqpn-android.apk`, `SHA256SUMS`. They work once a release with these four files is published
 (the owner decides when; until then the guides' Actions downloads stay the
 way to get test builds).
 

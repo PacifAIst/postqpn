@@ -97,15 +97,18 @@ export default {
     s1: {
       h3: "Pon PostQPN en tu servidor",
       p: "En tu ordenador, descarga PostQPN y ejecuta el script de instalación. Te pide una vez la dirección y la contraseña de tu servidor, instala PostQPN allí como servicio y abre el puerto UDP 51900.",
-      alt: "¿Prefieres hacer clic? Descarga <a href=\"{desktop}\">postqpn-desktop.zip</a>, descomprímelo y haz doble clic en <code>deploy.bat</code>.",
       altUnix: "Vuelve a ejecutarlo para actualizar el servidor. <code>bash deploy.sh --uninstall</code> quita PostQPN de él.",
+      zipBtn: "Descargar PostQPN (zip, 30 MB)",
+      zipSteps: "Descomprímelo (botón derecho, <b>Extraer todo</b>) y haz doble clic en <code>deploy.bat</code> dentro de la carpeta.",
+      orPowerShell: "O, en PowerShell:",
     },
     s2: {
       h3: "Conecta tus dispositivos",
-      win:
-        "En la misma carpeta, haz doble clic en <code>run.bat</code> y acepta el aviso de administrador. La primera vez empareja tu PC con tu servidor por sí solo; después, solo conecta. Cierra la ventana para desconectar.",
-      winTray:
-        "¿Prefieres una ventana junto al reloj? Abre <code>windows-amd64\\postqpn-tray.exe</code>: usa el mismo emparejamiento, conecta con un clic y tiene kill switch e inicio con Windows.",
+      winApp: "Descargar la app de Windows",
+      winAppNote: "9 MB, para Windows 10 y 11 en PC de 64 bits Intel o AMD (Windows en ARM: <code>windows-arm64</code> en el zip del paso 1).",
+      win1: "Descomprímela y haz doble clic en <code>postqpn-tray.exe</code>; acepta el aviso de administrador. El panel de PostQPN se abre junto al reloj.",
+      win2: "Empareja una vez con tu servidor. En el PC donde hiciste el paso 1, lo más fácil: doble clic en <code>run.bat</code> en esa carpeta; se empareja solo, sin códigos, y puedes cerrarlo cuando diga <b>Tunnel up</b>. En cualquier otro PC: ejecuta esta línea en tu servidor (PuTTY o <code>ssh</code>), pulsa <b>Paste invite and connect</b> en el panel y pega en la ventana del servidor el código de respuesta que copia:",
+      win3: "A partir de ahí, haz clic en el icono de PostQPN junto al reloj y luego en <b>Connect to …</b>. <b>Remember this server</b>, el <b>Kill switch</b> y <b>Start with Windows</b> están en el panel.",
       smartscreenQ: "¿Windows dice «Windows protegió su PC»?",
       smartscreen:
         "Las versiones de prueba aún no están firmadas, así que SmartScreen no las conoce. Pulsa <b>Más información</b> y luego <b>Ejecutar de todas formas</b>. Para comprobar que el archivo es nuestro, compáralo con el archivo <code>SHA256SUMS</code> de la descarga (<code>run.bat</code> lo comprueba por ti).",
@@ -138,6 +141,9 @@ export default {
     a2p: "Pégalo en la ventana de A y pulsa Intro. Las dos ventanas muestran el mismo <b>número de seguridad</b> de seis dígitos: compáralos. Cada PC tiene ya una dirección en el túnel (10.77.0.1 y 10.77.0.2). Pruébalo desde B:",
     a2note:
       "Ctrl+C en cualquiera de las dos ventanas corta la conexión y borra las claves. Una invitación sirve una vez, durante diez minutos. La primera vez en un Mac, permite el programa como explica la <a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/install.md\">guía de instalación</a> (en inglés). Más en la <a href=\"https://github.com/PacifAIst/postqpn/blob/main/docs/guides/two-devices.md\">guía de dos dispositivos</a>.",
+    nh: "La próxima vez: sin códigos",
+    np: "Con <code>--remember</code> en los dos, los PC se recuerdan. La próxima vez, el PC A espera con <code>serve</code> y el PC B se conecta, sin invitaciones ni códigos de respuesta:",
+    nnote: "El PC B debe llegar al PC A por el puerto UDP 51900: en la misma red funciona a la primera; por internet, redirige el UDP 51900 del router de A al PC A. Si no, crea una invitación nueva, como arriba.",
   },
 
   test: {

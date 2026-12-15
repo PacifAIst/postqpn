@@ -8,9 +8,12 @@ server you paired with `run.bat` shows up in the tray app too.
 
 ## Start it
 
-1. Download and unzip `postqpn-desktop` as in [install.md](install.md).
-2. Open your Windows folder (`windows-amd64` on most PCs) and double-click
-   **postqpn-tray.exe**. Keep it next to `wintun.dll`.
+1. Download **postqpn-windows.zip** from the newest release
+   (<https://github.com/PacifAIst/postqpn/releases/latest>; 9 MB, 64-bit
+   Intel or AMD PCs) and unzip it. It is also in `postqpn-desktop.zip`
+   ([install.md](install.md)), in the `windows-amd64` folder (or
+   `windows-arm64` for Windows on ARM).
+2. Double-click **postqpn-tray.exe**. Keep it next to `wintun.dll`.
 3. Windows asks for administrator rights (the tunnel changes network
    settings): click **Yes**. The first time, SmartScreen may say "Windows
    protected your PC", because the test build is not signed: click **More

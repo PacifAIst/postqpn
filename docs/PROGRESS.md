@@ -1166,3 +1166,18 @@ Implementation-level choices:
   903d76bf…f418db), `SHA256SUMS`. CHANGELOG: "Unreleased" became 0.1.0 with
   a December summary. install.md, android.md and the README now send people
   to the release (Actions stays for builds between releases).
+- **2026-12-15, website for the general public (owner).** Step 2's Windows
+  tab starts with a **Download the Windows app** button: a new release
+  asset `postqpn-windows.zip` (added to v0.1.0 with the owner's request for
+  the button; made from the same 776f00f build: `postqpn-tray.exe`,
+  `postqpn.exe`, `wintun.dll` and both licences in a `PostQPN` folder, with
+  a README; `SHA256SUMS` in the release now covers four files, all checked
+  after download), then three numbered steps (open the panel; pair once:
+  `run.bat` on the step-1 PC, or an invite with `--remember` from the
+  server; then Connect). Step 1's Windows tab starts with the zip download
+  and "double-click deploy.bat", PowerShell as the alternative. Windows is
+  the first tab for everyone; only Android phones and Macs get their own
+  tab first (the owner saw Linux first: browsers in virtual machines and
+  tools report Linux). PC to PC: `--remember` on the invite and the join,
+  and a fourth step "Next time: no codes" (`serve` on A, `connect` on B;
+  B must reach A on UDP 51900: same network, or a forwarded port).

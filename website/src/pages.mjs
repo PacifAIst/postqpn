@@ -197,14 +197,27 @@ export function home(t, ctx) {
     "bash deploy.sh",
   ];
   const step1 = tabs(t, "deploy", [
-    ["windows", "Windows", `<p class="hint">PowerShell</p>${winDeploy.map((l) => cmd(t, l, "&gt;")).join("")}<p class="small">${fill(s.s1.alt)}</p>`],
+    [
+      "windows",
+      "Windows",
+      `<p><a class="btn btn-primary" href="${DL.desktop}">${icon.download}<span>${s.s1.zipBtn}</span></a></p><p>${s.s1.zipSteps}</p><p class="hint">${s.s1.orPowerShell}</p>${winDeploy.map((l) => cmd(t, l, "&gt;")).join("")}`,
+    ],
     ["macos", "macOS", `<p class="hint">Terminal</p>${unixDeploy.map((l) => cmd(t, l, "$")).join("")}<p class="small">${s.s1.altUnix}</p>`],
     ["linux", "Linux", `<p class="hint">Terminal</p>${unixDeploy.map((l) => cmd(t, l, "$")).join("")}<p class="small">${s.s1.altUnix}</p>`],
   ]);
   const smart = `<span class="pop"><button type="button" class="q" popovertarget="smartscreen" aria-label="${text(s.s2.smartscreenQ)}">?</button><span class="pop-label">${s.s2.smartscreenQ}</span></span>
 <div id="smartscreen" popover class="popover"><p><b>${s.s2.smartscreenQ}</b></p><p>${s.s2.smartscreen}</p></div>`;
   const step2 = tabs(t, "connect", [
-    ["windows", "Windows", `<p>${s.s2.win}</p>${cmd(t, ".\\postqpn-desktop\\run.bat", "&gt;")}<p>${s.s2.winTray}</p>${smart}`],
+    [
+      "windows",
+      "Windows",
+      `<p><a class="btn btn-primary" href="${DL.windows}">${icon.download}<span>${s.s2.winApp}</span></a></p><p class="small">${s.s2.winAppNote}</p>${smart}
+<ol class="mini">
+  <li>${s.s2.win1}</li>
+  <li>${s.s2.win2}${cmd(t, "sudo postqpn invite --text --foreground --offer-exit --remember", "#")}</li>
+  <li>${s.s2.win3}</li>
+</ol>`,
+    ],
     [
       "android",
       "Android",
@@ -250,8 +263,14 @@ export function home(t, ctx) {
       ["macos", "macOS", `<p class="hint">${P.hintUnix}</p>${cmd(t, `cd ${dirs.macos}`, "$")}${cmd(t, `sudo ./postqpn ${sub}`, "$")}<p class="small">${P.intelMac}</p>`],
       ["linux", "Linux", `<p class="hint">${P.hintUnix}</p>${cmd(t, `cd ${dirs.linux}`, "$")}${cmd(t, `sudo ./postqpn ${sub}`, "$")}`],
     ]);
-  const pcA = pcTabs("pca", "invite --text --foreground");
-  const pcB = pcTabs("pcb", 'join --foreground "PQN1-…"');
+  const pcA = pcTabs("pca", "invite --text --foreground --remember");
+  const pcB = pcTabs("pcb", 'join --foreground --remember "PQN1-…"');
+  // Next time, without codes: A waits with serve, B connects.
+  const pcNext = tabs(t, "pcn", [
+    ["windows", "Windows", `<p class="hint">${P.hintWin}: PC A</p>${cmd(t, ".\\postqpn.exe serve", "A&gt;")}<p class="hint">${P.hintWin}: PC B</p>${cmd(t, ".\\postqpn.exe connect", "B&gt;")}`],
+    ["macos", "macOS", `<p class="hint">${P.hintUnix}: PC A</p>${cmd(t, "sudo ./postqpn serve", "A$")}<p class="hint">${P.hintUnix}: PC B</p>${cmd(t, "sudo ./postqpn connect", "B$")}`],
+    ["linux", "Linux", `<p class="hint">${P.hintUnix}: PC A</p>${cmd(t, "sudo ./postqpn serve", "A$")}<p class="hint">${P.hintUnix}: PC B</p>${cmd(t, "sudo ./postqpn connect", "B$")}`],
+  ]);
 
   const faqItems = t.faq.items
     .map(([q, a]) => `<details><summary><h3>${q}</h3></summary><div class="answer"><p>${fill(a)}</p></div></details>`)
@@ -385,6 +404,12 @@ ${videoSection}
         <p>${P.a2p}</p>
         ${cmd(t, "ping 10.77.0.1", "B&gt;")}
         <p class="small">${fill(P.a2note)}</p>
+      </li>
+      <li class="step" data-mark="↻">
+        <h3>${P.nh}</h3>
+        <p>${P.np}</p>
+        ${pcNext}
+        <p class="small">${P.nnote}</p>
       </li>
     </ol>
   </div>
