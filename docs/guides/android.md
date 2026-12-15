@@ -36,15 +36,23 @@ Needs Android 8 or newer.
    postqpn invite --text --foreground --offer-exit
    ```
 
-2. Get the `PQN1-…` invite to the phone. The easiest way: copy it from
-   the server window and send it to yourself in your messenger. On the
-   phone, long-press the message and **Copy** it.
-3. Open PostQPN. Keep **Use as VPN** on. Tap **Paste invite and connect**.
-   The first time, Android asks whether PostQPN may create a VPN: tap
-   **OK**. Or, without copying: long-press the invite message in your
-   messenger, tap **Share**, and choose **PostQPN**. The card under the
-   logo always says what the app is doing; if something goes wrong, it
-   says what, and **Details** has the full log.
+2. Get the `PQN1-…` invite to the phone, in one of two ways:
+   - **Scan it**: under the code, the server's window also shows it as a
+     **QR code**. In PostQPN, tap **Scan QR**: the phone's camera opens;
+     photograph the QR code straight on, filling the picture, in focus.
+     The QR code is about 100 characters wide: if it looks broken, make
+     the server window wider (PuTTY: maximise it). It appears only in a
+     terminal window, not when a script reads the output; `--no-qr`
+     turns it off.
+   - **Paste it**: copy it from the server window and send it to yourself
+     in your messenger. On the phone, long-press the message and **Copy**
+     it, then tap **Paste invite and connect**.
+3. Keep **Use as VPN** on. The first time, Android asks whether PostQPN
+   may create a VPN: tap **OK**. Or, without copying: long-press the
+   invite message in your messenger, tap **Share**, and choose
+   **PostQPN**. The card under the logo always says what the app is
+   doing; if something goes wrong, it says what, and **Details** has the
+   full log.
 4. The app copies the **reply code** for you. Send it back (paste it to
    yourself in the messenger), copy it on the computer, and paste it into
    the server's window, then press Enter.
@@ -65,8 +73,9 @@ remembered. From then on the screen shows **Connect to …**: one tap, no
 codes, and the tunnel is up within a few seconds. **Forget …** removes the
 server from the phone. With the switch off, the app stores nothing.
 
-The green **♥ Donate** button at the bottom opens the project's donation
-page in your browser; next to it is the app's version.
+The green **♥ Donate** button at the top right opens the project's
+donation page in your browser. At the bottom: the security scans the code
+passed (CodeQL and Semgrep run on every change) and the app's version.
 
 Once the server is remembered, the app **stays connected by itself**: if
 the connection ends without you pressing Disconnect (you closed the PuTTY
