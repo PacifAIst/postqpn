@@ -24,7 +24,6 @@ package main
 
 import (
 	"context"
-	"math/rand/v2"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -78,8 +77,10 @@ func startDemo(a *app, mode string) {
 		if !up.Load() {
 			return 0, 0, false
 		}
-		// About 38 Mbit/s down and 3 Mbit/s up, with some jitter.
-		return rx.Add(4_200_000 + rand.Uint64N(1_400_000)), tx.Add(300_000 + rand.Uint64N(200_000)), true
+		// About 38 Mbit/s down and 3 Mbit/s up, with some jitter (from the
+		// clock: nothing here needs real randomness).
+		j := uint64(time.Now().UnixNano() / 1000)
+		return rx.Add(4_200_000 + j%1_400_000), tx.Add(300_000 + j%200_000), true
 	}
 	script := func(ctx context.Context, o session.FlowOptions) error {
 		say := func(d time.Duration, format string, args ...any) bool {
