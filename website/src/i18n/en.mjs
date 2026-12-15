@@ -173,7 +173,7 @@ export default {
     items: [
       [
         "What do I need?",
-        "A Linux server (VPS or dedicated) with a public IPv4 address, Ubuntu or Debian with systemd, root login over SSH, and UDP allowed. 1 vCPU and 512 MB RAM are enough. For the deploy step: a Windows, macOS or Linux computer. Phones: Android 8 or newer.",
+        "A Linux server (VPS or dedicated) running Ubuntu or Debian with systemd, with a public IPv4 address, root login over SSH and UDP allowed. 1 vCPU, 512 MB RAM and a 1 Gbps port are enough; 1 TB of monthly traffic or less is plenty for personal use. For the deploy step: a Windows, macOS or Linux computer. Phones: Android 8 or newer.",
       ],
       [
         "Which VPS should I rent?",

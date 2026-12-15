@@ -172,7 +172,7 @@ export default {
     items: [
       [
         "我需要准备什么？",
-        "一台 Linux 服务器（VPS 或独立服务器），有公网 IPv4 地址，运行带 systemd 的 Ubuntu 或 Debian，可以通过 SSH 以 root 登录，并允许 UDP。1 个 vCPU 和 512 MB 内存就够了。部署那一步需要一台 Windows、macOS 或 Linux 电脑。手机：Android 8 或更高版本。",
+        "一台 Linux 服务器（VPS 或独立服务器），运行带 systemd 的 Ubuntu 或 Debian，有公网 IPv4 地址，可以通过 SSH 以 root 登录，并允许 UDP。1 个 vCPU、512 MB 内存和 1 Gbps 端口就够了；个人使用每月 1 TB 或更少的流量绰绰有余。部署那一步需要一台 Windows、macOS 或 Linux 电脑。手机：Android 8 或更高版本。",
       ],
       [
         "我该租哪家的 VPS？",

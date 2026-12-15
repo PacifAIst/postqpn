@@ -173,7 +173,7 @@ export default {
     items: [
       [
         "¿Qué necesito?",
-        "Un servidor Linux (VPS o dedicado) con una dirección IPv4 pública, Ubuntu o Debian con systemd, acceso root por SSH y UDP permitido. Bastan 1 vCPU y 512 MB de RAM. Para el paso de instalación, un ordenador con Windows, macOS o Linux. Móviles: Android 8 o posterior.",
+        "Un servidor Linux (VPS o dedicado) con Ubuntu o Debian con systemd, una dirección IPv4 pública, acceso root por SSH y UDP permitido. Bastan 1 vCPU, 512 MB de RAM y un puerto de 1 Gbps; 1 TB de tráfico al mes o menos sobra para uso personal. Para el paso de instalación, un ordenador con Windows, macOS o Linux. Móviles: Android 8 o posterior.",
       ],
       [
         "¿Qué VPS alquilo?",
