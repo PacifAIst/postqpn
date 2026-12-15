@@ -8,21 +8,19 @@
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/NUMBER/badge)](https://www.bestpractices.dev/projects/NUMBER)
 -->
 
-> **⚠ Experimental, unaudited. Do not rely on it for life-critical security.**
+> **Version 0.1.0, the first release:
+> [download it here](https://github.com/PacifAIst/postqpn/releases/latest).**
+> Your own VPN on any VPS in about five minutes. Two devices agree on a
+> post-quantum key and run a **WireGuard tunnel** whose pre-shared key is
+> replaced by a fresh post-quantum one about every two minutes. Apps: a
+> panel next to the clock on Windows, an Android app, and the command line
+> on Windows, macOS and Linux. Tested on real Windows PCs, a real VPS and a
+> real Android phone, and in CI on six platforms (including a simulated-NAT
+> lab and a packet capture): [docs/TESTING.md](docs/TESTING.md).
 >
-> **Status: Phase 4 of 6, test builds.** Two devices pair through an
-> invite file on any web space (or a text code), find a direct path through
-> their routers (or use your own relay), agree on a post-quantum key, and
-> then run a **WireGuard tunnel** whose pre-shared key is replaced by a
-> fresh post-quantum one about every two minutes. Your VPS can be the
-> **exit node**, so that a computer or an Android phone uses it as its VPN.
-> Tested on real Windows PCs, a real VPS and a real Android phone, and in CI
-> on six platforms (including a simulated-NAT lab and a packet capture).
-> Changes to the protocol need the owner's approval. See
-> [docs/TESTING.md](docs/TESTING.md).
->
-> **New here? Start with the step-by-step guides: [docs/guides](docs/guides/README.md)**
-> (your own VPN on a VPS, connecting two devices, the Android app).
+> **New here? Start at [postqpn.com](https://postqpn.com)**, or with the
+> step-by-step guides in [docs/guides](docs/guides/README.md) (your own VPN
+> on a VPS, connecting two devices, the Android app, the Windows app).
 
 **PostQPN connects your own devices through a private, post-quantum-encrypted
 tunnel: free, with no accounts, no subscriptions and no router settings.**
@@ -32,7 +30,7 @@ that the devices talk directly to each other. A VPS is optional: it can be an
 always-on peer, a relay for difficult networks, or an internet exit.
 
 - Code: <https://github.com/PacifAIst/postqpn>
-- Website (coming later): <https://postqpn.com>
+- Website: <https://postqpn.com>
 - Licence: [MIT](LICENSE)
 
 ## Quick start: your own VPN in two double-clicks
@@ -52,7 +50,7 @@ The scripts check everything on the way (administrator rights, missing
 programs, an old session, another VPN, the VPS's firewall, …) and say what
 to do when something is wrong. Step by step: [docs/guides/vpn.md](docs/guides/vpn.md).
 
-## How it will work
+## How it works
 
 1. **Invite.** On device A, run `postqpn invite`. It writes a small encrypted
    file (558 bytes). Upload it to your web space and send the link to your
@@ -92,8 +90,11 @@ Details: [architecture](docs/ARCHITECTURE.md) · [protocol](docs/PROTOCOL.md) ·
   servers see IP addresses.
 - **Not a commercial "hide my IP" VPN.** Internet traffic only leaves through a
   device **you** control, and only if you turn that on.
-- **Not audited, and no audit is planned.** The code is provided as is,
-  without warranty (MIT License).
+- **Not independently audited yet.** Every change passes CodeQL and
+  Semgrep security scans and the tests on six platforms, but no outside
+  expert has reviewed the code. PostQPN is experimental and provided as is,
+  without warranty (MIT License): do not rely on it where your life or
+  safety depends on it.
 
 ## Who sees what
 
@@ -105,7 +106,7 @@ Details: [architecture](docs/ARCHITECTURE.md) · [protocol](docs/PROTOCOL.md) ·
 | Your ISP and networks in between | Both public IPs, how much and when | Content |
 | Your peer | Your public IP and (unless `--no-lan`) your local IPs | Your other traffic |
 
-## Requirements (planned)
+## Requirements
 
 - One `postqpn` binary per device: Windows, Linux, or **macOS 13 Ventura or
   later** (Go 1.27, which PostQPN is built with, no longer supports older
@@ -160,8 +161,8 @@ yourself). The full walkthrough, including what each message means, is in
 | 2 | Invite and join across the Internet (encrypted ping, no tunnel yet) ✔ |
 | 3 | The real tunnel on Linux, Windows and macOS ✔ |
 | 4 | Router port mapping ✔, background service ✔, your own relay ✔, exit node (your VPS as your VPN) ✔, remembered devices (reconnect without codes) ✔, scripts for home users ✔, several devices on one VPS ✔, automatic invite exchange (mailbox), IPv6 inside the tunnel (in progress) |
-| 5 | Linux packages, Microsoft Store, website |
-| 6 | Simple GUI, reproducible builds |
+| 5 | Website ✔ ([postqpn.com](https://postqpn.com)), first release ✔ (0.1.0), Linux packages, Microsoft Store |
+| 6 | Simple GUI ✔ (the Windows panel and the Android app), reproducible builds |
 
 ## Licence and trademarks
 
