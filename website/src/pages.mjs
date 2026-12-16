@@ -2,7 +2,7 @@
 //
 // The pages, as functions of a language's strings (src/i18n/*.mjs).
 
-import { ARXIV, DL, DONATE, EMAIL, IPLEAK, REPO, SHOW_VIDEO, SITE, YOUTUBE_ID } from "./site.mjs";
+import { ARXIV, DL, DONATE, EMAIL, IPLEAK, REPO, SHOW_VIDEO, SITE, VENO, YOUTUBE_ID } from "./site.mjs";
 
 // fill replaces {name} placeholders in a translated string.
 const vars = { email: EMAIL, desktop: DL.desktop, apkAll: DL.apkAll };
@@ -167,7 +167,7 @@ function cmd(t, line, prompt = "") {
 }
 
 // Tabs: [id, label, html]; the script picks the visitor's system.
-function tabs(t, name, list) {
+function tabs(t, name, list, fixed = false) {
   const buttons = list
     .map(
       ([id, label], i) =>
@@ -180,7 +180,7 @@ function tabs(t, name, list) {
         `<div role="tabpanel" id="panel-${name}-${id}" aria-labelledby="tab-${name}-${id}" tabindex="0"${i === 0 ? "" : " hidden"}>${html}</div>`,
     )
     .join("");
-  return `<div class="tabs" data-tabs><div role="tablist" aria-label="${t.setup.tabsLabel}">${buttons}</div>${panels}</div>`;
+  return `<div class="tabs" data-tabs${fixed ? " data-fixed" : ""}><div role="tablist" aria-label="${t.setup.tabsLabel}">${buttons}</div>${panels}</div>`;
 }
 
 export function home(t, ctx) {
@@ -196,15 +196,28 @@ export function home(t, ctx) {
     "unzip postqpn-desktop.zip -d postqpn-desktop &amp;&amp; cd postqpn-desktop",
     "bash deploy.sh",
   ];
-  const step1 = tabs(t, "deploy", [
+  // Linux first in step 1 for everyone (owner, 2026-12-16).
+  // The tested VPS: a small white card on hover, focus or tap, with the
+  // two plans; the affiliate links sit behind the plan names.
+  const O = t.offer;
+  const plan = (href, name, spec, price) =>
+    `<a class="plan" href="${href}" rel="sponsored noopener" target="_blank"><b>${name}</b><span>${spec}</span><span class="plan-price">${price}</span></a>`;
+  const offer = `<span class="offer"><button type="button" class="offer-btn">${O.trigger}</button><span class="offer-pop"><span class="offer-card"><span class="offer-title">${O.title}</span>${plan(VENO.lite, "PostQPN Lite", O.liteSpec, O.litePrice)}${plan(VENO.plus, "PostQPN Plus", O.plusSpec, O.plusPrice)}<span class="offer-note">${O.note}</span><span class="offer-disc">${O.disclosure}</span></span></span></span>`;
+
+  const step1 = tabs(
+    t,
+    "deploy",
+    [
+    ["linux", "Linux", `<p class="hint">Terminal</p>${unixDeploy.map((l) => cmd(t, l, "$")).join("")}<p class="small">${s.s1.altUnix}</p>`],
     [
       "windows",
       "Windows",
       `<p><a class="btn btn-primary" href="${DL.desktop}">${icon.download}<span>${s.s1.zipBtn}</span></a></p><p>${s.s1.zipSteps}</p><p class="hint">${s.s1.orPowerShell}</p>${winDeploy.map((l) => cmd(t, l, "&gt;")).join("")}`,
     ],
     ["macos", "macOS", `<p class="hint">Terminal</p>${unixDeploy.map((l) => cmd(t, l, "$")).join("")}<p class="small">${s.s1.altUnix}</p>`],
-    ["linux", "Linux", `<p class="hint">Terminal</p>${unixDeploy.map((l) => cmd(t, l, "$")).join("")}<p class="small">${s.s1.altUnix}</p>`],
-  ]);
+    ],
+    true,
+  );
   const smart = `<span class="pop"><button type="button" class="q" popovertarget="smartscreen" aria-label="${text(s.s2.smartscreenQ)}">?</button><span class="pop-label">${s.s2.smartscreenQ}</span></span>
 <div id="smartscreen" popover class="popover"><p><b>${s.s2.smartscreenQ}</b></p><p>${s.s2.smartscreen}</p></div>`;
   const step2 = tabs(t, "connect", [
@@ -365,7 +378,7 @@ ${videoSection}
 <section class="setup" id="setup" aria-labelledby="setup-title">
   <div class="wrap">
     <h2 id="setup-title">${s.h2}</h2>
-    <p class="intro">${s.intro}</p>
+    <p class="intro">${s.intro.replace("{offer}", offer)}</p>
     <ol class="steps">
       <li class="step">
         <h3>${s.s1.h3}</h3>

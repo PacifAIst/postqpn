@@ -89,7 +89,7 @@ export default {
   setup: {
     h2: "Instálala en tres pasos",
     intro:
-      "Necesitas un servidor Linux con una dirección IPv4 pública y acceso root. Basta un VPS pequeño (1 vCPU, 512 MB de RAM, Ubuntu o Debian), desde unos 4 € al mes. Y un ordenador para el primer paso.",
+      "Necesitas un servidor Linux con una dirección IPv4 pública y acceso root. Basta un VPS pequeño (1 vCPU, 512 MB de RAM, Ubuntu o Debian): desde <b>2,99 $ al mes</b> con nuestra oferta especial en el {offer}, el servidor con el que probamos PostQPN. Y un ordenador para el primer paso.",
     copy: "Copiar",
     copied: "Copiado",
     copyLabel: "Copiar esta línea",
@@ -125,6 +125,17 @@ export default {
       h3: "Comprueba que funciona",
       p: "Con PostQPN conectado, las webs deberían ver tu servidor, no a ti. Esta comprobación pregunta a nuestro servidor cómo se ve tu navegador desde fuera, y a tu navegador qué direcciones revela WebRTC.",
     },
+  },
+
+  offer: {
+    trigger: "VPS de VenoCloud probado",
+    title: "Probado con PostQPN, en Fráncfort (fuera de España: los bloqueos de LaLiga no llegan)",
+    liteSpec: "1 vCPU, 1 GB de RAM, 20 GB de disco, 4,9 TB de tráfico, 10 Gbps, IPv4 + IPv6",
+    litePrice: "2,99 $ al mes, o 27 $ al año",
+    plusSpec: "2 vCPU, 2 GB de RAM, 40 GB de disco, 4,9 TB de tráfico, 10 Gbps, IPv4 + IPv6",
+    plusPrice: "4,99 $ al mes, o 45 $ al año",
+    note: "El código POSTQPN se aplica solo: un 23 % menos al mes y un 42 % menos al año.",
+    disclosure: "Enlaces de afiliado: apoyan a PostQPN sin coste extra para ti.",
   },
 
   pcs: {
@@ -177,8 +188,8 @@ export default {
         "Un servidor Linux (VPS o dedicado) con Ubuntu o Debian con systemd, una dirección IPv4 pública, acceso root por SSH y UDP permitido. Bastan 1 vCPU, 512 MB de RAM y un puerto de 1 Gbps; 1 TB de tráfico al mes o menos sobra para uso personal. Para el paso de instalación, un ordenador con Windows, macOS o Linux. Móviles: Android 8 o posterior.",
       ],
       [
-        "¿Qué VPS alquilo?",
-        "Sirve cualquier proveedor con una dirección IPv4 pública y Ubuntu o Debian. Para ir rápido, elige una ubicación cerca de ti. Las webs verán el país del servidor, así que elígelo también con cuidado.",
+        "¿Qué VPS recomendáis?",
+        "El que usamos para probar PostQPN: VenoCloud en Fráncfort, con el código POSTQPN aplicado automáticamente (un 23 % menos al mes y un 42 % menos al año). <a href=\"https://venocloud.com/hub/o/nvwngp4rfm/postqpnlite/POSTQPN\" rel=\"sponsored noopener\" target=\"_blank\"><b>PostQPN Lite</b></a>: 1 vCPU, 1 GB de RAM, 20 GB de disco, 4,9 TB de tráfico, 10 Gbps, por 2,99 $ al mes o 27 $ al año. <a href=\"https://venocloud.com/hub/o/94andvh9uz/postqpnplus/POSTQPN\" rel=\"sponsored noopener\" target=\"_blank\"><b>PostQPN Plus</b></a>: 2 vCPU, 2 GB de RAM, 40 GB de disco, por 4,99 $ al mes o 45 $ al año. Lite sobra para una VPN personal. Son enlaces de afiliado: apoyan a PostQPN sin coste extra para ti. Cualquier otro proveedor con IPv4 pública y Ubuntu o Debian también sirve; para ir rápido, elige una ubicación cerca de ti.",
       ],
       [
         "¿De qué protege lo «post-cuántico»?",

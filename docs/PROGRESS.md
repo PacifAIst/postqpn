@@ -1213,3 +1213,15 @@ Implementation-level choices:
   three days. Tests: `TestTaskXML` (well formed, escaped, settings),
   `TestAutostartTask` (administrator CI runners: a real task is created,
   read back and deleted). On the owner's PC: restart, then turn it on.
+- **2026-12-16, website: tested VPS offer; Linux first in step 1** (owner).
+  Step 1's tabs are Linux, Windows, macOS, and Linux stays selected for
+  everyone (that tab set is excluded from the system detection). The setup
+  intro says "from $2.99 a month with our special offer on the tested
+  VenoCloud VPS": hover, keyboard focus or a tap opens a small white card
+  with both plans (specs and prices read from VenoCloud's order pages on
+  2026-12-16: PostQPN Lite 1 vCPU, 1 GB, 20 GB, 4.9 TB, 10 Gbps, IPv4 +
+  IPv6, Frankfurt, $2.99/month or $27/year; PostQPN Plus 2 vCPU, 2 GB,
+  40 GB, $4.99/month or $45/year; code POSTQPN applied by the links), the
+  affiliate links behind the plan names (`rel="sponsored"`) and an
+  affiliate notice. FAQ "Which VPS do you recommend?" with the same, in all
+  three languages; links in `website/src/site.mjs` (`VENO`).

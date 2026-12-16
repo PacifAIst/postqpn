@@ -43,6 +43,7 @@ function initTabs() {
         }
       });
     });
+    if (box.dataset.fixed !== undefined) continue; // this set keeps its first tab
     const mine = tabs.find((t) => t.dataset.os === os);
     if (mine) select(mine, false);
   }

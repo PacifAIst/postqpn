@@ -9,6 +9,13 @@ export const EMAIL = "hello@pacifaist.com";
 export const ARXIV = "https://arxiv.org/abs/2612.18453";
 export const IPLEAK = "https://ipleak.net/";
 
+// The VPS we test PostQPN on: VenoCloud's PostQPN plans, with the discount
+// code POSTQPN in the links (affiliate links: owner, 2026-12-16).
+export const VENO = {
+  lite: "https://venocloud.com/hub/o/nvwngp4rfm/postqpnlite/POSTQPN",
+  plus: "https://venocloud.com/hub/o/94andvh9uz/postqpnplus/POSTQPN",
+};
+
 // The video. Temporary (owner, 2026-12-15): replace the id when the
 // PostQPN video is online.
 export const YOUTUBE_ID = "g7PNS3nt2VI";

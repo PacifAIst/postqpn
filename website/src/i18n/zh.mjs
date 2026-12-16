@@ -89,7 +89,7 @@ export default {
   setup: {
     h2: "三步完成部署",
     intro:
-      "你需要一台有公网 IPv4 地址和 root 权限的 Linux 服务器。小型 VPS 就够用（1 个 vCPU、512 MB 内存、Ubuntu 或 Debian），每月约 4 欧元起。第一步还需要一台电脑。",
+      "你需要一台有公网 IPv4 地址和 root 权限的 Linux 服务器。小型 VPS 就够用（1 个 vCPU、512 MB 内存、Ubuntu 或 Debian）：通过我们在{offer}上的特别优惠，<b>每月仅需 2.99 美元起</b>——这正是我们测试 PostQPN 所用的服务器。第一步还需要一台电脑。",
     copy: "复制",
     copied: "已复制",
     copyLabel: "复制这一行",
@@ -125,6 +125,17 @@ export default {
       h3: "检查是否生效",
       p: "连接 PostQPN 后，网站看到的应该是你的服务器，而不是你。本检测会询问我们的服务器你的浏览器从外部看起来是什么样子，并询问你的浏览器 WebRTC 会暴露哪些地址。",
     },
+  },
+
+  offer: {
+    trigger: "经过测试的 VenoCloud VPS",
+    title: "已用 PostQPN 测试，位于法兰克福（在西班牙境外，西甲封锁影响不到）",
+    liteSpec: "1 个 vCPU、1 GB 内存、20 GB 硬盘、4.9 TB 流量、10 Gbps、IPv4 + IPv6",
+    litePrice: "每月 2.99 美元，或每年 27 美元",
+    plusSpec: "2 个 vCPU、2 GB 内存、40 GB 硬盘、4.9 TB 流量、10 Gbps、IPv4 + IPv6",
+    plusPrice: "每月 4.99 美元，或每年 45 美元",
+    note: "优惠码 POSTQPN 会自动生效：月付减 23%，年付减 42%。",
+    disclosure: "推广链接：你无需多付任何费用，就能支持 PostQPN。",
   },
 
   pcs: {
@@ -176,8 +187,8 @@ export default {
         "一台 Linux 服务器（VPS 或独立服务器），运行带 systemd 的 Ubuntu 或 Debian，有公网 IPv4 地址，可以通过 SSH 以 root 登录，并允许 UDP。1 个 vCPU、512 MB 内存和 1 Gbps 端口就够了；个人使用每月 1 TB 或更少的流量绰绰有余。部署那一步需要一台 Windows、macOS 或 Linux 电脑。手机：Android 8 或更高版本。",
       ],
       [
-        "我该租哪家的 VPS？",
-        "任何提供公网 IPv4 地址和 Ubuntu 或 Debian 的服务商都可以。为了速度，选一个离你近的机房。网站会看到服务器所在的国家，所以也请慎重选择。",
+        "你们推荐哪家 VPS？",
+        "我们测试 PostQPN 所用的：位于法兰克福的 VenoCloud，优惠码 POSTQPN 自动生效（月付减 23%，年付减 42%）。<a href=\"https://venocloud.com/hub/o/nvwngp4rfm/postqpnlite/POSTQPN\" rel=\"sponsored noopener\" target=\"_blank\"><b>PostQPN Lite</b></a>：1 个 vCPU、1 GB 内存、20 GB 硬盘、4.9 TB 流量、10 Gbps，每月 2.99 美元或每年 27 美元。<a href=\"https://venocloud.com/hub/o/94andvh9uz/postqpnplus/POSTQPN\" rel=\"sponsored noopener\" target=\"_blank\"><b>PostQPN Plus</b></a>：2 个 vCPU、2 GB 内存、40 GB 硬盘，每月 4.99 美元或每年 45 美元。个人 VPN 用 Lite 就绰绰有余。这些是推广链接：你无需多付任何费用，就能支持 PostQPN。其他任何提供公网 IPv4 和 Ubuntu 或 Debian 的服务商也可以；为了速度，请选离你近的机房。",
       ],
       [
         "“后量子”到底防的是什么？",

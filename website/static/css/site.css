@@ -206,6 +206,19 @@ p { margin: 0 0 1em; max-width: 68ch; }
 [role="tab"][aria-selected="true"] { background: var(--navy-hi); color: var(--foam); box-shadow: inset 0 -3px 0 var(--teal); }
 [role="tabpanel"] > p:last-child { margin-bottom: 0; }
 .hint { font-size: var(--step--1); color: var(--mist); margin: 0 0 0.4rem; }
+/* The tested-VPS card: hover, keyboard focus or a tap. */
+.offer { position: relative; display: inline-block; }
+.offer-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--teal); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 0.2em; }
+.offer-pop { position: absolute; left: 0; top: 100%; z-index: 7; padding-top: 0.5rem; opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity 0.15s, transform 0.15s, visibility 0.15s; }
+.offer:hover .offer-pop, .offer:focus-within .offer-pop { opacity: 1; visibility: visible; transform: none; }
+.offer-card { display: grid; gap: 0.5rem; width: min(21rem, 84vw); padding: 0.9rem 1rem; border-radius: 12px; background: #fff; color: #0a2333; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45); font-size: 0.85rem; line-height: 1.4; }
+.offer-title { font-weight: 700; color: #136a62; }
+.plan { display: grid; gap: 0.1rem; padding: 0.55rem 0.7rem; border-radius: 8px; background: #eef7f7; color: #0a2333; text-decoration: none; }
+.plan:hover, .plan:focus-visible { background: #d9f2ef; color: #0a2333; }
+.plan b { font-size: 0.95rem; }
+.plan-price { font-weight: 700; color: #0b5c55; }
+.offer-note { color: #2c4a57; }
+.offer-disc { color: #5a7480; font-size: 0.78rem; }
 .mini { margin: 0.6rem 0 0; padding-left: 1.3rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.7rem; }
 .mini li { padding-left: 0.3rem; min-width: 0; overflow-wrap: anywhere; }
 .cli-note { margin-top: 1rem; }
