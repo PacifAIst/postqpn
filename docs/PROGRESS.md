@@ -1199,3 +1199,17 @@ Implementation-level choices:
   kill-switch, golang, android, windows; the owner had set the homepage and
   four topics). Google Search Console and Bing Webmaster Tools: owner, with
   the Claude app (a DNS TXT record in Cloudflare).
+- **2026-12-16, tray: "Start with Windows" could not be switched on**
+  (owner). On the owner's PC the Task Scheduler service ("Schedule") is
+  stopped (start type automatic), so `schtasks` failed ("La dirección de
+  red no es válida", RPC_S_INVALID_NET_ADDR) and the switch flipped back at
+  once, with a garbled error in the status card. Fix: the app checks the
+  service first and says so plainly (one line in the card, the reason in
+  Details and in a Windows notification); schtasks output is decoded from
+  the OEM code page; and the task is now registered from an XML definition
+  (user's own token, highest privileges, no stored password, starts on
+  battery, no three-day limit, one instance) instead of schtasks' short
+  options, whose defaults skip laptops on battery and stop the app after
+  three days. Tests: `TestTaskXML` (well formed, escaped, settings),
+  `TestAutostartTask` (administrator CI runners: a real task is created,
+  read back and deleted). On the owner's PC: restart, then turn it on.

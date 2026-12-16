@@ -55,7 +55,10 @@ panel appears without sliding.
   hotel or airport login page cannot open: turn the switch off for that.
 - **Start with Windows**: PostQPN starts when you sign in (a scheduled
   task with administrator rights, so no prompt each time) and connects to
-  the remembered server without opening the panel. Together with the kill
+  the remembered server without opening the panel. It also starts on a
+  laptop running on battery. It needs Windows' *Task Scheduler* service (it
+  always runs on a normal Windows); if that service is stopped, the switch
+  goes back and a notification says so: restart the PC and try again. Together with the kill
   switch, the PC is never online without the VPN after sign-in.
 - Below: the speed and the data used today and this month. **Show
   details** opens the same lines the command line prints.

@@ -259,8 +259,22 @@ func (a *app) build() error {
 	})
 	a.startToggle = newToggle(a, "Start with Windows", "Connect at sign-in, stay connected", autostartEnabled(), func(on bool) {
 		if err := setAutostart(on); err != nil {
+			// The switch goes back; the card says so in one line, the
+			// details and a notification give the reason.
 			a.startToggle.set(!on)
-			a.detail.SetText("Could not change the start with Windows: " + err.Error())
+			what := "on"
+			if !on {
+				what = "off"
+			}
+			a.detail.SetText("Start with Windows could not be turned " + what + ".")
+			reason := err.Error()
+			if reason != "" {
+				reason = strings.ToUpper(reason[:1]) + reason[1:]
+			}
+			a.log.AppendText("✖ Start with Windows: " + reason + "\r\n")
+			if a.ni != nil {
+				_ = a.ni.ShowWarning("Start with Windows", reason)
+			}
 		}
 	})
 	unhover := func(x, y int, b walk.MouseButton) { a.hoverOn(nil) }
