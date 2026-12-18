@@ -37,6 +37,6 @@ Builds:
     ndk: 27.3.13750724
 
 AutoUpdateMode: None
-UpdateCheckMode: Tags
+UpdateCheckMode: None
 CurrentVersion: 0.1.1
 CurrentVersionCode: 169

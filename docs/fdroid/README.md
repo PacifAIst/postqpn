@@ -19,6 +19,12 @@ round): switching means uninstalling first.
 
 Anti-feature: NonFreeNet (public STUN servers while pairing).
 
+Updates are not detected automatically (`UpdateCheckMode: None`): the
+version code is the commit count at the tag, computed at build time, so
+F-Droid cannot read it from the source. Each release is a small merge
+request to fdroiddata. The file must use LF line endings (F-Droid's checks
+reject CRLF, which a browser editor on Windows can produce).
+
 For the next release: add a build block with the new tag, `versionName`
 (the `VERSION` file) and `versionCode` (`git rev-list --count <tag>`), and
 a `fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
