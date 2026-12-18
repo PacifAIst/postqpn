@@ -1,7 +1,7 @@
 AntiFeatures:
   NonFreeNet:
-    en-US: While pairing, it asks public STUN servers (Google, Cloudflare) for the device's own public address. Nothing else is sent to them.
-
+    en-US: While pairing, it asks public STUN servers (Google, Cloudflare) for the
+      device's own public address. Nothing else is sent to them.
 Categories:
   - Connectivity
   - Security
@@ -12,7 +12,8 @@ WebSite: https://postqpn.com
 SourceCode: https://github.com/PacifAIst/postqpn
 IssueTracker: https://github.com/PacifAIst/postqpn/issues
 Changelog: https://github.com/PacifAIst/postqpn/blob/HEAD/CHANGELOG.md
-Donate: https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/
+Donate: 
+  https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/
 
 AutoName: PostQPN
 
@@ -27,7 +28,8 @@ Builds:
       - apt-get update
       - apt-get install -y zip unzip
       - curl -Lo /tmp/go.tgz https://go.dev/dl/go1.27.5.linux-amd64.tar.gz
-      - echo '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  /tmp/go.tgz' | sha256sum -c -
+      - echo '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  /tmp/go.tgz'
+        | sha256sum -c -
       - tar -C /opt -xzf /tmp/go.tgz
     output: android/build/postqpn-android-unsigned.apk
     prebuild: sdkmanager 'platforms;android-36' 'build-tools;36.1.0'
