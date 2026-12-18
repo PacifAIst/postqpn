@@ -1273,3 +1273,13 @@ Implementation-level choices:
   `ci` was still queued. Next: the fdroiddata merge request (owner, with the
   Claude app); when F-Droid lists the app, set `FDROID_URL` in
   `website/src/site.mjs`.
+- **2026-12-18, F-Droid merge request green.**
+  https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62934 (fork
+  PacifAIst/fdroiddata, branch org.pacifaist.postqpn): pipeline #3219715556
+  passed (F-Droid's server builds the app from tag v0.1.1; rewritemeta,
+  lint, checkupdates, schema all pass). Lessons: GitLab's "Edit single
+  file" page saves CRLF (the browser form), so use the Web IDE with "LF";
+  `docs/fdroid/org.pacifaist.postqpn.yml` is now byte-identical to what
+  `fdroid rewritemeta` writes; `UpdateCheckMode: None` (the version code is
+  the commit count, not readable from the source). Waiting for an F-Droid
+  reviewer; then set `FDROID_URL` on the website.
