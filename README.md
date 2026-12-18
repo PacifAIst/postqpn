@@ -180,7 +180,8 @@ secret into every WireGuard session key, refreshing it about every two
 minutes.
 
 Details: [architecture](docs/ARCHITECTURE.md) · [protocol](docs/PROTOCOL.md) ·
-[threat model](docs/THREAT_MODEL.md) · [dependencies](docs/DEPENDENCIES.md).
+[threat model](docs/THREAT_MODEL.md) · [dependencies](docs/DEPENDENCIES.md) ·
+[every claim checked against the code](docs/CLAIMS.md).
 
 ## What PostQPN is not
 

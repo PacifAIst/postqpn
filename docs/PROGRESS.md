@@ -1234,3 +1234,13 @@ Implementation-level choices:
   security job had run on 2026-12-17, it pushed the badge branch), so the
   newest commit had none. A manual security run and this push put them
   back. Keep at least the newest run of each workflow.
+- **2026-12-18, Cejel score (2.8/4, conditional): the two gaps we can
+  close.** Cejel marked Dependencies (no dependency automation) and
+  "documentation claims against the code" (no record) as warnings, and
+  pull-request history (commits pushed straight to main). Added
+  `.github/dependabot.yml` (Go modules and Actions, weekly, grouped, a
+  14-day cooldown that keeps the two-week rule; pull requests are merged
+  by hand after CI) and `docs/CLAIMS.md` (each README and website claim
+  with the code and the test or CI job that backs it), linked from the
+  README. Pull-request history only improves if changes go through pull
+  requests: owner's choice.

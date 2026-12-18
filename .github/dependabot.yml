@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# Dependabot: weekly update pull requests for the Go modules and the pinned
+# GitHub Actions. The cooldown keeps the project's two-week rule
+# (docs/DEPENDENCIES.md): a version is proposed only once it is at least 14
+# days old. Security updates are not delayed by it. Every pull request runs
+# the full CI before it is merged by hand.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    groups:
+      go-modules:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
