@@ -9,6 +9,10 @@ export const EMAIL = "hello@pacifaist.com";
 export const ARXIV = "https://arxiv.org/abs/2612.18453";
 export const IPLEAK = "https://ipleak.net/";
 
+// F-Droid: "" while the submission is in review (the site shows "coming
+// soon"); then https://f-droid.org/packages/org.pacifaist.postqpn/
+export const FDROID_URL = "";
+
 // The VPS we test PostQPN on: VenoCloud's PostQPN plans, with the discount
 // code POSTQPN in the links (affiliate links: owner, 2026-12-16).
 export const VENO = {

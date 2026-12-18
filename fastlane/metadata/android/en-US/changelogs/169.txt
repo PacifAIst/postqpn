@@ -1,0 +1,1 @@
+First release on F-Droid. Your own post-quantum VPN: WireGuard with an X-Wing key renewed about every two minutes, to a server you host. Pair once with an invite, then connect with one tap; kill switch and Always-on VPN support. Free, open source, no account, no tracking.

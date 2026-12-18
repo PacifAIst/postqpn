@@ -1,0 +1,43 @@
+Categories:
+  - Connectivity
+  - Security
+License: MIT
+AuthorName: PacifAIst
+AuthorEmail: hello@pacifaist.com
+WebSite: https://postqpn.com
+SourceCode: https://github.com/PacifAIst/postqpn
+IssueTracker: https://github.com/PacifAIst/postqpn/issues
+Changelog: https://github.com/PacifAIst/postqpn/blob/HEAD/CHANGELOG.md
+Donate: https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/
+
+AutoName: PostQPN
+
+RepoType: git
+Repo: https://github.com/PacifAIst/postqpn.git
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: While pairing, it asks public STUN servers (Google, Cloudflare) for the device's own public address. Nothing else is sent to them.
+
+Builds:
+  - versionName: 0.1.1
+    versionCode: 169
+    commit: v0.1.1
+    sudo:
+      - apt-get update
+      - apt-get install -y zip unzip
+      - curl -Lo /tmp/go.tgz https://go.dev/dl/go1.27.5.linux-amd64.tar.gz
+      - echo '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  /tmp/go.tgz'
+        | sha256sum -c -
+      - tar -C /opt -xzf /tmp/go.tgz
+    output: android/build/postqpn-android-unsigned.apk
+    prebuild: sdkmanager 'platforms;android-36' 'build-tools;36.1.0'
+    build:
+      - export PATH=/opt/go/bin:$PATH GOTOOLCHAIN=local ANDROID_NDK_HOME=$$NDK$$
+      - FDROID=1 bash android/build.sh
+    ndk: 27.3.13750724
+
+AutoUpdateMode: None
+UpdateCheckMode: Tags
+CurrentVersion: 0.1.1
+CurrentVersionCode: 169

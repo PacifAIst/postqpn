@@ -2,7 +2,7 @@
 //
 // The pages, as functions of a language's strings (src/i18n/*.mjs).
 
-import { ARXIV, DL, DONATE, EMAIL, IPLEAK, REPO, SHOW_VIDEO, SITE, VENO, YOUTUBE_ID } from "./site.mjs";
+import { ARXIV, DL, DONATE, EMAIL, FDROID_URL, IPLEAK, REPO, SHOW_VIDEO, SITE, VENO, YOUTUBE_ID } from "./site.mjs";
 
 // fill replaces {name} placeholders in a translated string.
 const vars = { email: EMAIL, desktop: DL.desktop, apkAll: DL.apkAll };
@@ -238,7 +238,7 @@ export function home(t, ctx) {
     [
       "android",
       "Android",
-      `<p>${s.s2.android}</p><p><a class="btn btn-primary" href="${DL.apk}">${icon.download}<span>${s.s2.apk}</span></a></p><p class="small">${fill(s.s2.apkNote)}</p>${cmd(t, "ssh root@YOUR-SERVER", "$")}${cmd(t, "sudo postqpn invite --text --foreground --offer-exit --remember", "#")}<p>${s.s2.android2}</p>`,
+      `<p>${s.s2.android}</p><p class="store-row"><a class="btn btn-primary" href="${DL.apk}">${icon.download}<span>${s.s2.apk}</span></a>${FDROID_URL ? `<a class="btn btn-ghost" href="${FDROID_URL}" rel="noopener">${s.s2.fdroid}</a>` : `<span class="btn btn-ghost btn-soon" aria-disabled="true">${s.s2.fdroidSoon}</span>`}</p><p class="small">${fill(s.s2.apkNote)}</p>${cmd(t, "ssh root@YOUR-SERVER", "$")}${cmd(t, "sudo postqpn invite --text --foreground --offer-exit --remember", "#")}<p>${s.s2.android2}</p>`,
     ],
     ["macos", "macOS", `<p>${s.s2.unix}</p>${cmd(t, "bash run.sh", "$")}`],
     ["linux", "Linux", `<p>${s.s2.unix}</p>${cmd(t, "bash run.sh", "$")}`],

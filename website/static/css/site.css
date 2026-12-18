@@ -115,6 +115,9 @@ p { margin: 0 0 1em; max-width: 68ch; }
 .btn-ghost:hover { color: var(--foam); box-shadow: inset 0 0 0 1.5px var(--teal); }
 .btn-big { min-height: 56px; padding-inline: 1.7rem; font-size: 1.0625rem; }
 .btn[disabled] { opacity: 0.6; cursor: progress; }
+.btn-soon { opacity: 0.65; cursor: default; }
+.btn-soon:hover { box-shadow: inset 0 0 0 1.5px var(--line); }
+.store-row { display: flex; flex-wrap: wrap; gap: 0.7rem; }
 
 /* ---- hero */
 

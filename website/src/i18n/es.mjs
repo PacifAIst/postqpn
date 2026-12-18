@@ -116,6 +116,8 @@ export default {
         "Las versiones de prueba aún no están firmadas, así que SmartScreen no las conoce. Pulsa <b>Más información</b> y luego <b>Ejecutar de todas formas</b>. Para comprobar que el archivo es nuestro, compáralo con el archivo <code>SHA256SUMS</code> de la descarga (<code>run.bat</code> lo comprueba por ti).",
       android:
         "Instala la app (Android 8 o posterior) y crea una invitación en tu servidor: entra con PuTTY o <code>ssh</code> y ejecuta la segunda línea.",
+      fdroid: "Disponible en F-Droid",
+      fdroidSoon: "F-Droid: muy pronto",
       apk: "Descargar la app (APK)",
       apkNote: "Para móviles antiguos de 32 bits y emuladores: <a href=\"{apkAll}\">el APK universal</a>.",
       android2:

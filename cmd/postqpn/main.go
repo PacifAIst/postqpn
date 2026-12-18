@@ -27,7 +27,7 @@ import (
 )
 
 // version is overwritten at release time with -ldflags "-X main.version=...".
-var version = "0.1.0-dev"
+var version = "0.1.1-dev"
 
 // testBuild is set to "no-tunnel" with -ldflags "-X main.testBuild=no-tunnel"
 // for the owner's pairing test binaries (scripts/dist.sh, dist/phase2): they

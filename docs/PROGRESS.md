@@ -1252,3 +1252,17 @@ Implementation-level choices:
   3`; the GitHub release holds the downloads) and the repository keeps
   runs and logs for 90 days again (set through the API), so the badges
   keep their results and storage stays low.
+- **2026-12-18, F-Droid and release 0.1.1 prepared** (owner: "do all
+  yourself"). IzzyOnDroid is ruled out: its inclusion policy rejects apps
+  whose code was written fully or partly with generative AI, and this
+  project says so openly in its commits. Official F-Droid has no such rule.
+  Added: the `VERSION` file (0.1.1; the Android build and the desktop
+  workflow read it), `FDROID=1 bash android/build.sh` (unsigned APK named
+  after VERSION, no App Bundle: bundletool is a prebuilt jar F-Droid would
+  reject), a CI step that builds and checks it, `fastlane/metadata/android/`
+  (texts, icon, feature graphic, screenshots, changelogs in English, Spanish
+  and Chinese), and `docs/fdroid/` (the recipe for fdroiddata, versionCode
+  169 = this commit, anti-feature NonFreeNet for the STUN servers). The
+  website's Android tab has an F-Droid button ("coming soon" until
+  `FDROID_URL` is set). The merge request to fdroiddata needs a GitLab
+  account: the owner, with the Claude app.

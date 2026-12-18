@@ -27,6 +27,15 @@ PLATFORM=$(ls -d "$SDK"/platforms/android-* | grep -E '/android-[0-9]+$' | sort 
 JAR=$PLATFORM/android.jar
 MOBILE=$(cd "$ROOT" && go list -m -f '{{.Version}}' golang.org/x/mobile) # the version pinned in go.mod
 VERSION=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)
+# The release number (VERSION at the repository root); test builds add the commit.
+RELEASE=$(tr -d '[:space:]' < "$ROOT/VERSION")
+VERSION_NAME="$RELEASE-$VERSION"
+# FDROID=1: the build F-Droid runs from a release tag (docs/fdroid/): the
+# version name is the release alone, the APK is left unsigned (F-Droid signs
+# it), and there is no App Bundle (it would download bundletool, a prebuilt
+# binary). Output: android/build/postqpn-android-unsigned.apk.
+FDROID=${FDROID:-0}
+[ "$FDROID" = 1 ] && VERSION_NAME="$RELEASE"
 MIN_API=26
 TARGET_API=36 # Google Play requires 36 for new apps and updates since 2026-08-31
 # Rises with every commit, as Google Play requires of each upload.
@@ -45,7 +54,7 @@ gomobile init
 # arm64 and arm for phones; amd64 (x86-64) for emulators, where the app is tested.
 (cd "$ROOT" && gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi $MIN_API \
   -javapkg org.pacifaist.postqpn -trimpath \
-  -ldflags "-s -w -X github.com/PacifAIst/postqpn/mobile.version=0.1.0-android+$VERSION" \
+  -ldflags "-s -w -X github.com/PacifAIst/postqpn/mobile.version=$RELEASE-android+$VERSION" \
   -o "$OUT/postqpn.aar" ./mobile)
 (cd "$OUT/aar" && unzip -q ../postqpn.aar)
 
@@ -53,7 +62,7 @@ gomobile init
 "$BT/aapt2" compile --dir "$ROOT/android/res" -o "$OUT/res/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" --java "$OUT/gen" \
   --min-sdk-version $MIN_API --target-sdk-version $TARGET_API \
-  --version-code "$VERSION_CODE" --version-name "0.1.0-$VERSION" \
+  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   -o "$OUT/apk/unaligned.apk" "$OUT/res/res.zip"
 
 # 4. The screen (Java), against android.jar and the core's Java classes.
@@ -78,6 +87,13 @@ cp -r "$OUT/aar/jni/arm64-v8a" "$OUT/apk/stage-arm64/lib/"
 (cd "$OUT/apk/stage-arm64" && zip -q -r "$OUT/apk/unaligned-arm64.apk" lib)
 "$BT/zipalign" -f -p 4 "$OUT/apk/unaligned.apk" "$OUT/apk/aligned.apk"
 "$BT/zipalign" -f -p 4 "$OUT/apk/unaligned-arm64.apk" "$OUT/apk/aligned-arm64.apk"
+
+if [ "$FDROID" = 1 ]; then
+  cp "$OUT/apk/aligned.apk" "$OUT/postqpn-android-unsigned.apk"
+  echo "F-Droid build: unsigned APK, version $VERSION_NAME ($VERSION_CODE)"
+  ls -l "$OUT/postqpn-android-unsigned.apk"
+  exit 0
+fi
 
 # 7. Sign. With the fixed test key (ANDROID_TEST_KEYSTORE_B64 and
 # ANDROID_TEST_KEYSTORE_PASS, GitHub secrets in CI) every build installs over
@@ -118,7 +134,7 @@ echo "$BUNDLETOOL_SHA256  $OUT/bin/bundletool.jar" | sha256sum -c - >/dev/null
 mkdir -p "$OUT/aab/module/manifest" "$OUT/aab/module/dex"
 "$BT/aapt2" link --proto-format -I "$JAR" --manifest "$ROOT/android/AndroidManifest.xml" \
   --min-sdk-version $MIN_API --target-sdk-version $TARGET_API \
-  --version-code "$VERSION_CODE" --version-name "0.1.0-$VERSION" \
+  --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
   -o "$OUT/aab/proto.zip" "$OUT/res/res.zip"
 (cd "$OUT/aab/module" && unzip -q ../proto.zip && mv AndroidManifest.xml manifest/)
 cp "$OUT/dex/classes.dex" "$OUT/aab/module/dex/"

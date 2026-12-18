@@ -1,0 +1,19 @@
+PostQPN 把你的手机连接到你自己的服务器（你租用的 VPS），并通过它发送你的网络流量，由后量子密码学保护。
+
+为什么需要后量子？今天被录下的加密流量，几年后可能被量子计算机解密（“先收集，后解密”）。PostQPN 运行 WireGuard，并用 X-Wing（ML-KEM-768 + X25519）密钥交换为其提供密钥，大约每两分钟更新一次，让录下的内容始终无法读取。
+
+• 你的服务器，你的密钥：没有 VPN 公司，无需账号，不向我们发送任何数据
+• 用服务器生成的邀请码配对一次，之后一键连接
+• 断网保护（Kill switch）：VPN 重连期间，任何流量都不会绕过隧道离开手机
+• 始终开启的 VPN：每次重启后 Android 可自动启动 PostQPN
+• 安全码：配对时两个屏幕显示相同的六位数字
+• 实时速度，以及今天和本月的流量
+• 免费开源（MIT 许可证）。无广告、无跟踪、不收集数据
+
+你需要：一台有公网 IPv4 地址的 Linux 服务器（VPS）。免费的 PostQPN Windows、macOS 或 Linux 版本只需双击即可完成部署。详细步骤：https://postqpn.com/zh/
+
+PostQPN 如何使用 VPN 权限：它仅使用 Android 的 VpnService 创建从本设备到你所部署服务器的加密隧道，并在你连接时通过该隧道发送流量。它不会检查、修改、重定向或出售你的流量，也不会向开发者发送任何数据。
+
+应用界面为英文。PostQPN 处于实验阶段，未经独立安全审计。每次改动都会经过 CodeQL 和 Semgrep 扫描。源代码：https://github.com/PacifAIst/postqpn 。白皮书：https://arxiv.org/abs/2612.18453
+
+PostQPN 基于 WireGuard® 构建。“WireGuard”是 Jason A. Donenfeld 的注册商标；PostQPN 与 WireGuard 项目没有关联。

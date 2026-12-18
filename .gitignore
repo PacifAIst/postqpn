@@ -5,6 +5,7 @@
 /natbin/
 /natlab-out/
 /android/build/
+/android/build-fdroid/
 *.apk
 *.aar
 *.keystore

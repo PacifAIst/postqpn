@@ -1,0 +1,19 @@
+PostQPN conecta tu móvil a tu propio servidor (un VPS que alquilas) y envía tu tráfico de internet a través de él, protegido con criptografía post-cuántica.
+
+¿Por qué post-cuántica? El tráfico cifrado que se graba hoy podría descifrarse dentro de unos años con un ordenador cuántico («guardar ahora, descifrar después»). PostQPN usa WireGuard y le da una clave de un intercambio X-Wing (ML-KEM-768 + X25519) que renueva cada dos minutos, más o menos, para que lo grabado siga siendo ilegible.
+
+• Tu servidor, tus claves: sin empresa de VPN, sin cuenta, nada se nos envía
+• Empareja una vez con una invitación de tu servidor y conecta con un toque
+• Kill switch: mientras la VPN se reconecta, nada sale de tu móvil fuera del túnel
+• VPN siempre activada: Android puede arrancar PostQPN solo tras cada reinicio
+• Número de seguridad: las dos pantallas muestran los mismos seis dígitos al emparejar
+• Velocidad y datos usados hoy y este mes
+• Gratis y de código abierto (licencia MIT). Sin anuncios, sin rastreo, sin recogida de datos
+
+Qué necesitas: un servidor Linux (VPS) con una dirección IPv4 pública. La descarga gratuita de PostQPN para Windows, macOS o Linux lo instala con un doble clic. Paso a paso: https://postqpn.com/es/
+
+Cómo usa PostQPN el permiso de VPN: usa VpnService de Android solo para crear un túnel cifrado desde este dispositivo hasta el servidor que instalas, y para enviar tu tráfico por ese túnel mientras estás conectado. No inspecciona, cambia, redirige ni vende tu tráfico, y no envía nada a sus desarrolladores.
+
+La app está en inglés. PostQPN es experimental y no ha pasado una auditoría de seguridad independiente. Cada cambio se analiza con CodeQL y Semgrep. Código fuente: https://github.com/PacifAIst/postqpn. Artículo técnico: https://arxiv.org/abs/2612.18453
+
+PostQPN está construido sobre WireGuard®. «WireGuard» es una marca registrada de Jason A. Donenfeld; PostQPN no está afiliado al proyecto WireGuard.

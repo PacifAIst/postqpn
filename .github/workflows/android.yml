@@ -42,6 +42,17 @@ jobs:
           ANDROID_TEST_KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE_B64 }}
           ANDROID_TEST_KEYSTORE_PASS: ${{ secrets.ANDROID_TEST_KEYSTORE_PASS }}
         run: bash android/build.sh
+      - name: the F-Droid build (docs/fdroid/)
+        # The same script as F-Droid runs: an unsigned APK named after the
+        # VERSION file, and no App Bundle.
+        run: |
+          FDROID=1 OUT="$PWD/android/build-fdroid" bash android/build.sh
+          apk=android/build-fdroid/postqpn-android-unsigned.apk
+          test -f "$apk"
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/aapt2" dump badging "$apk" | head -1
+          "$bt/aapt2" dump badging "$apk" | head -1 | grep -q "versionName='$(tr -d '[:space:]' < VERSION)'"
+          if "$bt/apksigner" verify "$apk" 2>/dev/null; then echo "the F-Droid APK must be unsigned"; exit 1; fi
       - name: publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

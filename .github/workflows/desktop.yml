@@ -46,10 +46,10 @@ jobs:
             exe=postqpn; [ "$goos" = windows ] && exe=postqpn.exe
             mkdir -p "$out/$dir"
             CGO_ENABLED=0 GOOS=$goos GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=0.1.0+$commit" -o "$out/$dir/$exe" ./cmd/postqpn
+              -ldflags "-s -w -X main.version=$(tr -d '[:space:]' < VERSION)+$commit" -o "$out/$dir/$exe" ./cmd/postqpn
             if [ "$goos" = windows ]; then
               CGO_ENABLED=0 GOOS=$goos GOARCH=$arch go build -trimpath \
-                -ldflags "-s -w -H windowsgui -X main.version=0.1.0+$commit" -o "$out/$dir/postqpn-tray.exe" ./cmd/postqpn-tray
+                -ldflags "-s -w -H windowsgui -X main.version=$(tr -d '[:space:]' < VERSION)+$commit" -o "$out/$dir/postqpn-tray.exe" ./cmd/postqpn-tray
               unzip -p wintun.zip "wintun/bin/$arch/wintun.dll" >"$out/$dir/wintun.dll"
               unzip -p wintun.zip wintun/LICENSE.txt >"$out/$dir/wintun-LICENSE.txt"
             fi

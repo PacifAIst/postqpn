@@ -116,6 +116,8 @@ export default {
         "测试版尚未进行代码签名，所以 SmartScreen 不认识它。点击<b>更多信息</b>，然后点击<b>仍要运行</b>。如需确认文件来自我们，请与下载包中的 <code>SHA256SUMS</code> 文件核对（<code>run.bat</code> 会自动核对）。",
       android:
         "安装应用（Android 8 或更高版本），然后在服务器上生成邀请码：用 PuTTY 或 <code>ssh</code> 登录，运行第二行命令。",
+      fdroid: "在 F-Droid 获取",
+      fdroidSoon: "F-Droid：即将上架",
       apk: "下载应用（APK）",
       apkNote: "旧的 32 位手机和模拟器请使用<a href=\"{apkAll}\">通用 APK</a>。",
       android2:

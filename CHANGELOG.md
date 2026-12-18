@@ -5,6 +5,20 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+## 0.1.1 (2026-12-18)
+
+- Windows: **Start with Windows** is registered from a full task definition,
+  so it also starts on a laptop running on battery and is never stopped
+  after three days; when Windows' Task Scheduler service is not running,
+  the panel says so plainly instead of flipping the switch back with a
+  garbled error.
+- Android: available on F-Droid (store texts and screenshots in
+  `fastlane/metadata/android/`; `FDROID=1 bash android/build.sh` builds the
+  unsigned APK F-Droid signs). The version number lives in the `VERSION`
+  file.
+- The Windows-only download `postqpn-windows.zip` (the tray app, the command
+  line and `wintun.dll`).
+
 ## 0.1.0 (2026-12-15)
 
 The first release: an experimental test build, not independently audited.

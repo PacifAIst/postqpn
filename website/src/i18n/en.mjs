@@ -116,6 +116,8 @@ export default {
         "The test builds are not code-signed yet, so SmartScreen does not know them. Click <b>More info</b>, then <b>Run anyway</b>. To be sure the file is ours, compare it with the <code>SHA256SUMS</code> file in the download (<code>run.bat</code> checks it for you).",
       android:
         "Install the app (Android 8 or newer), then make an invite on your server: log in with PuTTY or <code>ssh</code> and run the second line.",
+      fdroid: "Get it on F-Droid",
+      fdroidSoon: "F-Droid: coming soon",
       apk: "Download the app (APK)",
       apkNote: "For older 32-bit phones and emulators: <a href=\"{apkAll}\">the universal APK</a>.",
       android2:

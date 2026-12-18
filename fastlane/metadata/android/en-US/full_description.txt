@@ -1,0 +1,19 @@
+PostQPN connects your phone to your own server (a VPS you rent) and sends your internet traffic through it, protected with post-quantum cryptography.
+
+Why post-quantum? Encrypted traffic recorded today could be decrypted years from now by a quantum computer ("harvest now, decrypt later"). PostQPN runs WireGuard and gives it a key from an X-Wing key exchange (ML-KEM-768 + X25519) that it renews about every two minutes, so a recording stays unreadable.
+
+• Your server, your keys: no VPN company, no account, nothing sent to us
+• Pair once with an invite from your server, then connect with one tap
+• Kill switch: while the VPN reconnects, nothing leaves your phone outside the tunnel
+• Always-on VPN: Android can start PostQPN by itself after every restart
+• Safety number: both screens show the same six digits when you pair
+• Speed, and data used today and this month
+• Free and open source (MIT licence). No ads, no tracking, no data collection
+
+What you need: a Linux server (VPS) with a public IPv4 address. The free PostQPN download for Windows, macOS or Linux sets it up with one double-click. Step by step: https://postqpn.com
+
+How PostQPN uses the VPN permission: it uses Android's VpnService only to create an encrypted tunnel from this device to the server you set up, and to send your traffic through that tunnel while you are connected. It does not inspect, change, redirect or sell your traffic, and it sends nothing to its developers.
+
+PostQPN is experimental and has not had an independent security audit. Every change is scanned with CodeQL and Semgrep. Source code: https://github.com/PacifAIst/postqpn. Whitepaper: https://arxiv.org/abs/2612.18453
+
+PostQPN is built on WireGuard®. "WireGuard" is a registered trademark of Jason A. Donenfeld; PostQPN is not affiliated with the WireGuard project.

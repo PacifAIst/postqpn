@@ -1,0 +1,1 @@
+Primera versión en F-Droid. Tu propia VPN post-cuántica: WireGuard con una clave X-Wing renovada cada dos minutos, hacia un servidor tuyo. Empareja una vez con una invitación y conecta con un toque; kill switch y VPN siempre activada. Gratis, de código abierto, sin cuentas ni rastreo.
