@@ -12,6 +12,9 @@ export const IPLEAK = "https://ipleak.net/";
 // F-Droid: "" while the submission is in review (the site shows "coming
 // soon"); then https://f-droid.org/packages/org.pacifaist.postqpn/
 export const FDROID_URL = "";
+// F-Droid needs 6 months of maintenance (closed 2026-12-18): no badge until
+// we resubmit (about May 2027). true shows the "coming soon" badge again.
+export const SHOW_FDROID = false;
 
 // The VPS we test PostQPN on: VenoCloud's PostQPN plans, with the discount
 // code POSTQPN in the links (affiliate links: owner, 2026-12-16).

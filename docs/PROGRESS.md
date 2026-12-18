@@ -1292,3 +1292,10 @@ Implementation-level choices:
   link in all three languages), replace "F-Droid is coming soon" in the
   README with the link, and tell the forum thread. Each later release needs
   a new build block in fdroiddata (docs/fdroid/README.md).
+- **2026-12-18, F-Droid merge request closed by a reviewer (linsui):** the
+  app must be maintained for more than 6 months, and the merge request
+  template was not followed. Resubmit from about **late May 2027** with the
+  template kept exactly (all boxes answered), from the then-current release
+  (`docs/fdroid/`). The website badge is hidden meanwhile (`SHOW_FDROID =
+  false`) and the README no longer mentions F-Droid. This replaces the
+  F-Droid to-do above.

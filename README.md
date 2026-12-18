@@ -91,7 +91,7 @@ pairing `run.bat` made).
 bash run.sh
 ```
 
-**Android**: F-Droid is coming soon ([submitted](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62934), all checks passed). Meanwhile, install [postqpn-android-arm64.apk](https://github.com/PacifAIst/postqpn/releases/latest/download/postqpn-android-arm64.apk),
+**Android**: install [postqpn-android-arm64.apk](https://github.com/PacifAIst/postqpn/releases/latest/download/postqpn-android-arm64.apk),
 then make an invite on the VPS (log in with PuTTY or `ssh root@YOUR-VPS`):
 
 ```sh
