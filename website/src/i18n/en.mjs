@@ -25,6 +25,7 @@ export default {
   nav: { setup: "Set up", test: "Test", faq: "FAQ", code: "Code" },
   langLabel: "Language",
   donate: "Donate",
+  help: { label: "Deploy help", subject: "PostQPN: help deploying my server" },
   homeLabel: "PostQPN home",
 
   hero: {

@@ -19,6 +19,8 @@ const plain = (s) => fill(s).replace(/<[^>]+>/g, "");
 // ---- icons (inline SVG, decorative unless labelled)
 
 const icon = {
+  mail:
+    '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m4 7.5 8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   heart:
     '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.4 0 5.6 3.4 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z" fill="currentColor"/></svg>',
   copy:
@@ -106,6 +108,7 @@ function header(t, ctx, { onHome }) {
       <a href="${REPO}">${t.nav.code}</a>
     </nav>
     <nav class="langs" aria-label="${t.langLabel}">${langs}</nav>
+    <a class="help" href="mailto:${EMAIL}?subject=${encodeURIComponent(t.help.subject)}" aria-label="${text(t.help.label)}">${icon.mail}<span>${t.help.label}</span></a>
     <a class="donate" href="${DONATE}" rel="noopener">${icon.heart}<span>${t.donate}</span></a>
   </div>
 </header>`;

@@ -93,10 +93,18 @@ p { margin: 0 0 1em; max-width: 68ch; }
 .sections a, .langs a { color: var(--mist); text-decoration: none; font-weight: 600; }
 .sections a:hover, .langs a:hover { color: var(--foam); }
 .langs { margin-left: auto; display: flex; gap: 0.15rem; background: var(--deep); border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem; }
-.langs a { padding: 0.3rem 0.65rem; border-radius: 999px; font-size: var(--step--1); min-width: 2.75rem; text-align: center; }
+.langs a { padding: 0.3rem 0.65rem; border-radius: 999px; font-size: var(--step--1); min-width: 2.75rem; text-align: center; white-space: nowrap; }
 .langs a[aria-current] { background: var(--navy-hi); color: var(--foam); }
 .donate { display: inline-flex; align-items: center; gap: 0.45rem; background: var(--donate); color: #fff; text-decoration: none; font-weight: 700; padding: 0.55rem 1.05rem; border-radius: 999px; min-height: 44px; }
 .donate:hover { background: var(--donate-hi); color: #fff; }
+.help { display: inline-flex; align-items: center; gap: 0.45rem; color: var(--foam); text-decoration: none; font-weight: 700; padding: 0.55rem 1rem; border-radius: 999px; min-height: 44px; box-shadow: inset 0 0 0 1.5px var(--line); white-space: nowrap; }
+.help:hover { color: var(--foam); box-shadow: inset 0 0 0 1.5px var(--teal); }
+.brand .logo { flex: none; }
+/* Narrower screens: the help button keeps only its envelope. */
+@media (max-width: 1100px) {
+  .help { padding-inline: 0.7rem; }
+  .help span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 
 /* ---- buttons */
 
@@ -310,6 +318,7 @@ summary:hover h3 { color: var(--teal-hi); }
   .brand span { display: none; }
   .langs { margin-left: auto; }
   .donate { padding-inline: 0.85rem; }
+  .langs a { white-space: nowrap; min-width: 2.3rem; padding: 0.3rem 0.5rem; }
   .step { padding-left: 3.4rem; }
   .step::before { width: 2.4rem; height: 2.4rem; font-size: 1rem; box-shadow: inset 0 0 0 4px var(--foam); }
   .step::after { left: calc(1.2rem - 3px); top: 2.4rem; }

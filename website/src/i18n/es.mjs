@@ -25,6 +25,7 @@ export default {
   nav: { setup: "Instalar", test: "Comprobar", faq: "FAQ", code: "Código" },
   langLabel: "Idioma",
   donate: "Donar",
+  help: { label: "Ayuda para instalar", subject: "PostQPN: ayuda para instalar mi servidor" },
   homeLabel: "Inicio de PostQPN",
 
   hero: {

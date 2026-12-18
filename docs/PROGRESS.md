@@ -1225,3 +1225,12 @@ Implementation-level choices:
   affiliate links behind the plan names (`rel="sponsored"`) and an
   affiliate notice. FAQ "Which VPS do you recommend?" with the same, in all
   three languages; links in `website/src/site.mjs` (`VENO`).
+- **2026-12-18, header "Deploy help" button; CodeQL/Semgrep badges grey.**
+  A button before Donate opens an e-mail to hello@pacifaist.com with a
+  subject in the page's language ("Deploy help" / "Ayuda para instalar" /
+  "部署协助"; the envelope alone below 1100 px). The CodeQL and Semgrep
+  badges showed "no check runs": every workflow run after 2026-11-29 had
+  been deleted from the history (deleting a run deletes its check runs; the
+  security job had run on 2026-12-17, it pushed the badge branch), so the
+  newest commit had none. A manual security run and this push put them
+  back. Keep at least the newest run of each workflow.

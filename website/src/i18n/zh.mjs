@@ -25,6 +25,7 @@ export default {
   nav: { setup: "部署", test: "检测", faq: "常见问题", code: "源代码" },
   langLabel: "语言",
   donate: "捐赠",
+  help: { label: "部署协助", subject: "PostQPN：部署服务器需要帮助" },
   homeLabel: "PostQPN 首页",
 
   hero: {
