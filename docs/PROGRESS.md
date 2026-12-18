@@ -1266,3 +1266,10 @@ Implementation-level choices:
   website's Android tab has an F-Droid button ("coming soon" until
   `FDROID_URL` is set). The merge request to fdroiddata needs a GitLab
   account: the owner, with the Claude app.
+- **2026-12-18, release v0.1.1 published** (owner: "publish 0.1.1"), tag at
+  a03384d (versionCode 169, the F-Droid recipe's): desktop zip, Windows zip,
+  both APKs re-signed with the fixed key, SHA256SUMS; the latest-download
+  links answer 200. Android, desktop, security and natlab-order were green;
+  `ci` was still queued. Next: the fdroiddata merge request (owner, with the
+  Claude app); when F-Droid lists the app, set `FDROID_URL` in
+  `website/src/site.mjs`.
