@@ -1283,3 +1283,12 @@ Implementation-level choices:
   `fdroid rewritemeta` writes; `UpdateCheckMode: None` (the version code is
   the commit count, not readable from the source). Waiting for an F-Droid
   reviewer; then set `FDROID_URL` on the website.
+- **TODO (open): F-Droid listing.** On the owner's request, check
+  https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62934 (public API:
+  `/api/v4/projects/fdroid%2Ffdroiddata/merge_requests/62934` for state and
+  comments; job logs at `https://gitlab.com/PacifAIst/fdroiddata/-/jobs/ID/raw`).
+  When it is merged and https://f-droid.org/packages/org.pacifaist.postqpn/
+  exists: set `FDROID_URL` in `website/src/site.mjs` (the badge becomes a
+  link in all three languages), replace "F-Droid is coming soon" in the
+  README with the link, and tell the forum thread. Each later release needs
+  a new build block in fdroiddata (docs/fdroid/README.md).
