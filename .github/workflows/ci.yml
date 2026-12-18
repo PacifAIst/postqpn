@@ -390,4 +390,4 @@ jobs:
         with:
           name: natlab-results
           path: natlab-out/
-          retention-days: 90
+          retention-days: 3

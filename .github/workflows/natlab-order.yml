@@ -93,7 +93,7 @@ jobs:
         with:
           name: natlab-order-${{ matrix.name }}
           path: out/
-          retention-days: 90
+          retention-days: 3
 
   # The T1-order mailbox cell, repeated: it must connect every time
   # (5 shards × 4 = 20 runs).
@@ -146,4 +146,4 @@ jobs:
         with:
           name: natlab-order-repeat-${{ matrix.shard }}
           path: out/
-          retention-days: 90
+          retention-days: 3

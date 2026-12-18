@@ -1244,3 +1244,11 @@ Implementation-level choices:
   with the code and the test or CI job that backs it), linked from the
   README. Pull-request history only improves if changes go through pull
   requests: owner's choice.
+- **2026-12-18, why the badges went grey: run retention.** The owner had
+  set the repository's artifact and log retention to 1 day (storage was at
+  95%); GitHub then deletes each run with its check runs after a day, so
+  the CodeQL and Semgrep badges found none on the newest commit. Now the
+  build artifacts expire after 3 days in the workflows (`retention-days:
+  3`; the GitHub release holds the downloads) and the repository keeps
+  runs and logs for 90 days again (set through the API), so the badges
+  keep their results and storage stays low.

@@ -88,4 +88,4 @@ jobs:
         with:
           name: postqpn-desktop
           path: out/postqpn-desktop
-          retention-days: 90
+          retention-days: 3
