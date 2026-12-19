@@ -22,7 +22,7 @@ export default {
   },
 
   skip: "Saltar al contenido",
-  nav: { setup: "Instalar", test: "Comprobar", faq: "FAQ", code: "Código" },
+  nav: { setup: "Instalar", test: "Comprobar fugas", faq: "FAQ", code: "Código en GitHub" },
   langLabel: "Idioma",
   donate: "Donar",
   help: { label: "Ayuda para instalar", subject: "PostQPN: ayuda para instalar mi servidor" },
@@ -67,6 +67,7 @@ export default {
     ],
   },
 
+  film: {"label": "PostQPN en acción", "soundOn": "Activar sonido", "soundOff": "Silenciar", "full": "Pantalla completa"},
   apps: {
     h2: "Un toque, en tu PC y en tu móvil",
     p: "En Windows, el panel sale del reloj, como los del propio sistema. En Android, la app es una sola pantalla. Las dos se conectan a tu servidor recordado con un toque y se reconectan solas si se cae la red.",
@@ -259,7 +260,7 @@ export default {
       ],
       [
         "La comprobación de conexión",
-        "Cuando pulsas <b>Comprobar mi conexión</b>, nuestro servidor lee la dirección desde la que se conecta tu navegador y el lugar y la red aproximados que Cloudflare deduce de ella, y te los devuelve. No se guardan. La parte de WebRTC pregunta al servidor STUN público de Cloudflare (stun.cloudflare.com) la dirección pública de tu navegador, dentro de tu navegador.",
+        "Cuando pulsas <b>Comprobar mi conexión</b>, nuestro servidor lee la dirección desde la que se conecta tu navegador y el lugar y la red aproximados que Cloudflare deduce de ella, y te los devuelve. No se guardan. La parte de WebRTC pregunta al servidor STUN público de Cloudflare (stun.cloudflare.com) la dirección pública de tu navegador, dentro de tu navegador. El lugar que aparece en la cabecera sale de la misma comprobación, hecha al abrir la página; tampoco se guarda.",
       ],
       [
         "El vídeo",

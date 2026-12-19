@@ -22,7 +22,7 @@ export default {
   },
 
   skip: "跳到正文",
-  nav: { setup: "部署", test: "检测", faq: "常见问题", code: "源代码" },
+  nav: { setup: "部署", test: "检测泄漏", faq: "常见问题", code: "GitHub 源代码" },
   langLabel: "语言",
   donate: "捐赠",
   help: { label: "部署协助", subject: "PostQPN：部署服务器需要帮助" },
@@ -67,6 +67,7 @@ export default {
     ],
   },
 
+  film: {"label": "PostQPN 实际演示", "soundOn": "开启声音", "soundOff": "静音", "full": "全屏"},
   apps: {
     h2: "电脑和手机，一键连接",
     p: "在 Windows 上，面板从时钟旁滑出，和系统自带的面板一样。Android 应用只有一个界面。两者都能一键连接到已记住的服务器，网络中断后会自动重连。",
@@ -258,7 +259,7 @@ export default {
       ],
       [
         "连接检测",
-        "当你点击<b>检测我的连接</b>时，我们的服务器读取你的浏览器连接所用的地址，以及 Cloudflare 据此推断的大致位置和网络，并把它们返回给你，不做保存。WebRTC 部分会在你的浏览器中向 Cloudflare 的公共 STUN 服务器（stun.cloudflare.com）查询浏览器的公网地址。",
+        "当你点击<b>检测我的连接</b>时，我们的服务器读取你的浏览器连接所用的地址，以及 Cloudflare 据此推断的大致位置和网络，并把它们返回给你，不做保存。WebRTC 部分会在你的浏览器中向 Cloudflare 的公共 STUN 服务器（stun.cloudflare.com）查询浏览器的公网地址。 页面顶部显示的位置来自同一项检测，在打开页面时进行；同样不做保存。",
       ],
       [
         "视频",

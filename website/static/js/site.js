@@ -236,6 +236,60 @@ function initVideo() {
   io.observe(box);
 }
 
+// ---- the film: loads and plays (muted) when it is on screen; sound and
+// full-screen buttons. With reduced motion it waits for the sound button.
+function initFilm() {
+  const v = document.querySelector("[data-film]");
+  if (!v) return;
+  const box = document.querySelector("[data-film-box]");
+  const snd = document.querySelector("[data-sound]");
+  const load = () => {
+    if (!v.src) v.src = v.dataset.src;
+  };
+  snd.addEventListener("click", () => {
+    load();
+    v.muted = !v.muted;
+    snd.setAttribute("aria-pressed", String(!v.muted));
+    snd.querySelector("span").textContent = v.muted ? snd.dataset.on : snd.dataset.off;
+    v.play().catch(() => {});
+  });
+  document.querySelector("[data-full]").addEventListener("click", () => {
+    load();
+    if (box.requestFullscreen) box.requestFullscreen().catch(() => {});
+    else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+  });
+  if (reduced || !("IntersectionObserver" in window)) return;
+  new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) {
+          load();
+          v.play().catch(() => {});
+        } else if (!v.paused) v.pause();
+      }
+    },
+    { threshold: 0.35 },
+  ).observe(box);
+}
+
+// ---- the visitor's place in the header (the same check as below).
+function initWhere() {
+  const box = document.querySelector("[data-where]");
+  if (!box) return;
+  fetch("/api/ip", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((me) => {
+      if (!me || !me.country) return;
+      let country = me.country;
+      try { country = new Intl.DisplayNames([document.documentElement.lang], { type: "region" }).of(me.country); } catch {}
+      box.querySelector("[data-where-text]").textContent = [me.city, country].filter(Boolean).join(", ");
+      box.hidden = false;
+    })
+    .catch(() => {});
+}
+
+initFilm();
+initWhere();
 initTabs();
 initCopy();
 initPump();

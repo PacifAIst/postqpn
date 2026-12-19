@@ -19,6 +19,14 @@ const plain = (s) => fill(s).replace(/<[^>]+>/g, "");
 // ---- icons (inline SVG, decorative unless labelled)
 
 const icon = {
+  pin:
+    '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5s-7-6.6-7-12a7 7 0 0 1 14 0c0 5.4-7 12-7 12z" fill="currentColor"/><circle cx="12" cy="9.5" r="2.6" fill="#051c2a"/></svg>',
+  drop:
+    '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8s-6.5 7.4-6.5 12a6.5 6.5 0 0 0 13 0c0-4.6-6.5-12-6.5-12z" fill="currentColor"/></svg>',
+  sound:
+    '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  full:
+    '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   mail:
     '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m4 7.5 8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   heart:
@@ -103,9 +111,10 @@ function header(t, ctx, { onHome }) {
     <a class="brand" href="${base}" aria-label="${t.homeLabel}">${logo()}<span>PostQPN</span></a>
     <nav class="sections" aria-label="PostQPN">
       <a href="${anchor("setup")}">${t.nav.setup}</a>
-      <a href="${anchor("test")}">${t.nav.test}</a>
+      <span class="where" data-where hidden>${icon.pin}<span data-where-text></span></span>
+      <a href="${anchor("test")}">${icon.drop}${t.nav.test}</a>
       <a href="${anchor("faq")}">${t.nav.faq}</a>
-      <a href="${REPO}">${t.nav.code}</a>
+      <a href="${REPO}">${icon.github}${t.nav.code}</a>
     </nav>
     <nav class="langs" aria-label="${t.langLabel}">${langs}</nav>
     <a class="help" href="mailto:${EMAIL}?subject=${encodeURIComponent(t.help.subject)}" aria-label="${text(t.help.label)}">${icon.mail}<span>${t.help.label}</span></a>
@@ -345,6 +354,16 @@ export function home(t, ctx) {
         </div>
         <figcaption>${t.pump.note}</figcaption>
       </figure>
+    </div>
+  </div>
+</section>
+
+<section class="film" id="film" aria-label="${text(t.film.label)}">
+  <div class="film-frame" data-film-box>
+    <video data-film muted loop playsinline preload="none" aria-label="${text(t.film.label)}" data-src="/img/video.mp4"></video>
+    <div class="film-controls">
+      <button type="button" class="film-btn" data-sound aria-pressed="false" data-on="${text(t.film.soundOn)}" data-off="${text(t.film.soundOff)}">${icon.sound}<span>${t.film.soundOn}</span></button>
+      <button type="button" class="film-btn" data-full>${icon.full}<span>${t.film.full}</span></button>
     </div>
   </div>
 </section>

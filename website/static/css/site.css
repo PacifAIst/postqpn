@@ -85,11 +85,15 @@ p { margin: 0 0 1em; max-width: 68ch; }
 /* ---- header */
 
 .top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--abyss) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
-.top-row { display: flex; align-items: center; gap: 1.25rem; min-height: 4.25rem; }
+.top-row { display: flex; align-items: center; gap: 1.1rem; min-height: 4.25rem; }
+.top .wrap { width: min(1400px, 100% - 2 * var(--gap)); }
 .brand { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--foam); text-decoration: none; font-family: var(--display); font-weight: 800; font-stretch: 115%; font-size: 1.25rem; }
 .brand:hover { color: var(--foam); }
 .brand .logo { width: 2.1rem; height: 2.1rem; }
-.sections { display: flex; gap: 1.4rem; margin-left: 1.5rem; }
+.sections { display: flex; align-items: center; gap: 1.15rem; margin-left: 1.3rem; white-space: nowrap; }
+.sections a, .where { display: inline-flex; align-items: center; gap: 0.35rem; }
+.where { color: var(--foam); font-weight: 600; }
+.where .i { color: var(--teal); }
 .sections a, .langs a { color: var(--mist); text-decoration: none; font-weight: 600; }
 .sections a:hover, .langs a:hover { color: var(--foam); }
 .langs { margin-left: auto; display: flex; gap: 0.15rem; background: var(--deep); border: 1px solid var(--line); border-radius: 999px; padding: 0.2rem; }
@@ -101,7 +105,10 @@ p { margin: 0 0 1em; max-width: 68ch; }
 .help:hover { color: var(--foam); box-shadow: inset 0 0 0 1.5px var(--teal); }
 .brand .logo { flex: none; }
 /* Narrower screens: the help button keeps only its envelope. */
-@media (max-width: 1100px) {
+@media (max-width: 1320px) {
+  .where { display: none !important; }
+}
+@media (max-width: 1600px) {
   .help { padding-inline: 0.7rem; }
   .help span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
@@ -175,6 +182,16 @@ p { margin: 0 0 1em; max-width: 68ch; }
 .points > div { padding: 1.3rem 0; border-bottom: 1px solid var(--line); }
 .points dt { font-family: var(--display); font-weight: 750; font-stretch: 108%; font-size: 1.2rem; margin-bottom: 0.35rem; }
 .points dd { margin: 0; color: var(--mist); }
+
+/* ---- the film (the PostQPN video, self-hosted) */
+
+.film { padding: 0 0 var(--band); }
+.film-frame { position: relative; width: min(1180px, 100% - 2 * var(--gap)); margin-inline: auto; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }
+.film-frame video { width: 100%; height: 100%; display: block; object-fit: contain; }
+.film-controls { position: absolute; right: 0.9rem; bottom: 0.9rem; display: flex; gap: 0.5rem; }
+.film-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0.4rem 0.9rem; border: 0; border-radius: 999px; background: rgba(5, 28, 42, 0.78); color: var(--foam); font: 700 0.85rem var(--body); cursor: pointer; backdrop-filter: blur(6px); }
+.film-btn:hover { background: var(--navy-hi); }
+.film-btn[aria-pressed="true"] { background: var(--teal); color: var(--teal-ink); }
 
 /* ---- the apps: real screenshots */
 

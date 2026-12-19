@@ -22,7 +22,7 @@ export default {
   },
 
   skip: "Skip to content",
-  nav: { setup: "Set up", test: "Test", faq: "FAQ", code: "Code" },
+  nav: { setup: "Set up", test: "Check for leaks", faq: "FAQ", code: "GitHub Code" },
   langLabel: "Language",
   donate: "Donate",
   help: { label: "Deploy help", subject: "PostQPN: help deploying my server" },
@@ -67,6 +67,7 @@ export default {
     ],
   },
 
+  film: {"label": "PostQPN in action", "soundOn": "Sound on", "soundOff": "Mute", "full": "Full screen"},
   apps: {
     h2: "One tap, on your PC and your phone",
     p: "The Windows panel slides out from the clock, like the system’s own. The Android app is a single screen. Both connect to your remembered server with one tap and reconnect by themselves when the network drops.",
@@ -259,7 +260,7 @@ export default {
       ],
       [
         "The connection check",
-        "When you press <b>Check my connection</b>, our server reads the address your browser connects from and the approximate place and network Cloudflare derives from it, and sends them back to you. They are not stored. The WebRTC part asks Cloudflare’s public STUN server (stun.cloudflare.com) for your browser’s public address, inside your browser.",
+        "When you press <b>Check my connection</b>, our server reads the address your browser connects from and the approximate place and network Cloudflare derives from it, and sends them back to you. They are not stored. The WebRTC part asks Cloudflare’s public STUN server (stun.cloudflare.com) for your browser’s public address, inside your browser. The place shown in the header comes from the same check, made when the page opens; it is not stored either.",
       ],
       [
         "The video",

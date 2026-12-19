@@ -1299,3 +1299,15 @@ Implementation-level choices:
   (`docs/fdroid/`). The website badge is hidden meanwhile (`SHOW_FDROID =
   false`) and the README no longer mentions F-Droid. This replaces the
   F-Droid to-do above.
+- **2026-12-19, website: the PostQPN video, self-hosted; new header.** The
+  owner's video (`website/static/img/video.mp4`, 23 MiB, under Cloudflare
+  Pages' 25 MiB file limit) plays above "One tap, on your PC and your
+  phone": it loads and plays muted when it scrolls into view (paused when
+  it leaves; with reduced motion it waits), with only a sound button and a
+  full-screen button, like mullvad.net. No YouTube embed (the old
+  `SHOW_VIDEO` section stays off). Header: the visitor's city and country
+  with a pin icon (from `/api/ip` when the page opens; hidden below 1320 px;
+  the privacy page says so), "Check for leaks" with a drop icon, "GitHub
+  Code" with the GitHub icon, the help button as an envelope below 1600 px,
+  and a wider header row; one line at 1280, 1366 and 1440 px in all three
+  languages.
