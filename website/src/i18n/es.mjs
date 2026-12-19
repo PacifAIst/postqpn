@@ -36,7 +36,7 @@ export default {
     cta2: "Ver el código",
     edge: "Sin servidores compartidos saturados, sin registro, sin email ni contraseña: el servidor entero es tuyo. Tu velocidad y cuántos dispositivos conectas solo tienen un límite: el VPS que elijas ({offer}).",
     edgeTrigger: "probamos PostQPN en VenoCloud",
-    proof: ["Superado análisis de seguridad CodeQL y Semgrep", "Licencia MIT", "Windows, macOS, Linux, Android"],
+    proof: ["Superado test de seguridad CodeQL y Semgrep", "Licencia MIT", "Windows, macOS, Linux, Android"],
   },
 
   pump: {
