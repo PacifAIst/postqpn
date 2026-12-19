@@ -22,7 +22,7 @@ export default {
   },
 
   skip: "Skip to content",
-  nav: { setup: "Set up", test: "Check for leaks", faq: "FAQ", code: "GitHub" },
+  nav: { setup: "Set up", test: "Check for leaks", faq: "FAQ", code: "Code" },
   langLabel: "Language",
   donate: "Donate",
   help: { label: "Request support", subject: "PostQPN: help deploying my server" },
@@ -67,7 +67,7 @@ export default {
     ],
   },
 
-  film: {"label": "PostQPN in action", "soundOn": "Sound on", "soundOff": "Mute", "full": "Full screen"},
+  film: { "title": "Quick tutorial reel", "note": "The video is embedded from YouTube in privacy-enhanced mode: no cookies are set before it plays; once it plays, YouTube may store data in your browser. Details in the <a href=\"/privacy/\">privacy policy</a>.","label": "PostQPN in action", "soundOn": "Sound on", "soundOff": "Mute", "full": "Full screen"},
   apps: {
     h2: "One tap, on your PC and your phone",
     p: "The Windows panel slides out from the clock, like the system’s own. The Android app is a single screen. Both connect to your remembered server with one tap and reconnect by themselves when the network drops.",

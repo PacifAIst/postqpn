@@ -114,7 +114,7 @@ function header(t, ctx, { onHome }) {
       <span class="where" data-where hidden>${icon.pin}<span data-where-text></span></span>
       <a href="${anchor("test")}">${icon.drop}${t.nav.test}</a>
       <a href="${anchor("faq")}">${t.nav.faq}</a>
-      <a href="${REPO}" aria-label="${text(t.nav.code)}" title="${text(t.nav.code)}">${icon.github}</a>
+      <a href="${REPO}" title="GitHub">${icon.github}${t.nav.code}</a>
     </nav>
     <nav class="langs" aria-label="${t.langLabel}">${langs}</nav>
     <a class="help" href="mailto:${EMAIL}?subject=${encodeURIComponent(t.help.subject)}" aria-label="${text(t.help.label)}">${icon.mail}<span>${t.help.label}</span></a>
@@ -358,11 +358,13 @@ export function home(t, ctx) {
   </div>
 </section>
 
-<section class="film" id="film" aria-label="${text(t.film.label)}">
-  <div class="video-frame film-wide" data-video="${YOUTUBE_ID}" data-title="${text(t.film.label)}">
-    <button type="button" class="video-play" data-play>${logo("video-logo")}<span>${t.video.play}</span></button>
+<section class="film" id="film" aria-labelledby="film-title">
+  <div class="wrap"><h2 id="film-title">${t.film.title}</h2></div>
+  <div class="video-frame film-card" data-video="${YOUTUBE_ID}" data-title="${text(t.film.label)}">
+    <button type="button" class="video-play film-thumb" data-play><img src="/img/video-thumb.webp" width="1280" height="720" alt="" loading="lazy" decoding="async"><span class="film-play">${t.video.play}</span></button>
     <noscript><a href="https://www.youtube.com/watch?v=${YOUTUBE_ID}">${t.video.open}</a></noscript>
   </div>
+  <div class="wrap"><p class="small film-note">${fill(t.film.note)}</p></div>
 </section>
 
 <section class="apps" aria-labelledby="apps-title">

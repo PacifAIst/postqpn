@@ -22,7 +22,7 @@ export default {
   },
 
   skip: "Saltar al contenido",
-  nav: { setup: "Instalar", test: "Comprobar fugas", faq: "FAQ", code: "GitHub" },
+  nav: { setup: "Instalar", test: "Comprobar fugas", faq: "FAQ", code: "Código" },
   langLabel: "Idioma",
   donate: "Donar",
   help: { label: "Solicitar soporte", subject: "PostQPN: ayuda para instalar mi servidor" },
@@ -67,7 +67,7 @@ export default {
     ],
   },
 
-  film: {"label": "PostQPN en acción", "soundOn": "Activar sonido", "soundOff": "Silenciar", "full": "Pantalla completa"},
+  film: { "title": "Tutorial rápido", "note": "El vídeo está incrustado desde YouTube en modo de privacidad mejorada: no se guardan cookies antes de que se reproduzca; al reproducirse, YouTube puede guardar datos en tu navegador. Detalles en la <a href=\"/es/privacy/\">política de privacidad</a>.","label": "PostQPN en acción", "soundOn": "Activar sonido", "soundOff": "Silenciar", "full": "Pantalla completa"},
   apps: {
     h2: "Un toque, en tu PC y en tu móvil",
     p: "En Windows, el panel sale del reloj, como los del propio sistema. En Android, la app es una sola pantalla. Las dos se conectan a tu servidor recordado con un toque y se reconectan solas si se cae la red.",

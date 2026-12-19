@@ -22,7 +22,7 @@ export default {
   },
 
   skip: "跳到正文",
-  nav: { setup: "部署", test: "检测泄漏", faq: "常见问题", code: "GitHub" },
+  nav: { setup: "部署", test: "检测泄漏", faq: "常见问题", code: "源代码" },
   langLabel: "语言",
   donate: "捐赠",
   help: { label: "请求支持", subject: "PostQPN：部署服务器需要帮助" },
@@ -67,7 +67,7 @@ export default {
     ],
   },
 
-  film: {"label": "PostQPN 实际演示", "soundOn": "开启声音", "soundOff": "静音", "full": "全屏"},
+  film: { "title": "快速教程", "note": "视频以增强隐私模式从 YouTube 嵌入：播放前不会设置 Cookie；播放后，YouTube 可能会在你的浏览器中存储数据。详见<a href=\"/zh/privacy/\">隐私政策</a>。","label": "PostQPN 实际演示", "soundOn": "开启声音", "soundOff": "静音", "full": "全屏"},
   apps: {
     h2: "电脑和手机，一键连接",
     p: "在 Windows 上，面板从时钟旁滑出，和系统自带的面板一样。Android 应用只有一个界面。两者都能一键连接到已记住的服务器，网络中断后会自动重连。",

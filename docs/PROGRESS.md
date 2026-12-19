@@ -1321,3 +1321,11 @@ Implementation-level choices:
   back. Header: the support button always reads "Request support" /
   "Solicitar soporte" / "请求支持" (an envelope only on phones), GitHub is an
   icon; one line at 1280-1440 px.
+- **2026-12-19, video card and "Code".** The YouTube video sits inside the
+  page width again with rounded corners (full width showed black side
+  bars), under the title "Quick tutorial reel" / "Tutorial rápido" /
+  "快速教程", with its thumbnail self-hosted (`img/video-thumb.webp`, so no
+  request to YouTube before it plays) and a note under it: privacy-enhanced
+  mode, no cookies before playing, YouTube may store data once it plays,
+  link to the privacy page. Header: the GitHub icon with "Code" / "Código"
+  / "源代码"; one line at 1280-1440 px.

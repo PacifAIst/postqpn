@@ -186,7 +186,12 @@ p { margin: 0 0 1em; max-width: 68ch; }
 /* ---- the film (the PostQPN video, self-hosted) */
 
 .film { padding: 0 0 var(--band); }
-.film-wide { margin: 0; max-height: none; }
+.film h2 { margin-bottom: 1.2rem; }
+.video-frame.film-card { width: min(1180px, 100% - 2 * var(--gap)); margin: 0 auto; max-height: none; border-radius: 18px; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }
+.film-thumb { padding: 0; }
+.film-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.film-play { position: relative; z-index: 1; padding: 0.8rem 1.4rem; border-radius: 999px; background: rgba(5, 28, 42, 0.82); color: var(--foam); }
+.film-note { margin-top: 0.8rem; }
 .sections a .i { width: 1.25em; height: 1.25em; }
 .film-frame { position: relative; width: min(1180px, 100% - 2 * var(--gap)); margin-inline: auto; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #000; box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }
 .film-frame video { width: 100%; height: 100%; display: block; object-fit: contain; }
