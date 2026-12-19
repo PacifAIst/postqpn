@@ -29,7 +29,7 @@ export default {
   homeLabel: "Inicio de PostQPN",
 
   hero: {
-    h1: 'Protección <span class="nb">post-cuántica</span> <span class="nb">X-Wing</span> en el VPS o servidor dedicado que elijas.',
+    h1: 'Protección <span class="nb">post-cuántica</span> <span class="nb">X-Wing</span> en el VPS que elijas.',
     lead:
       "PostQPN es una VPN gratuita que alojas tú. Usa WireGuard y le da una clave de un intercambio X-Wing (ML-KEM-768 + X25519) que renueva cada dos minutos, más o menos. Sin cuentas, sin ninguna empresa en medio y sin más webs legítimas caídas por los bloqueos de IP de LaLiga.",
     cta: "Instálala en 5 minutos",

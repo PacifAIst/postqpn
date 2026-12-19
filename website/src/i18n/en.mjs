@@ -29,7 +29,7 @@ export default {
   homeLabel: "PostQPN home",
 
   hero: {
-    h1: '<span class="nb">Post-quantum</span> <span class="nb">X-Wing</span> protection on a VPS or dedicated server you pick.',
+    h1: '<span class="nb">Post-quantum</span> <span class="nb">X-Wing</span> protection on a VPS you pick.',
     lead:
       "PostQPN is a free VPN you host yourself. It runs WireGuard and feeds it a key from an X-Wing exchange (ML-KEM-768 + X25519) that it replaces about every two minutes. No account, no company in the middle, and no more legitimate websites knocked out by LaLiga’s IP blocking.",
     cta: "Set it up in 5 minutes",

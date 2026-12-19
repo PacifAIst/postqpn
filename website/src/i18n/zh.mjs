@@ -29,7 +29,7 @@ export default {
   homeLabel: "PostQPN 首页",
 
   hero: {
-    h1: "在你选择的 VPS 或独立服务器上，获得后量子 X-Wing 保护。",
+    h1: "在你选择的 VPS 上，获得后量子 X-Wing 保护。",
     lead:
       "PostQPN 是一款由你自己托管的免费 VPN。它运行 WireGuard，并用 X-Wing（ML-KEM-768 + X25519）密钥交换为其提供密钥，大约每两分钟更换一次。无需账号，中间没有任何公司，合法网站也不再因西甲（LaLiga）的 IP 封锁而无法访问。",
     cta: "五分钟完成部署",
