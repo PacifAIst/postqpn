@@ -34,8 +34,9 @@ export default {
       "PostQPN es una VPN gratuita que alojas tú. Usa WireGuard y le da una clave de un intercambio X-Wing (ML-KEM-768 + X25519) que renueva cada dos minutos, más o menos. Sin cuentas, sin ninguna empresa en medio y sin más webs legítimas caídas por los bloqueos de IP de LaLiga.",
     cta: "Instálala en 5 minutos",
     cta2: "Ver el código",
-    edge: "Sin servidores compartidos saturados, sin registro, sin email ni contraseña: el servidor entero es tuyo. Tu velocidad y cuántos dispositivos conectas solo tienen un límite: el VPS que elijas.",
-    proof: ["Ha superado los análisis de seguridad de CodeQL y Semgrep", "Licencia MIT", "Windows, macOS, Linux, Android"],
+    edge: "Sin servidores compartidos saturados, sin registro, sin email ni contraseña: el servidor entero es tuyo. Tu velocidad y cuántos dispositivos conectas solo tienen un límite: el VPS que elijas ({offer}).",
+    edgeTrigger: "probamos PostQPN en VenoCloud",
+    proof: ["Superado análisis de seguridad CodeQL y Semgrep", "Licencia MIT", "Windows, macOS, Linux, Android"],
   },
 
   pump: {

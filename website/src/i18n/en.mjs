@@ -34,7 +34,8 @@ export default {
       "PostQPN is a free VPN you host yourself. It runs WireGuard and feeds it a key from an X-Wing exchange (ML-KEM-768 + X25519) that it replaces about every two minutes. No account, no company in the middle, and no more legitimate websites knocked out by LaLiga’s IP blocking.",
     cta: "Set it up in 5 minutes",
     cta2: "Read the code",
-    edge: "No crowded shared servers, no sign-up, no email, no password: the whole server is yours. Your speed and how many devices you connect have one limit only, the VPS you pick.",
+    edge: "No crowded shared servers, no sign-up, no email, no password: the whole server is yours. Your speed and how many devices you connect have one limit only, the VPS you pick ({offer}).",
+    edgeTrigger: "we tested PostQPN on VenoCloud",
     proof: ["Passed CodeQL and Semgrep security scans", "MIT licence", "Windows, macOS, Linux, Android"],
   },
 

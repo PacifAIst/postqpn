@@ -34,7 +34,8 @@ export default {
       "PostQPN 是一款由你自己托管的免费 VPN。它运行 WireGuard，并用 X-Wing（ML-KEM-768 + X25519）密钥交换为其提供密钥，大约每两分钟更换一次。无需账号，中间没有任何公司，合法网站也不再因西甲（LaLiga）的 IP 封锁而无法访问。",
     cta: "五分钟完成部署",
     cta2: "查看源代码",
-    edge: "没有拥挤的共享服务器，无需注册、邮箱或密码：整台服务器都归你。速度和可连接的设备数量只有一个限制——你选择的 VPS。",
+    edge: "没有拥挤的共享服务器，无需注册、邮箱或密码：整台服务器都归你。速度和可连接的设备数量只有一个限制——你选择的 VPS（{offer}）。",
+    edgeTrigger: "我们在 VenoCloud 上测试了 PostQPN",
     proof: ["已通过 CodeQL 和 Semgrep 安全扫描", "MIT 许可证", "Windows、macOS、Linux、Android"],
   },
 

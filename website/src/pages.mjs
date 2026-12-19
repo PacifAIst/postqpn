@@ -327,7 +327,7 @@ export function home(t, ctx) {
         <a class="btn btn-primary btn-big" href="#setup">${t.hero.cta}</a>
         <a class="btn btn-ghost btn-big" href="${REPO}">${icon.github}<span>${t.hero.cta2}</span></a>
       </div>
-      <p class="edge">${t.hero.edge}</p>
+      <p class="edge">${t.hero.edge.replace("{offer}", offer.replace(`>${O.trigger}<`, `>${t.hero.edgeTrigger}<`))}</p>
       <ul class="proof">${t.hero.proof.map((p, i) => `<li>${i === 0 ? icon.check : ""}${p}</li>`).join("")}</ul>
     </div>
     <div class="hero-side">
