@@ -212,8 +212,8 @@ function initVideo() {
     if (box.querySelector("iframe")) return;
     const f = document.createElement("iframe");
     const q = autoplay
-      ? `autoplay=1&mute=1&loop=1&playlist=${id}&playsinline=1&rel=0`
-      : `autoplay=1&rel=0&playsinline=1`;
+      ? `autoplay=1&mute=1&loop=1&playlist=${id}&playsinline=1&rel=0&cc_load_policy=0&iv_load_policy=3`
+      : `autoplay=1&rel=0&playsinline=1&cc_load_policy=0&iv_load_policy=3`;
     f.src = `https://www.youtube-nocookie.com/embed/${id}?${q}`;
     f.title = box.dataset.title;
     f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
