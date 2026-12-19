@@ -114,7 +114,7 @@ function header(t, ctx, { onHome }) {
       <span class="where" data-where hidden>${icon.pin}<span data-where-text></span></span>
       <a href="${anchor("test")}">${icon.drop}${t.nav.test}</a>
       <a href="${anchor("faq")}">${t.nav.faq}</a>
-      <a href="${REPO}">${icon.github}${t.nav.code}</a>
+      <a href="${REPO}" aria-label="${text(t.nav.code)}" title="${text(t.nav.code)}">${icon.github}</a>
     </nav>
     <nav class="langs" aria-label="${t.langLabel}">${langs}</nav>
     <a class="help" href="mailto:${EMAIL}?subject=${encodeURIComponent(t.help.subject)}" aria-label="${text(t.help.label)}">${icon.mail}<span>${t.help.label}</span></a>
@@ -359,12 +359,9 @@ export function home(t, ctx) {
 </section>
 
 <section class="film" id="film" aria-label="${text(t.film.label)}">
-  <div class="film-frame" data-film-box>
-    <video data-film muted loop playsinline preload="none" aria-label="${text(t.film.label)}" data-src="/img/video.mp4"></video>
-    <div class="film-controls">
-      <button type="button" class="film-btn" data-sound aria-pressed="false" data-on="${text(t.film.soundOn)}" data-off="${text(t.film.soundOff)}">${icon.sound}<span>${t.film.soundOn}</span></button>
-      <button type="button" class="film-btn" data-full>${icon.full}<span>${t.film.full}</span></button>
-    </div>
+  <div class="video-frame film-wide" data-video="${YOUTUBE_ID}" data-title="${text(t.film.label)}">
+    <button type="button" class="video-play" data-play>${logo("video-logo")}<span>${t.video.play}</span></button>
+    <noscript><a href="https://www.youtube.com/watch?v=${YOUTUBE_ID}">${t.video.open}</a></noscript>
   </div>
 </section>
 
@@ -501,7 +498,7 @@ function textPage(t, ctx, p, path) {
     <h1>${p.title}</h1>
     ${p.updated ? `<p class="small">${p.updated}</p>` : ""}
     ${p.sections
-      .filter(([, , only]) => only !== "video" || SHOW_VIDEO)
+      .filter(([, , only]) => only !== "video" || SHOW_VIDEO || YOUTUBE_ID)
       .map(([h, x]) => `<h2>${h}</h2>\n    <p>${fill(x)}</p>`)
       .join("\n    ")}
   </div>

@@ -22,10 +22,10 @@ export default {
   },
 
   skip: "Skip to content",
-  nav: { setup: "Set up", test: "Check for leaks", faq: "FAQ", code: "GitHub Code" },
+  nav: { setup: "Set up", test: "Check for leaks", faq: "FAQ", code: "GitHub" },
   langLabel: "Language",
   donate: "Donate",
-  help: { label: "Deploy help", subject: "PostQPN: help deploying my server" },
+  help: { label: "Request support", subject: "PostQPN: help deploying my server" },
   homeLabel: "PostQPN home",
 
   hero: {

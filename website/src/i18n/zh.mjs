@@ -22,10 +22,10 @@ export default {
   },
 
   skip: "跳到正文",
-  nav: { setup: "部署", test: "检测泄漏", faq: "常见问题", code: "GitHub 源代码" },
+  nav: { setup: "部署", test: "检测泄漏", faq: "常见问题", code: "GitHub" },
   langLabel: "语言",
   donate: "捐赠",
-  help: { label: "部署协助", subject: "PostQPN：部署服务器需要帮助" },
+  help: { label: "请求支持", subject: "PostQPN：部署服务器需要帮助" },
   homeLabel: "PostQPN 首页",
 
   hero: {

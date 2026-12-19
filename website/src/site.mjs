@@ -25,7 +25,7 @@ export const VENO = {
 
 // The video. Temporary (owner, 2026-12-15): replace the id when the
 // PostQPN video is online.
-export const YOUTUBE_ID = "g7PNS3nt2VI";
+export const YOUTUBE_ID = "6RGPlvZHIVw"; // the PostQPN video (owner, 2026-12-19)
 // The video section is hidden until the PostQPN video exists (owner,
 // 2026-12-15): true shows it (and its paragraph in the privacy policy).
 export const SHOW_VIDEO = false;

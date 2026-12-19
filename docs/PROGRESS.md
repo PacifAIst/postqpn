@@ -1311,3 +1311,13 @@ Implementation-level choices:
   Code" with the GitHub icon, the help button as an envelope below 1600 px,
   and a wider header row; one line at 1280, 1366 and 1440 px in all three
   languages.
+- **2026-12-19, video back on YouTube, full width; header "Request
+  support".** The self-hosted file loaded slowly and its full-screen exit
+  misbehaved (owner), so the section above "One tap" embeds the owner's
+  YouTube video 6RGPlvZHIVw from youtube-nocookie.com (no cookies, no
+  banner), edge to edge, loaded muted when it comes into view (a click with
+  reduced motion); YouTube's own controls do sound and full screen. The mp4
+  is removed from `website/static/`. The privacy page's video paragraph is
+  back. Header: the support button always reads "Request support" /
+  "Solicitar soporte" / "请求支持" (an envelope only on phones), GitHub is an
+  icon; one line at 1280-1440 px.
