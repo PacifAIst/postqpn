@@ -1,0 +1,356 @@
+{
+  "productSlug": "postqpn",
+  "productDisplayName": "postqpn",
+  "findingCount": 3,
+  "topFindings": [
+    {
+      "criterionId": "A5",
+      "severity": "warning",
+      "dimensionBand": "warning",
+      "summary": "Claim-source and implementation-file signals are present, while the tracked scan-eligible inventory matched no dedicated claim-reality report artifact."
+    },
+    {
+      "criterionId": "B2",
+      "severity": "warning",
+      "dimensionBand": "warning",
+      "summary": "B2 metric-derived score is 3.2/4.0, in the warning band — no single finding drove this; it reflects the combined metric weighting below.",
+      "displaySummary": "B2 dimension band is warning at 3.2/4.0. Lowest contributing measurements: Recent commits with recognizable PR references none found in bounded recent commit subjects (scoring value 0/12). To improve: preserve recognizable pull-request references in recent commit subjects."
+    },
+    {
+      "criterionId": "A1",
+      "severity": "info",
+      "dimensionBand": "verified",
+      "summary": "Test suite files are present, but the tracked scan-eligible inventory matched no coverage configuration."
+    }
+  ],
+  "contributingSources": [
+    "sarif:CodeQL",
+    "sarif:Semgrep OSS"
+  ],
+  "externalSources": [
+    {
+      "source": "sarif:CodeQL",
+      "label": "CodeQL",
+      "findingCount": 2,
+      "dimensions": [
+        "A2"
+      ]
+    },
+    {
+      "source": "sarif:Semgrep OSS",
+      "label": "Semgrep OSS",
+      "findingCount": 2,
+      "dimensions": [
+        "A2"
+      ]
+    }
+  ],
+  "externalFindingCount": 4,
+  "topExternalFindings": [
+    {
+      "source": "sarif:CodeQL",
+      "label": "CodeQL",
+      "dimension": "A2",
+      "severity": "warning",
+      "ruleId": "py/clear-text-logging-sensitive-data",
+      "message": "This expression logs [sensitive data (secret)](1) as clear text.",
+      "location": "tools/vectors_md.py:25"
+    },
+    {
+      "source": "sarif:CodeQL",
+      "label": "CodeQL",
+      "dimension": "A2",
+      "severity": "warning",
+      "ruleId": "py/clear-text-logging-sensitive-data",
+      "message": "This expression logs [sensitive data (secret)](1) as clear text.",
+      "location": "tools/vectorcheck.py:29"
+    },
+    {
+      "source": "sarif:Semgrep OSS",
+      "label": "Semgrep OSS",
+      "dimension": "A2",
+      "severity": "warning",
+      "ruleId": "go.lang.security.audit.crypto.math_random.math-random-used",
+      "message": "Do not use `math/rand`. Use `crypto/rand` instead.",
+      "location": "internal/portmap/upnp.go:13"
+    },
+    {
+      "source": "sarif:Semgrep OSS",
+      "label": "Semgrep OSS",
+      "dimension": "A2",
+      "severity": "warning",
+      "ruleId": "go.lang.security.audit.crypto.math_random.math-random-used",
+      "message": "Do not use `math/rand`. Use `crypto/rand` instead.",
+      "location": "internal/session/session.go:11"
+    }
+  ],
+  "scanLimitations": [],
+  "contentReadSummary": {
+    "skipped": 49,
+    "byReason": {
+      "unreadable": 0,
+      "tooLarge": 1,
+      "excludedByExtension": 48,
+      "deniedPath": 0,
+      "nonRegularFile": 0
+    },
+    "unreadableByErrno": {},
+    "affectedCriteria": []
+  },
+  "overallScore": 3,
+  "codeTrustScore": 2.6,
+  "processTrustScore": 3.3,
+  "verdict": "Conditional",
+  "plainSummary": {
+    "verdictLine": "Overall result: Conditional, 3.0 out of 4 (from best to worst, the results are Verified, Conditional, At risk and Unverified).",
+    "notCovered": "What this result does not cover: Cejel read the repository's files and history and did not run the code or its tests, so this result does not show that the code works as intended or that it has no vulnerabilities.",
+    "areas": {
+      "measured": 6,
+      "total": 11,
+      "notApplicable": 5
+    },
+    "areasLine": "Cejel measured 6 of the 11 areas it looks at (5 do not apply here).",
+    "holds": [
+      {
+        "id": "holds/criterion/A1",
+        "area": "Tests",
+        "text": "Rated Verified, at 2.0 out of 4. Strongest measurement: Test-to-source file ratio, 64 test files / 23 source files (credit capped at parity).",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "A1"
+        },
+        "anchor": "cejel-src-criterion-A1"
+      },
+      {
+        "id": "holds/criterion/A4",
+        "area": "Dependencies",
+        "text": "Rated Verified, at 3.3 out of 4. Strongest measurement: Dependency count sanity, 1/1 sane.",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "A4"
+        },
+        "anchor": "cejel-src-criterion-A4"
+      },
+      {
+        "id": "holds/criterion/B3",
+        "area": "Automated checks (CI)",
+        "text": "Rated Verified, at 2.7 out of 4. Strongest measurement: PR-gate CI workflow count (automated build/test pipeline), 4 workflows (capped; 5 raw).",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "B3"
+        },
+        "anchor": "cejel-src-criterion-B3"
+      },
+      {
+        "id": "holds/criterion/B4",
+        "area": "Change and audit records",
+        "text": "Rated Verified, at 4.0 out of 4, the top score. Strongest measurement: Audit freshness depth, 3/3 ratio.",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "B4"
+        },
+        "anchor": "cejel-src-criterion-B4"
+      }
+    ],
+    "holdsLead": "Each area's label and its score out of 4 are set separately, so a Verified area can have a low score; each area's card in the certificate below compares the two.",
+    "wrong": [
+      {
+        "id": "wrong/finding/A5/0",
+        "area": "Documentation claims against the code",
+        "text": "There are documents making claims and there is code, but Cejel found no record that checks those claims against the code.",
+        "location": "README.md:1",
+        "level": "warning",
+        "source": {
+          "kind": "finding",
+          "criterionId": "A5",
+          "findingIndex": 0
+        },
+        "anchor": "cejel-src-finding-A5-0"
+      },
+      {
+        "id": "wrong/finding/B2/0",
+        "area": "Pull request history",
+        "text": "Its measurements together give 3.2 out of 4, which Cejel counts as a warning; no single finding of its own caused this. Weakest: Recent commits with recognizable PR references.",
+        "level": "warning",
+        "source": {
+          "kind": "finding",
+          "criterionId": "B2",
+          "findingIndex": 0
+        },
+        "anchor": "cejel-src-finding-B2-0"
+      }
+    ],
+    "notKnown": [
+      {
+        "id": "not-known/criterion/A2",
+        "area": "Secrets and data isolation",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "A2"
+        },
+        "anchor": "cejel-src-criterion-A2",
+        "text": "Not examined: Cejel decided this area does not apply to this repository."
+      },
+      {
+        "id": "not-known/criterion/A3",
+        "area": "Production readiness",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "A3"
+        },
+        "anchor": "cejel-src-criterion-A3",
+        "text": "Not examined: Cejel decided this area does not apply to this repository."
+      },
+      {
+        "id": "not-known/criterion/B1",
+        "area": "Records of automated work",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "B1"
+        },
+        "anchor": "cejel-src-criterion-B1",
+        "text": "Not examined: Cejel decided this area does not apply to this repository."
+      },
+      {
+        "id": "not-known/criterion/B5",
+        "area": "Recorded lessons",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "B5"
+        },
+        "anchor": "cejel-src-criterion-B5",
+        "text": "Not examined: Cejel decided this area does not apply to this repository."
+      },
+      {
+        "id": "not-known/criterion/B6",
+        "area": "Human approval for privileged operations",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "B6"
+        },
+        "anchor": "cejel-src-criterion-B6",
+        "text": "Not examined: Cejel decided this area does not apply to this repository."
+      },
+      {
+        "id": "not-known/not-established/coverage",
+        "area": "Tests",
+        "text": "No test coverage report or coverage threshold was found, so how much of the code the tests reach is not known (Cejel does not run tests).",
+        "source": {
+          "kind": "criterion",
+          "criterionId": "A1"
+        },
+        "anchor": "cejel-src-criterion-A1"
+      },
+      {
+        "id": "not-known/content-reads/skipped",
+        "area": "Files not read",
+        "text": "Cejel did not read 1 file or entry (too large).",
+        "source": {
+          "kind": "content-reads"
+        },
+        "anchor": "cejel-src-content-reads"
+      },
+      {
+        "id": "not-known/content-reads/excluded",
+        "area": "Files not read",
+        "text": "Cejel did not read 48 files because it does not read those file types; this is a fixed limit of the tool.",
+        "source": {
+          "kind": "content-reads"
+        },
+        "anchor": "cejel-src-content-reads"
+      }
+    ],
+    "checkNext": [
+      {
+        "id": "check/wrong/finding/A5/0",
+        "for": "wrong/finding/A5/0",
+        "area": "Documentation claims against the code",
+        "key": "finding:A5",
+        "text": "Compare what the README and other documents promise with what the code does, and keep a written record of that comparison in the repository.",
+        "fromTable": true,
+        "anchor": "cejel-src-finding-A5-0"
+      },
+      {
+        "id": "check/wrong/finding/B2/0",
+        "for": "wrong/finding/B2/0",
+        "area": "Pull request history",
+        "key": "finding-overall",
+        "text": "Look at this area's weakest measurements in the certificate below and add the evidence they look for.",
+        "fromTable": true,
+        "anchor": "cejel-src-finding-B2-0"
+      },
+      {
+        "id": "check/not-known/criterion/A2",
+        "for": "not-known/criterion/A2",
+        "area": "Secrets and data isolation",
+        "key": "not-applicable",
+        "text": "If you expected this area to apply here, read the reason given in the certificate below; Cejel did not examine it.",
+        "fromTable": true,
+        "anchor": "cejel-src-criterion-A2"
+      },
+      {
+        "id": "check/not-known/criterion/A3",
+        "for": "not-known/criterion/A3",
+        "area": "Production readiness",
+        "key": "not-applicable",
+        "text": "If you expected this area to apply here, read the reason given in the certificate below; Cejel did not examine it.",
+        "fromTable": true,
+        "anchor": "cejel-src-criterion-A3"
+      },
+      {
+        "id": "check/not-known/criterion/B1",
+        "for": "not-known/criterion/B1",
+        "area": "Records of automated work",
+        "key": "not-applicable",
+        "text": "If you expected this area to apply here, read the reason given in the certificate below; Cejel did not examine it.",
+        "fromTable": true,
+        "anchor": "cejel-src-criterion-B1"
+      },
+      {
+        "id": "check/not-known/criterion/B5",
+        "for": "not-known/criterion/B5",
+        "area": "Recorded lessons",
+        "key": "not-applicable",
+        "text": "If you expected this area to apply here, read the reason given in the certificate below; Cejel did not examine it.",
+        "fromTable": true,
+        "anchor": "cejel-src-criterion-B5"
+      },
+      {
+        "id": "check/not-known/criterion/B6",
+        "for": "not-known/criterion/B6",
+        "area": "Human approval for privileged operations",
+        "key": "not-applicable",
+        "text": "If you expected this area to apply here, read the reason given in the certificate below; Cejel did not examine it.",
+        "fromTable": true,
+        "anchor": "cejel-src-criterion-B6"
+      },
+      {
+        "id": "check/not-known/not-established/coverage",
+        "for": "not-known/not-established/coverage",
+        "area": "Tests",
+        "key": "coverage-not-measured",
+        "text": "Publish a test coverage report or set a coverage threshold in the repository, then scan again.",
+        "fromTable": true,
+        "anchor": "cejel-src-criterion-A1"
+      },
+      {
+        "id": "check/not-known/content-reads/skipped",
+        "for": "not-known/content-reads/skipped",
+        "area": "Files not read",
+        "key": "skipped-content",
+        "text": "Look at the skipped files counted in the certificate below (unreadable, too large, a denied path or not a regular file), then scan again.",
+        "fromTable": true,
+        "anchor": "cejel-src-content-reads"
+      },
+      {
+        "id": "check/not-known/content-reads/excluded",
+        "for": "not-known/content-reads/excluded",
+        "area": "Files not read",
+        "key": "excluded-file-types",
+        "text": "Nothing to fix in the repository: these file types are outside what Cejel reads.",
+        "fromTable": true,
+        "anchor": "cejel-src-content-reads"
+      }
+    ]
+  }
+}

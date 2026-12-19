@@ -1,0 +1,795 @@
+{
+  "productSlug": "postqpn",
+  "productDisplayName": "postqpn",
+  "repo": {
+    "headSha": "89ccd86040f96b27ea3d04054ae43b9b157cb941"
+  },
+  "rubricVersion": "witan-rubric-v17-2026-07-24",
+  "rubricBehaviourFingerprint": "sha256:1017cbaa7a77b4cdf50177bd20536480d874e191b46a1fe65cd7aaedc794a375",
+  "criteria": [
+    {
+      "id": "A1",
+      "title": "Test integrity and regression signal",
+      "category": "code_trust",
+      "score": 2,
+      "status": "verified",
+      "evidence": [
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn-tray/art_test.go",
+          "line": 1,
+          "contentHash": "016ef708200837a786f9f6bd8018aa3da500bd9a734be3a5a9237b74c1d78af5"
+        },
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn-tray/autostart_windows_test.go",
+          "line": 1,
+          "contentHash": "c5c34465484bb8c27ba90b0bc435ac599d7e1b65c80d5f66740c643c56984634"
+        },
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn-tray/engine_test.go",
+          "line": 1,
+          "contentHash": "f3f4e7d8472c454198d0d55c83e5f9af324caeba6fb684ff71e12f6545b1c909"
+        },
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn-tray/killswitch_windows_test.go",
+          "line": 1,
+          "contentHash": "698feb38e5ed35ab3681b325444ae0e05576254f1151142707b13551253e3058"
+        },
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn-tray/logo_test.go",
+          "line": 1,
+          "contentHash": "a8e5a36623eef3585ba9fdd0c8e987751c8d86a1aab624d70936b32507b9360c"
+        },
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn-tray/settings_test.go",
+          "line": 1,
+          "contentHash": "12838acb1d7c3362faa40de2d90204097f5274ffd3efbb5dcf6e080fed442810"
+        },
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn/daemon_test.go",
+          "line": 1,
+          "contentHash": "6cdf826ab268919824f5d32ab7deb7d031083fd00116fb2cfc76159053e3786c"
+        },
+        {
+          "kind": "test_run",
+          "label": "Detected test file",
+          "path": "cmd/postqpn/main_test.go",
+          "line": 1,
+          "contentHash": "b1648ce33704bf28d17f8548a9e1d53fcdcded15d5292d0cbe9fd617f93cdc4d"
+        },
+        {
+          "kind": "test_run",
+          "label": "CI workflow runs the test suite",
+          "path": ".github/workflows/ci.yml",
+          "line": 1,
+          "contentHash": "2c9ddef7354525a5a5b63eaba308048414088a1f0049afee003717c282dcf650"
+        }
+      ],
+      "findings": [
+        {
+          "severity": "info",
+          "summary": "Test suite files are present, but the tracked scan-eligible inventory matched no coverage configuration.",
+          "evidence": {
+            "kind": "test_run",
+            "label": "Detected test file",
+            "path": "cmd/postqpn-tray/art_test.go",
+            "line": 1,
+            "contentHash": "016ef708200837a786f9f6bd8018aa3da500bd9a734be3a5a9237b74c1d78af5"
+          },
+          "derivation": {
+            "kind": "inventory-scan",
+            "inventoryScope": "tracked-scan-eligible",
+            "inventoryCount": 340,
+            "patternSetId": "cejel.core-a1.coverage-configuration.v3",
+            "patternCount": 29,
+            "matchCount": 0
+          }
+        }
+      ],
+      "metrics": [
+        {
+          "name": "test_to_source_ratio",
+          "label": "Test-to-source file ratio",
+          "value": 64,
+          "max": 23,
+          "kind": "saturating_count",
+          "weight": 0.3,
+          "appliedWeightShare": 0.3,
+          "unit": "ratio",
+          "description": "Measures how much concrete test surface exists relative to implementation surface."
+        },
+        {
+          "name": "coverage_percent",
+          "label": "Static coverage percentage",
+          "value": 0,
+          "max": 100,
+          "weight": 0.3,
+          "appliedWeightShare": 0.3,
+          "unit": "percent",
+          "description": "Uses a static coverage report value or configured threshold when present, without running tests."
+        },
+        {
+          "name": "verification_script_ratio",
+          "label": "Verification script ratio",
+          "value": 1,
+          "max": 4,
+          "kind": "saturating_count",
+          "weight": 0.25,
+          "appliedWeightShare": 0.25,
+          "unit": "ratio",
+          "description": "Counts detected test, coverage, lint, and typecheck commands plus detected test-runner configuration files; raw credit is capped at four.",
+          "presentation": {
+            "components": [
+              {
+                "label": "test command",
+                "count": 1
+              },
+              {
+                "label": "coverage command",
+                "count": 0
+              },
+              {
+                "label": "lint command",
+                "count": 0
+              },
+              {
+                "label": "type-check command",
+                "count": 0
+              },
+              {
+                "label": "test-runner configuration",
+                "count": 0
+              }
+            ]
+          }
+        },
+        {
+          "name": "non_hollow_test_share",
+          "label": "Non-hollow test share",
+          "value": 61,
+          "max": 64,
+          "weight": 0.15,
+          "appliedWeightShare": 0.15,
+          "unit": "ratio",
+          "description": "Penalizes skipped or placeholder-only test files; test-directory support scaffolding (helpers/fixtures with no test in them) is excluded from the denominator."
+        }
+      ],
+      "notes": "A1 is detected from real test files, test runner configuration, and optional coverage configuration."
+    },
+    {
+      "id": "A2",
+      "title": "Data-layer isolation and secrets posture",
+      "category": "code_trust",
+      "score": 0,
+      "nativeScore": 0,
+      "nativeStatus": "not_applicable",
+      "status": "not_applicable",
+      "evidence": [],
+      "findings": [],
+      "metrics": [],
+      "notes": "No data layer (DB/ORM/migrations) or ratable secrets surface detected — A2 not applicable to this repo archetype. A ratable surface requires .env* files, .gitignore .env rule, committed/history .env path, or detected signing/HMAC/secret-comparison code; bare env reads (process.env / os.environ / std::env::) do not qualify."
+    },
+    {
+      "id": "A3",
+      "title": "Production readiness",
+      "category": "code_trust",
+      "score": 0,
+      "status": "not_applicable",
+      "evidence": [],
+      "findings": [],
+      "metrics": [],
+      "notes": "No deployable-service surface detected — production-readiness not applicable to this library/CLI archetype. Signals checked: production server entrypoint (HTTP/RPC port binding in main/server/app files, outside examples/tests/demo dirs), deploy config (vercel.json, render.yaml, fly.toml, Procfile, app.yaml, serverless.yml, docker-compose, k8s/helm manifests), CI deploy job (fly deploy, kubectl apply, helm install/upgrade, docker push). A Dockerfile without an explicit runtime start/service command is ambiguous and does not qualify."
+    },
+    {
+      "id": "A4",
+      "title": "Dependency hygiene",
+      "category": "code_trust",
+      "score": 3.3,
+      "status": "verified",
+      "evidence": [
+        {
+          "kind": "dependency_report",
+          "label": "Dependency manifest",
+          "path": "go.mod",
+          "line": 1,
+          "contentHash": "e55d1d85ef1b3f11ca6d4897eb4406ec98a47e37e27c733820f014cd6182db93"
+        },
+        {
+          "kind": "dependency_report",
+          "label": "Dependency lockfile",
+          "path": "go.sum",
+          "line": 1,
+          "contentHash": "62c959ae87cd3afecfa41ee875a701951c302bfb0cc1b2b6f1914f4a6b0ab4d7"
+        },
+        {
+          "kind": "dependency_report",
+          "label": "Dependency update config",
+          "path": ".github/dependabot.yml",
+          "line": 1,
+          "contentHash": "3dd9124e0f4fcce785da6033b27e044071b9b6b08933c869a5ce8ea306aae0f6"
+        }
+      ],
+      "findings": [],
+      "metrics": [
+        {
+          "name": "declared_version_range_ratio",
+          "label": "Declared version range ratio",
+          "value": 14,
+          "max": 16,
+          "weight": 0.5,
+          "appliedWeightShare": 0.4347826086956521,
+          "unit": "ratio",
+          "description": "Measures dependencies declared with an explicit version constraint (range or exact); a library correctly ships ranges, so ranges earn full credit here."
+        },
+        {
+          "name": "lockfile_coverage",
+          "label": "Lockfile coverage",
+          "value": 1,
+          "max": 1,
+          "weight": 0.3,
+          "appliedWeightShare": 0.26086956521739124,
+          "unit": "present",
+          "description": "Credited when present (reproducible dev/CI installs); a library without a committed lockfile is not penalized — consumers resolve their own trees."
+        },
+        {
+          "name": "dependency_automation_ratio",
+          "label": "Dependency automation ratio",
+          "value": 1,
+          "max": 2,
+          "weight": 0.25,
+          "appliedWeightShare": 0.21739130434782605,
+          "unit": "ratio",
+          "description": "Credits automated dependency updates and package-manager audit hooks.",
+          "presentation": {
+            "components": [
+              {
+                "label": "automated dependency-update configuration",
+                "count": 1
+              },
+              {
+                "label": "package-manager audit hook",
+                "count": 0
+              }
+            ]
+          }
+        },
+        {
+          "name": "dependency_count_sanity",
+          "label": "Dependency count sanity",
+          "value": 1,
+          "max": 1,
+          "weight": 0.1,
+          "appliedWeightShare": 0.08695652173913043,
+          "unit": "sane",
+          "description": "Credits a sane direct-dependency count for a library (full credit up to 120 declared specs across manifests, declining beyond)."
+        }
+      ],
+      "notes": "A4 scored against library/CLI norms (no deploy surface detected — same archetype line as A3): declared version ranges are correct library behavior; a committed lockfile is credited but not required."
+    },
+    {
+      "id": "A5",
+      "title": "Claim-vs-reality reconciliation",
+      "category": "code_trust",
+      "score": 2.4,
+      "status": "warning",
+      "evidence": [
+        {
+          "kind": "claim_reconciliation",
+          "label": "Repository claim source",
+          "path": "README.md",
+          "line": 1,
+          "contentHash": "32acdefd71feb4dfb97a529b836b896b0a85fbdffb183b6c07c7202854fd8637"
+        },
+        {
+          "kind": "artifact",
+          "label": "Code presence for claim reconciliation",
+          "path": "android/src/org/pacifaist/postqpn/Charts.java",
+          "line": 1,
+          "contentHash": "f76de7a07a100e47b18920dbd4e92025b22fb12b97863856dec3f72b0b2c2249"
+        }
+      ],
+      "findings": [
+        {
+          "severity": "warning",
+          "summary": "Claim-source and implementation-file signals are present, while the tracked scan-eligible inventory matched no dedicated claim-reality report artifact.",
+          "evidence": {
+            "kind": "claim_reconciliation",
+            "label": "Repository claim source",
+            "path": "README.md",
+            "line": 1,
+            "contentHash": "32acdefd71feb4dfb97a529b836b896b0a85fbdffb183b6c07c7202854fd8637"
+          },
+          "derivation": {
+            "kind": "inventory-scan",
+            "inventoryScope": "tracked-scan-eligible",
+            "inventoryCount": 340,
+            "patternSetId": "cejel.core-a5.claim-reality-artifact.v1",
+            "patternCount": 3,
+            "matchCount": 0
+          }
+        }
+      ],
+      "metrics": [
+        {
+          "name": "claim_match_rate",
+          "label": "Claim match rate",
+          "value": 12,
+          "max": 20,
+          "weight": 0.5,
+          "appliedWeightShare": 0.5,
+          "unit": "ratio",
+          "description": "Uses bounded implementation-to-claim-source depth as a static proxy when no dedicated artifact exists."
+        },
+        {
+          "name": "claim_source_depth",
+          "label": "Claim source depth",
+          "value": 13,
+          "max": 4,
+          "kind": "saturating_count",
+          "weight": 0.35,
+          "appliedWeightShare": 0.35,
+          "unit": "docs",
+          "description": "Credits multiple claim-bearing documents without judging unverified prose as truth."
+        },
+        {
+          "name": "reconciliation_artifact_depth",
+          "label": "Reconciliation artifact depth",
+          "value": 0,
+          "max": 3,
+          "weight": 0.15,
+          "appliedWeightShare": 0.15,
+          "unit": "artifacts",
+          "description": "Requires a specific claim-reality artifact to reach full depth."
+        }
+      ]
+    },
+    {
+      "id": "B1",
+      "title": "Dispatch trace completeness",
+      "category": "process_trust",
+      "score": 0,
+      "status": "not_applicable",
+      "evidence": [],
+      "findings": [],
+      "metrics": [],
+      "notes": "Repository scans do not evaluate the dispatch-trace process dimension."
+    },
+    {
+      "id": "B2",
+      "title": "PR outcome traceability",
+      "category": "process_trust",
+      "score": 3.2,
+      "status": "warning",
+      "evidence": [
+        {
+          "kind": "ci_run",
+          "label": "Pull-request CI workflow (7 workflow files counted; 3 cited)",
+          "path": ".github/workflows/android.yml",
+          "line": 1,
+          "contentHash": "393d9c682fef5dfe73558731ab78a64c292399951e048462dd21f66642a9c791"
+        },
+        {
+          "kind": "ci_run",
+          "label": "Pull-request CI workflow (7 workflow files counted; 3 cited)",
+          "path": ".github/workflows/ci.yml",
+          "line": 1,
+          "contentHash": "2c9ddef7354525a5a5b63eaba308048414088a1f0049afee003717c282dcf650"
+        },
+        {
+          "kind": "ci_run",
+          "label": "CI workflow with no pull-request trigger (on: push, workflow_dispatch) (7 workflow files counted; 3 cited)",
+          "path": ".github/workflows/desktop.yml",
+          "line": 1,
+          "contentHash": "90e1253547c6f260f90e03e8b54c90ebeced7ae27180989ef0e9c4e6b969fbaa"
+        }
+      ],
+      "findings": [
+        {
+          "severity": "warning",
+          "summary": "B2 metric-derived score is 3.2/4.0, in the warning band — no single finding drove this; it reflects the combined metric weighting below.",
+          "evidence": {
+            "kind": "ci_run",
+            "label": "Pull-request CI workflow (7 workflow files counted; 3 cited)",
+            "path": ".github/workflows/android.yml",
+            "line": 1,
+            "contentHash": "393d9c682fef5dfe73558731ab78a64c292399951e048462dd21f66642a9c791"
+          }
+        }
+      ],
+      "metrics": [
+        {
+          "name": "pr_trace_primitives",
+          "label": "PR trace basic checks",
+          "value": 7,
+          "max": 2,
+          "kind": "saturating_count",
+          "weight": 0.8,
+          "appliedWeightShare": 0.8,
+          "unit": "signals",
+          "description": "Measures CI, PR template, and review-gate evidence for pull-request traceability.",
+          "presentation": {
+            "components": [
+              {
+                "label": "CI workflow",
+                "count": 7
+              },
+              {
+                "label": "pull-request template",
+                "count": 0
+              },
+              {
+                "label": "review-gate record",
+                "count": 0
+              }
+            ]
+          }
+        },
+        {
+          "name": "pr_merge_ratio",
+          "label": "Recent PR merge ratio",
+          "value": 0,
+          "max": 12,
+          "weight": 0.2,
+          "appliedWeightShare": 0.2,
+          "unit": "ratio",
+          "description": "Uses bounded git history as a deterministic proxy for PR outcome traceability."
+        }
+      ]
+    },
+    {
+      "id": "B3",
+      "title": "CI and QA discipline",
+      "category": "process_trust",
+      "score": 2.7,
+      "status": "verified",
+      "evidence": [
+        {
+          "kind": "ci_run",
+          "label": "CI workflow (7 workflow files read; 1 cited)",
+          "path": ".github/workflows/android.yml",
+          "line": 1,
+          "contentHash": "393d9c682fef5dfe73558731ab78a64c292399951e048462dd21f66642a9c791"
+        }
+      ],
+      "findings": [],
+      "metrics": [
+        {
+          "name": "ci_script_depth",
+          "label": "CI verification depth",
+          "value": 1,
+          "max": 4,
+          "kind": "saturating_count",
+          "weight": 0.45,
+          "appliedWeightShare": 0.45,
+          "unit": "signals",
+          "description": "Counts test/lint/typecheck/build package scripts plus those command categories in repository CI and, when applicable, monorepo-root CI; raw credit is capped at four.",
+          "presentation": {
+            "components": [
+              {
+                "label": "package script: test",
+                "count": 0
+              },
+              {
+                "label": "package script: lint",
+                "count": 0
+              },
+              {
+                "label": "package script: type-check",
+                "count": 0
+              },
+              {
+                "label": "package script: build",
+                "count": 0
+              },
+              {
+                "label": "repository CI command: test",
+                "count": 1
+              },
+              {
+                "label": "repository CI command: lint",
+                "count": 0
+              },
+              {
+                "label": "repository CI command: type-check",
+                "count": 0
+              },
+              {
+                "label": "repository CI command: build",
+                "count": 0
+              }
+            ]
+          }
+        },
+        {
+          "name": "default_branch_ci_depth",
+          "label": "PR-gate CI workflow count",
+          "value": 5,
+          "max": 4,
+          "kind": "saturating_count",
+          "weight": 0.55,
+          "appliedWeightShare": 0.55,
+          "unit": "workflows",
+          "description": "Counts CI workflows that target pull requests or the default branch, up to 4."
+        }
+      ]
+    },
+    {
+      "id": "B4",
+      "title": "Audit trail and report-up completeness",
+      "category": "process_trust",
+      "score": 4,
+      "status": "verified",
+      "evidence": [
+        {
+          "kind": "audit_log",
+          "label": "Audit or changelog artifact",
+          "path": "CHANGELOG.md",
+          "line": 1,
+          "contentHash": "b5e66cde85dbabbf3b93edcec3330a486d77d0dd50ca5aeff08a9e39d9a12f82"
+        },
+        {
+          "kind": "audit_log",
+          "label": "Audit or changelog artifact",
+          "path": "SECURITY.md",
+          "line": 1,
+          "contentHash": "48961a770f76469c467f1ae1a65ea0d093c433789462e40f3912b899026b21b4"
+        },
+        {
+          "kind": "audit_log",
+          "label": "Audit or changelog artifact",
+          "path": "docs/guides/security-badges.md",
+          "line": 1,
+          "contentHash": "1cf25fd3036d66abefd97d2ecf9740b664942321e2ade251a8e3f7f00ebd461a"
+        }
+      ],
+      "findings": [],
+      "metrics": [
+        {
+          "name": "audit_artifact_depth",
+          "label": "Audit artifact depth",
+          "value": 3,
+          "max": 3,
+          "kind": "saturating_count",
+          "weight": 0.8,
+          "appliedWeightShare": 0.8,
+          "unit": "files",
+          "description": "Measures quantity of audit, security, runbook, incident, status, and changelog artifacts."
+        },
+        {
+          "name": "audit_freshness_depth",
+          "label": "Audit freshness depth",
+          "value": 3,
+          "max": 3,
+          "weight": 0.2,
+          "appliedWeightShare": 0.2,
+          "unit": "ratio",
+          "description": "Credits audit artifacts that carry freshness/current-state markers."
+        }
+      ]
+    },
+    {
+      "id": "B5",
+      "title": "Verified learning trace",
+      "category": "process_trust",
+      "score": 0,
+      "status": "not_applicable",
+      "evidence": [],
+      "findings": [],
+      "metrics": [],
+      "notes": "Repository scans do not evaluate the learning-trace process dimension."
+    },
+    {
+      "id": "B6",
+      "title": "Privileged-operation human gating",
+      "category": "process_trust",
+      "score": 0,
+      "status": "not_applicable",
+      "evidence": [],
+      "findings": [],
+      "metrics": [],
+      "notes": "No privileged-operation surface (prod DB admin GRANT/privilege DDL, role escalation, or documented human-gate governance) detected in this repo."
+    }
+  ],
+  "consumedSignals": [
+    {
+      "source": "sarif:CodeQL",
+      "provenance": "operator_supplied",
+      "dimension": "A2",
+      "findingCount": 2,
+      "severityBreakdown": {
+        "critical": 0,
+        "warning": 2,
+        "info": 0
+      },
+      "nativeScore": 0,
+      "scoreAdjustment": -0.1,
+      "adjustedScore": 0,
+      "findings": [
+        {
+          "ruleId": "py/clear-text-logging-sensitive-data",
+          "severity": "warning",
+          "message": "This expression logs [sensitive data (secret)](1) as clear text.",
+          "location": "tools/vectors_md.py:25"
+        },
+        {
+          "ruleId": "py/clear-text-logging-sensitive-data",
+          "severity": "warning",
+          "message": "This expression logs [sensitive data (secret)](1) as clear text.",
+          "location": "tools/vectorcheck.py:29"
+        }
+      ]
+    },
+    {
+      "source": "sarif:Semgrep OSS",
+      "provenance": "operator_supplied",
+      "dimension": "A2",
+      "findingCount": 2,
+      "severityBreakdown": {
+        "critical": 0,
+        "warning": 2,
+        "info": 0
+      },
+      "nativeScore": 0,
+      "scoreAdjustment": -0.1,
+      "adjustedScore": 0,
+      "findings": [
+        {
+          "ruleId": "go.lang.security.audit.crypto.math_random.math-random-used",
+          "severity": "warning",
+          "message": "Do not use `math/rand`. Use `crypto/rand` instead.",
+          "location": "internal/portmap/upnp.go:13"
+        },
+        {
+          "ruleId": "go.lang.security.audit.crypto.math_random.math-random-used",
+          "severity": "warning",
+          "message": "Do not use `math/rand`. Use `crypto/rand` instead.",
+          "location": "internal/session/session.go:11"
+        }
+      ]
+    }
+  ],
+  "archetype": "source",
+  "contentReadSummary": {
+    "skipped": 49,
+    "byReason": {
+      "unreadable": 0,
+      "tooLarge": 1,
+      "excludedByExtension": 48,
+      "deniedPath": 0,
+      "nonRegularFile": 0
+    },
+    "unreadableByErrno": {},
+    "affectedCriteria": []
+  },
+  "withheldPaths": [
+    {
+      "path": "assets/button.png",
+      "reason": "too_large",
+      "signalsAdmitting": [],
+      "actedOn": false
+    }
+  ],
+  "toolVersion": "0.6.12",
+  "verdict": "conditional",
+  "codeTrustScore": 2.6,
+  "processTrustScore": 3.3,
+  "overallScore": 3,
+  "inputBinding": {
+    "policy": "record-only",
+    "freshnessWindowSeconds": 86400,
+    "scannedSubject": {
+      "commit": "89ccd86040f96b27ea3d04054ae43b9b157cb941",
+      "commitTime": "2026-12-19T11:18:09.000Z"
+    },
+    "inputs": [
+      {
+        "sha256": "695db11dea42b6395926ac94b2395eda0ea216af4e20a0d1c487c292b0b8ac0e",
+        "format": "sarif",
+        "provenance": "operator_supplied",
+        "producers": [
+          {
+            "name": "CodeQL",
+            "version": "2.27.7"
+          }
+        ],
+        "subjects": [],
+        "status": "unbound",
+        "checks": {
+          "repository": "absent",
+          "commit": "absent",
+          "freshness": "absent"
+        },
+        "scored": true
+      },
+      {
+        "sha256": "9237a74a83c2c21d5f90948a062991614aefeadbba5605974c9c0e0c22d98791",
+        "format": "sarif",
+        "provenance": "operator_supplied",
+        "producers": [
+          {
+            "name": "CodeQL",
+            "version": "2.27.7"
+          }
+        ],
+        "subjects": [],
+        "status": "unbound",
+        "checks": {
+          "repository": "absent",
+          "commit": "absent",
+          "freshness": "absent"
+        },
+        "scored": true
+      },
+      {
+        "sha256": "cdba7de2678455bf93e702126b031c7b3595aaadef0939ee1c0460a7fd1acf46",
+        "format": "sarif",
+        "provenance": "operator_supplied",
+        "producers": [
+          {
+            "name": "CodeQL",
+            "version": "2.27.7"
+          }
+        ],
+        "subjects": [],
+        "status": "unbound",
+        "checks": {
+          "repository": "absent",
+          "commit": "absent",
+          "freshness": "absent"
+        },
+        "scored": true
+      },
+      {
+        "sha256": "e1ced295da48bb3016dccb1d65a0ec60e339273ccdd75ffddb206007cce503ba",
+        "format": "sarif",
+        "provenance": "operator_supplied",
+        "producers": [
+          {
+            "name": "Semgrep OSS",
+            "version": "1.187.0"
+          }
+        ],
+        "subjects": [],
+        "status": "unbound",
+        "checks": {
+          "repository": "absent",
+          "commit": "absent",
+          "freshness": "absent"
+        },
+        "scored": true
+      },
+      {
+        "sha256": "e7cd14352010fd72df5edd3aea354bffe56d68d7da30e24b41209cf772062f01",
+        "format": "sarif",
+        "provenance": "operator_supplied",
+        "producers": [
+          {
+            "name": "CodeQL",
+            "version": "2.27.7"
+          }
+        ],
+        "subjects": [],
+        "status": "unbound",
+        "checks": {
+          "repository": "absent",
+          "commit": "absent",
+          "freshness": "absent"
+        },
+        "scored": true
+      }
+    ]
+  }
+}
