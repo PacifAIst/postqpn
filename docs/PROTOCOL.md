@@ -1113,8 +1113,8 @@ attempt, and each new attempt needs a new, human-visible invite.
 | `ROUND0_TIMEOUT` (after the path locks) | 30 s |
 | `PSK_WARN_AGE` / `PSK_MAX_AGE` | 600 s / 1800 s |
 | Peer silence, inviter: warning / session end (session level, not on the wire; 60 s end until 2026-11-29) | 60 s / 1800 s, wall clock |
-| Peer silence, joiner: session end after this long without anything heard **while the joiner ran** (ticks closer than 2 s; its own sleep does not count) | 60 s |
-| Ping interval: normal / while the peer is silent | 1 s / 25 s |
+| Peer silence, joiner: session end after this long without anything heard **while the joiner ran** (ticks closer than 2 s, Android app 12 s; its own sleep, and time without any network where the platform reports it, do not count) | 60 s; Android app 45 s, or 12 s after a check (network changed, screen on, app opened) |
+| Ping interval: first 30 answers (Android app: 5) and during a check / idle (since 2026-12-30) / inviter, while the peer is silent | 1 s / 25 s / 25 s |
 | CLOSE repetitions | 3, 100 ms apart |
 | OVERLAY resend / agreement timeout | every 1 s / 10 s after round 0 |
 | Overlay candidates | 8 IPv4 /24s (section 9.8) |

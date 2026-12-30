@@ -27,6 +27,7 @@ func SelftestTiming() Timing {
 	t.PumpInterval = 250 * time.Millisecond
 	t.PumpJitter = 0
 	t.PingInterval = 50 * time.Millisecond
+	t.IdlePing = 0 // always ping fast
 	t.Round0Timeout = 10 * time.Second
 	t.Probe.Settle = 50 * time.Millisecond
 	return t

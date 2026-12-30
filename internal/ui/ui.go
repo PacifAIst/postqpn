@@ -221,7 +221,7 @@ var (
 		Code: CodeLost,
 	}
 	ConnectionLostAwake = &Problem{
-		What: "The connection to the other device was lost: nothing heard from it for a minute while this device was running. Its session has probably ended (for example, the window where it ran was closed).",
+		What: "The connection to the other device was lost: nothing heard from it although this device kept asking. Its session has probably ended (for example, the window where it ran was closed).",
 		Do:   "Connect again: a remembered server answers through postqpn serve (postqpn connect, or the app's Connect button; the app reconnects by itself); otherwise make a new invite.",
 		Code: CodeLost,
 	}

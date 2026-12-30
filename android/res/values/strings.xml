@@ -39,6 +39,10 @@
     <string name="status_idle">Not connected</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_reconnecting">Reconnecting…</string>
+    <string name="reconnecting_detail">The connection was interrupted. It comes back by itself.</string>
+    <string name="status_waiting">Waiting for a network…</string>
+    <string name="waiting_detail">The phone has no internet right now. The connection continues by itself as soon as it is back.</string>
+    <string name="status_disconnecting">Disconnecting…</string>
     <string name="status_reply">Send the reply code back</string>
     <string name="status_connected">Connected</string>
     <string name="status_connected_relay">Connected through your relay</string>

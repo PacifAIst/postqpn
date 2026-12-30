@@ -1,0 +1,1 @@
+Corregido: tras unas horas conectada, la app se congelaba, el móvil se calentaba y la VPN se cortaba. Corregido: cuando vuelve o cambia la Wi-Fi o los datos móviles, la VPN sigue al momento, sin esperar hasta un minuto. Muchos menos despertares en segundo plano: gasta menos batería.

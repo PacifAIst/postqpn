@@ -1329,3 +1329,33 @@ Implementation-level choices:
   mode, no cookies before playing, YouTube may store data once it plays,
   link to the privacy page. Header: the GitHub icon with "Code" / "Código"
   / "源代码"; one line at 1280-1440 px.
+- **2026-12-30, release 0.1.2: the Android app froze after some hours and
+  reconnected slowly** (owner: stuck splash screen, hot phone, the app
+  closed and the VPN with it; after Wi-Fi came back "Reconnecting…" for 1
+  to 60 s; battery saver always on). Two causes.
+  (1) `PrintPings` was on in the app: one log line per second, kept for the
+  whole session, and an opened screen appended all of them to a TextView on
+  the main thread. With an accessibility service on (password managers and
+  others), Android also copies the whole text for each append. Now: no ping
+  lines, and `Board` holds the state and the last 200 lines.
+  (2) Nothing listened to the network: the session ended after 60 s of
+  silence and the retries paused up to 60 s, whatever the network did. Now
+  `session.Link` carries Android's network, screen and app state into the
+  core. Lesson: `registerDefaultNetworkCallback` reports a VPN app's own VPN
+  as its default network even when the app is excluded from it; the service
+  watches non-VPN networks with internet instead.
+  Also: idle ticks (1 s, 5 s hidden, instead of 50 ms), idle pings every
+  25 s on both sides, WireGuard restarted after a sleep past its key age,
+  `START_STICKY`, and the event channel of `deferredTUN` closes (each
+  reconnect left a goroutine).
+  Compared on GitHub's Android emulator, battery saver on, real server,
+  0.1.1 against the fix: opening the app after about 72,000 ping lines (20
+  hours, accelerated) 1.1 s against 0.26 s, with accessibility on 3.7 s
+  against 0.29 s (a desktop processor; a phone is several times slower);
+  idle CPU 605 against 50 ms per minute, wake-ups 15,488 against 1,264 per
+  minute; VPN traffic after Wi-Fi returned from a 100 s and a 200 s outage:
+  17 s and 29 s against 0.1-0.3 s and 0.1-1.6 s (Android 11, 14 and 16),
+  and 1.4 s after 33 minutes without a network;
+  process killed: not back within 60 s against 2 s. Soak: 40 of 40 minutes
+  connected, 15 of them in forced Doze. Not measured: battery use on a real
+  phone.

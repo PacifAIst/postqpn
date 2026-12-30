@@ -62,6 +62,7 @@ type FlowOptions struct {
 	DeliverInvite func(name string, frame []byte) (string, error) // the CLI writes the invite file; returns its path
 	Preloaded     *Preloaded                                      // join: the invite the CLI already read or downloaded
 	OnReady       func()                                          // the session is up: the client may detach
+	Link          *Link                                           // what the platform knows about the network and the screen (link.go; the Android app)
 	NewTunnel     func() (*TunnelOptions, error)                  // tests only: instead of a real interface (MemTunnel)
 }
 
@@ -258,7 +259,7 @@ func closeUnused(t **TunnelOptions) {
 
 func (o FlowOptions) sessionConfig(m *mux.Mux, t *TunnelOptions) Config {
 	c := Config{Mux: m, Out: o.Out, Timing: o.Timing, PrintPings: o.PrintPings, Tunnel: t, Overlay: o.Overlay, OnReady: o.OnReady, Order: o.Order,
-		OfferExit: o.OfferExit, WantExit: o.WantExit, Remember: o.Remember, RememberDir: o.RememberDir}
+		OfferExit: o.OfferExit, WantExit: o.WantExit, Remember: o.Remember, RememberDir: o.RememberDir, Link: o.Link}
 	if o.ExitAfter > 0 {
 		n := o.ExitAfter
 		c.Until = func(s Snapshot) bool { return s.State == StateConnected && s.Pongs >= n }

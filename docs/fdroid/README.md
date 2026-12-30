@@ -6,7 +6,7 @@
 screenshots are in `fastlane/metadata/android/` in this repository, where
 F-Droid reads them.
 
-How F-Droid builds the app: from the release tag (`commit: v0.1.1`), with
+How F-Droid builds the app: from the release tag (`commit: v0.1.2`), with
 Go from go.dev (checked by SHA-256), the Android SDK and NDK 27.3, and
 `FDROID=1 bash android/build.sh`, which leaves the APK unsigned (F-Droid
 signs it) and skips the App Bundle (bundletool is a prebuilt jar). The

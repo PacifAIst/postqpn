@@ -27,11 +27,14 @@ func newDeferredTUN() *deferredTUN {
 	return &deferredTUN{ready: make(chan struct{}), events: make(chan tun.Event, 4), closed: make(chan struct{})}
 }
 
-// set hands over the real device (once).
+// set hands over the real device (once). The event channel closes with the
+// device: WireGuard's event worker waits for that, and until 2026-12-30 it
+// never came, so every reconnect left a worker and its device in memory.
 func (d *deferredTUN) set(dev tun.Device) {
 	d.inner = dev
 	close(d.ready)
 	go func() {
+		defer close(d.events)
 		for e := range dev.Events() {
 			select {
 			case d.events <- e:
@@ -97,6 +100,8 @@ func (d *deferredTUN) Close() error {
 		close(d.closed)
 		if x := d.dev(); x != nil {
 			err = x.Close()
+		} else {
+			close(d.events)
 		}
 	})
 	return err

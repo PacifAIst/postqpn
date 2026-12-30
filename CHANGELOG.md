@@ -5,6 +5,30 @@ semantic versioning from the first release.
 
 ## Unreleased
 
+## 0.1.2 (2026-12-30)
+
+- Android: **no more freeze after some hours connected.** The app kept a log
+  line for every encrypted ping, one per second for as long as it was
+  connected, and read them all again on the main thread when it was opened:
+  a stuck splash screen, a hot phone, and in the end Android closed the app
+  and the VPN with it. The pings are no longer logged, the log keeps its
+  last 200 lines, and opening the app costs the same after a minute and
+  after a week.
+- Android: **back at once when the network is back.** The app now listens to
+  Android's network changes. Without a network the session waits instead of
+  ending after a minute; when Wi-Fi or mobile data returns, or changes, it
+  continues within moments, with the same tunnel. Reconnect pauses (up to
+  60 s) end when the network returns, the screen comes on or the app is
+  opened.
+- Android: far fewer wake-ups when nobody is looking. The core ticks every
+  5 s instead of 20 times a second, the speed is sampled once a minute, and
+  there is no wake lock and no alarm. If Android closes the app for lack of
+  memory, it starts again and reconnects.
+- Android: each reconnect left a WireGuard worker in memory; fixed.
+- All systems: after the first half minute, an idle connection pings every
+  25 seconds instead of every second. **Update the server too** (run
+  `deploy` again): an older server keeps waking the phone every second.
+
 ## 0.1.1 (2026-12-18)
 
 - Windows: **Start with Windows** is registered from a full task definition,

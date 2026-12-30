@@ -3,12 +3,16 @@
 package org.pacifaist.postqpn;
 
 import android.content.Context;
+import android.os.SystemClock;
 
 import org.pacifaist.postqpn.mobile.Mobile;
 
 /**
- * The tunnel's speed, sampled once a second by TunnelService from the
- * core's byte counters, with the last two minutes kept for the graph.
+ * The tunnel's speed, from the core's byte counters, with the last two
+ * minutes kept for the graph. TunnelService samples it once a second while
+ * the screen shows it, and once a minute otherwise: the counters keep
+ * counting by themselves, so nothing is lost, and the graph shows the
+ * average of the time in between.
  */
 final class Stats {
     static final int HISTORY = 120;
@@ -17,7 +21,8 @@ final class Stats {
     private static int pos;
     private static long lastRx = -1;
     private static long lastTx = -1;
-    static volatile long rateDown; // bytes in the last second
+    private static long lastAt;
+    static volatile long rateDown; // bytes per second
     static volatile long rateUp;
 
     private Stats() {
@@ -35,21 +40,37 @@ final class Stats {
         rateUp = 0;
     }
 
+    /** A new session counts from zero: the next sample is the starting point. */
+    static synchronized void newSession() {
+        lastRx = -1;
+        lastTx = -1;
+        rateDown = 0;
+        rateUp = 0;
+    }
+
     static synchronized void sample(Context c) {
         long rx = Mobile.rxBytes();
         long tx = Mobile.txBytes();
+        long now = SystemClock.elapsedRealtime();
+        if (lastRx >= 0 && now - lastAt < 500) {
+            return; // two samples in a row (the screen was just opened)
+        }
         if (lastRx >= 0 && rx >= lastRx && tx >= lastTx) {
             long d = rx - lastRx;
             long u = tx - lastTx;
-            rateDown = d;
-            rateUp = u;
-            down[pos] = d;
-            up[pos] = u;
-            pos = (pos + 1) % HISTORY;
+            long seconds = Math.max(1, Math.round((now - lastAt) / 1000.0));
+            rateDown = d / seconds;
+            rateUp = u / seconds;
+            for (long i = Math.min(seconds, HISTORY); i > 0; i--) {
+                down[pos] = rateDown;
+                up[pos] = rateUp;
+                pos = (pos + 1) % HISTORY;
+            }
             Usage.add(c, d + u);
         }
         lastRx = rx;
         lastTx = tx;
+        lastAt = now;
     }
 
     /** The last two minutes, oldest first: {down, up} in bytes per second. */

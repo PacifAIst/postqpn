@@ -70,8 +70,10 @@ Once the server is remembered, the app **stays connected by itself**: if
 the connection ends without you pressing Disconnect (you closed the PuTTY
 window in which you made the invite, the network was gone for a minute,
 the phone slept for more than half an hour), it reconnects to the server's
-`postqpn serve`, first after 2 seconds, then with longer pauses (at most a
-minute), for as long as it takes: only **Disconnect** stops it. So you can
+`postqpn serve`, at once, then with longer pauses (at most a minute), for
+as long as it takes: only **Disconnect** stops it. When the phone has no
+network it says **Waiting for a network…** and tries nothing; as soon as
+Wi-Fi or mobile data is back, or you open the app, it continues. So you can
 close PuTTY after the pairing: the app moves to `postqpn serve` on its own.
 
 **Kill switch** (on by default, with **Use as VPN**): while it reconnects,
@@ -123,9 +125,11 @@ connections without VPN off for that moment, in the same place.
   or been used already. Make a new one on the server.
 - **"The other device does not offer to carry all traffic"**: start the
   server's side with `--offer-exit`.
-- **The connection ends when you switch from Wi-Fi to mobile data**:
-  connect again with a new invite. The test version does not move the
-  connection to the new network yet.
+- **After switching between Wi-Fi and mobile data** the connection moves to
+  the new network by itself within a few seconds (since 0.1.2). It works in
+  Android's battery saver too; no battery setting needs to be changed.
+- **The phone's battery**: update the server to 0.1.2 as well (run `deploy`
+  again on your PC). An older server sends the phone a packet every second.
 - **Details** at the bottom of the app shows the technical log; it helps
   when you report a problem.
 

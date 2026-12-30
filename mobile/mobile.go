@@ -44,7 +44,28 @@ var (
 	cancel   context.CancelFunc
 	status   *session.Status // the running flow (speed, usage, details)
 	stateDir string          // the app's private folder for remembered servers
+
+	link = session.NewLink() // the phone's network and screen, for the running session
 )
+
+// NetworkLost, NetworkChanged, Check and SetHidden pass on what Android
+// tells the app (link.go in internal/session). None of them blocks.
+
+// NetworkLost: the phone has no network. The session waits instead of
+// ending after a while.
+func NetworkLost() { link.Offline() }
+
+// NetworkChanged: a network is there, for the first time, again or instead
+// of another one. The session continues over it at once.
+func NetworkChanged() { link.Online() }
+
+// Check tests the running connection now (the screen came on, the app was
+// opened): a dead one ends within seconds, so that the app reconnects.
+func Check() { link.Check() }
+
+// SetHidden: nobody can see the app. The core then wakes the processor as
+// rarely as it can.
+func SetHidden(hidden bool) { link.SetHidden(hidden) }
 
 // SetStateDir tells the core where the app keeps remembered servers: its
 // private files folder, which no other app can read.
@@ -161,10 +182,11 @@ func start(l Listener, vpn VPN, allTraffic, remember bool, flow func(context.Con
 	o := session.FlowOptions{
 		Out:         ui.NewPrinterMode(w, false),
 		STUN:        stun.DefaultServers,
-		Timing:      session.DefaultTiming(),
+		Timing:      session.PhoneTiming(),
 		UserAgent:   "postqpn-android/" + version,
-		NoStatus:    true, // no local status socket on a phone
-		PrintPings:  true,
+		NoStatus:    true,  // no local status socket on a phone
+		PrintPings:  false, // a line per ping, for hours: it filled the app's log until the screen froze
+		Link:        link,
 		NoTunnel:    vpn == nil,
 		NoPortMap:   true, // phones are rarely behind a router they could ask
 		WantExit:    vpn != nil && allTraffic,

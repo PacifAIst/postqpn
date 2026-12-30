@@ -132,6 +132,27 @@ func (t *Tunnel) KeepaliveOn() bool {
 	return t.kaOn
 }
 
+// Refresh makes WireGuard use the network as it is now, after this device's
+// network changed or it slept: a keepalive from the new address, which the
+// peer then answers to; or, with restart (the session keys are too old to be
+// accepted), a new handshake at once, without wireguard-go's pause of up to
+// 5 s after an attempt that went out while there was no network.
+func (t *Tunnel) Refresh(restart bool) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return ErrClosed
+	}
+	if !restart {
+		t.dev.SendKeepalivesToPeersWithCurrentKeypair()
+		return nil
+	}
+	if err := t.dev.Down(); err != nil {
+		return err
+	}
+	return t.dev.Up()
+}
+
 // quietTUN hides the interface's own up/down events from wireguard-go.
 // wireguard-go follows them by taking the device down and up; on a freshly
 // created interface (macOS utun, Linux) that "flap" makes it send a second

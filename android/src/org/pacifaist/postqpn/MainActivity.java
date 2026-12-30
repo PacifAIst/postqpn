@@ -29,10 +29,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.Calendar;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
-import org.pacifaist.postqpn.mobile.Listener;
 import org.pacifaist.postqpn.mobile.Mobile;
 
 /**
@@ -41,21 +38,18 @@ import org.pacifaist.postqpn.mobile.Mobile;
  * this server" (and a server started with --remember) the next connection
  * is one tap: Connect to SERVER, no codes. Below: speed, data used today
  * and this month, a graph of both, and the details. The session runs in
- * TunnelService, in the background; reopening the screen shows it again.
+ * TunnelService, in the background; this screen draws the Board's state, so
+ * reopening it shows the session again.
  * No lambdas: the build compiles against android.jar.
  */
 public final class MainActivity extends Activity {
     private static final int REQ_VPN = 1;
-    private static final Pattern SAFETY = Pattern.compile("Safety number: (\\d{3} \\d{3})");
     private static final int BLUE = Color.rgb(0x0B, 0x3D, 0x5C);
     private static final int INK = Color.rgb(0x22, 0x2B, 0x33);
     private static final int MUTED = Color.rgb(0x5B, 0x66, 0x70);
     private static final int GREEN = Color.rgb(0x1F, 0x9D, 0x55);
     private static final int SCAN_GREEN = Color.rgb(0x17, 0x80, 0x4A); // the security line, readable on the light page
     static final String DONATE_URL = "https://whydonate.com/en/fundraising/support-100-free-open-source-github-repositories/";
-
-    /** Where the running session's output goes (TunnelService forwards to it). */
-    static volatile Listener sink;
 
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
@@ -66,6 +60,24 @@ public final class MainActivity extends Activity {
         }
     };
 
+    private final Runnable draw = new Runnable() {
+        @Override
+        public void run() {
+            draw();
+        }
+    };
+    /** Many changes, one drawing: each replaces the one that is still waiting. */
+    private final Board.Watcher watcher = new Board.Watcher() {
+        @Override
+        public void changed() {
+            ticker.removeCallbacks(draw);
+            ticker.post(draw);
+        }
+    };
+
+    private boolean resumed;
+    private Boolean drawnBusy;    // what the buttons show now; null: nothing yet
+    private int drawnLog = -1;    // the version of the log on the screen
     private TextView status;
     private TextView detail;
     private TextView safety;
@@ -89,10 +101,8 @@ public final class MainActivity extends Activity {
     private TextView usageText;
     private Charts.Bars usageBar;
     private Charts.Graph graph;
-    private String reply = "";
     private String pending = "";
     private boolean pendingConnect;
-    private boolean viaRelay;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -262,6 +272,7 @@ public final class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 detailsBox.setVisibility(detailsBox.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+                draw();
                 refreshStats();
             }
         });
@@ -296,16 +307,8 @@ public final class MainActivity extends Activity {
         scroll.setFitsSystemWindows(true);
         scroll.addView(root);
         setContentView(scroll);
-        idle();
-        if (TunnelService.running) { // the session ran on while the screen was away
-            sink = new UiListener();
-            busy();
-            for (String s : TunnelService.lines()) {
-                onLine(s);
-            }
-            reply = TunnelService.reply;
-            enable(copy, !reply.isEmpty());
-        }
+        Board.watch(watcher);
+        draw(); // also a session that ran on while the screen was away
         refreshStats();
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             // Asked here, once, and not together with the VPN permission: two
@@ -346,18 +349,26 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
+        ticker.removeCallbacks(tick);
         ticker.post(tick);
+        drawnBusy = null; // Android's always-on setting may have changed
+        draw();
+        TunnelService.setVisible(true);
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
+        TunnelService.setVisible(false);
         ticker.removeCallbacks(tick);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
-        sink = null; // the session keeps running in TunnelService
+        Board.unwatch(watcher); // the session keeps running in TunnelService
+        ticker.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 
@@ -473,10 +484,48 @@ public final class MainActivity extends Activity {
         style(connect, !has); // the remembered server is the main button then
     }
 
+    /** Puts the Board's state on the screen. */
+    private void draw() {
+        Board.View v = Board.view();
+        setText(status, getString(v.status));
+        setText(detail, v.detail != 0 ? getString(v.detail) : v.detailText);
+        safety.setVisibility(v.safety.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!v.safety.isEmpty()) {
+            setText(safety, getString(R.string.safety, v.safety));
+        }
+        if (drawnBusy == null || drawnBusy.booleanValue() != v.busy) {
+            drawnBusy = v.busy;
+            if (v.busy) {
+                busy();
+            } else {
+                idle();
+            }
+        }
+        enable(copy, v.busy && !v.reply.isEmpty());
+        if (detailsBox.getVisibility() == View.VISIBLE && drawnLog != v.logVersion) {
+            drawnLog = v.logVersion;
+            log.setText(Board.logText());
+        }
+        if (resumed) {
+            if (Board.takeReply()) {
+                copyReply(); // copied at once; the button copies it again
+            }
+            if (Board.takeRemembered()) {
+                Toast.makeText(this, R.string.remembered, Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    /** Sets a text only when it changed: setting it lays out the screen again. */
+    private static void setText(TextView v, String s) {
+        if (!s.contentEquals(v.getText())) {
+            v.setText(s);
+        }
+    }
+
     private void idle() {
         enable(connectSaved, true);
         enable(connect, true);
-        enable(copy, false);
         enable(disconnect, false);
         allTraffic.setEnabled(true);
         rememberSwitch.setEnabled(true);
@@ -530,24 +579,24 @@ public final class MainActivity extends Activity {
         graph.set(h, Usage.days(this), Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
         if (detailsBox.getVisibility() == View.VISIBLE) {
             String s = Mobile.details();
-            details.setText(s.isEmpty() ? getString(R.string.no_session) : s);
+            setText(details, s.isEmpty() ? getString(R.string.no_session) : s);
         }
     }
 
     /** Shows a step in the status card and in the log under Details. */
     private void step(String s) {
-        detail.setText(s);
-        log.append("· " + s + "\n");
+        Board.step(s);
     }
 
     /** Anything unexpected is shown, never swallowed. */
     private void failed(Throwable t) {
-        status.setText(R.string.status_idle);
+        if (!TunnelService.running) {
+            Board.idle();
+        }
         step(getString(R.string.step_error, t.toString()));
         for (StackTraceElement e : t.getStackTrace()) {
-            log.append("    at " + e + "\n");
+            Board.note("    at " + e);
         }
-        idle();
     }
 
     /** Takes the invite from the clipboard (copied from the messenger) and connects. */
@@ -570,13 +619,13 @@ public final class MainActivity extends Activity {
 
     /** Starts joining invite (from the clipboard or shared), or says why not. */
     private void useInvite(String invite, String how) {
-        log.setText("");
-        step(how);
-        if (TunnelService.running) {
-            step(getString(R.string.step_running));
+        if (TunnelService.running) { // the status card keeps showing the running session
+            Board.note("· " + getString(R.string.step_running));
             Toast.makeText(this, R.string.step_running, Toast.LENGTH_LONG).show();
             return;
         }
+        Board.clearLog();
+        step(how);
         if (!invite.contains("PQN1-") && !invite.startsWith("http")) {
             step(getString(R.string.copy_invite_first));
             Toast.makeText(this, R.string.copy_invite_first, Toast.LENGTH_LONG).show();
@@ -589,11 +638,10 @@ public final class MainActivity extends Activity {
 
     private void connectRemembered() {
         try {
-            log.setText("");
             if (TunnelService.running) {
-                step(getString(R.string.step_running));
                 return;
             }
+            Board.clearLog();
             if (Mobile.rememberedServer().isEmpty()) {
                 step(getString(R.string.forgotten));
                 refreshRemembered();
@@ -631,11 +679,11 @@ public final class MainActivity extends Activity {
                 } else if (SystemClock.elapsedRealtime() - askedAt < 1500) {
                     // Refused before anyone could tap: Android closes its VPN
                     // dialog at once when another app is the Always-on VPN.
-                    status.setText(R.string.status_idle);
+                    Board.idle();
                     step(getString(R.string.vpn_blocked));
                     vpnSettings.setVisibility(View.VISIBLE);
                 } else {
-                    status.setText(R.string.status_idle);
+                    Board.idle();
                     step(getString(R.string.vpn_refused));
                 }
             } catch (Throwable t) {
@@ -645,15 +693,9 @@ public final class MainActivity extends Activity {
     }
 
     private void begin() {
-        viaRelay = false;
-        reply = "";
-        log.setText("");
-        safety.setVisibility(View.GONE);
-        status.setText(R.string.status_connecting);
+        Board.clearLog();
+        Board.begin();
         step(getString(R.string.step_starting));
-        busy();
-        enable(copy, false);
-        sink = new UiListener();
         Intent i = new Intent(this, TunnelService.class);
         if (pendingConnect) {
             i.putExtra(TunnelService.EXTRA_CONNECT, true);
@@ -673,77 +715,10 @@ public final class MainActivity extends Activity {
 
     private void copyReply() {
         ClipboardManager cm = clipboard();
+        String reply = Board.view().reply;
         if (cm != null && !reply.isEmpty()) {
             cm.setPrimaryClip(ClipData.newPlainText("PostQPN reply code", reply));
             Toast.makeText(this, R.string.reply_copied, Toast.LENGTH_LONG).show();
-        }
-    }
-
-    /** Reads the session's lines for the status card, and keeps them under Details. */
-    private void onLine(String s) {
-        log.append(s);
-        log.append("\n");
-        if (s.contains("Invite decrypted")) {
-            status.setText(R.string.status_reply);
-            detail.setText(R.string.step_reply);
-        } else if (s.contains("no codes needed")) {
-            detail.setText(R.string.status_known);
-        } else if (s.contains("goes through your relay")) {
-            viaRelay = true;
-        } else if (s.contains("Tunnel up")) {
-            status.setText(viaRelay ? R.string.status_connected_relay : R.string.status_connected);
-            detail.setText(R.string.status_private);
-        } else if (s.contains("All internet traffic of this device goes through")) {
-            detail.setText(R.string.status_all_traffic);
-        } else if (s.contains("does not offer to be an exit node")) {
-            detail.setText(R.string.status_no_exit);
-        } else if (s.contains("This server is remembered")) {
-            Toast.makeText(this, R.string.remembered, Toast.LENGTH_LONG).show();
-        }
-        Matcher m = SAFETY.matcher(s);
-        if (m.find()) {
-            safety.setText(getString(R.string.safety, m.group(1)));
-            safety.setVisibility(View.VISIBLE);
-        }
-    }
-
-    /** Puts the session's output on the screen (from a background thread). */
-    private final class UiListener implements Listener {
-        @Override
-        public void line(final String s) {
-            runOnUiThread(new Runnable() {
-                @Override
-                public void run() {
-                    onLine(s);
-                }
-            });
-        }
-
-        @Override
-        public void reply(final String s) {
-            runOnUiThread(new Runnable() {
-                @Override
-                public void run() {
-                    reply = s;
-                    enable(copy, true);
-                    copyReply(); // copied at once; the button copies it again
-                }
-            });
-        }
-
-        @Override
-        public void done(final long rc, final String text) {
-            runOnUiThread(new Runnable() {
-                @Override
-                public void run() {
-                    status.setText(R.string.status_idle);
-                    detail.setText(rc == 0 ? getString(R.string.ended) : text);
-                    log.append(rc == 0 ? "✔ " + getString(R.string.ended) + "\n" : "✖ " + text + " (exit code " + rc + ")\n");
-                    safety.setVisibility(View.GONE);
-                    idle();
-                    refreshStats();
-                }
-            });
         }
     }
 }

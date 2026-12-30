@@ -34,7 +34,7 @@ func (f *fakeTUN) Write(bufs [][]byte, offset int) (int, error) {
 func (f *fakeTUN) MTU() (int, error)        { return 1280, nil }
 func (f *fakeTUN) Name() (string, error)    { return "tun0", nil }
 func (f *fakeTUN) Events() <-chan tun.Event { return f.events }
-func (f *fakeTUN) Close() error             { close(f.in); return nil }
+func (f *fakeTUN) Close() error             { close(f.in); close(f.events); return nil }
 func (f *fakeTUN) BatchSize() int           { return 1 }
 
 // TestDeferredTUN: before Android hands over the interface, writes are
@@ -93,5 +93,26 @@ func TestDeferredTUNCloseUnblocks(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Close did not release the read")
+	}
+}
+
+// TestDeferredTUNEventsEnd: closing the device closes its event channel,
+// with and without a real interface. WireGuard's event worker runs until
+// then; it used to stay behind, with its device, after every reconnect.
+func TestDeferredTUNEventsEnd(t *testing.T) {
+	for _, established := range []bool{false, true} {
+		d := newDeferredTUN()
+		if established {
+			d.set(&fakeTUN{in: make(chan []byte, 1), events: make(chan tun.Event, 1)})
+		}
+		d.Close()
+		select {
+		case _, open := <-d.Events():
+			if open {
+				t.Fatal("unexpected event")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("established %v: the event channel stays open after Close", established)
+		}
 	}
 }

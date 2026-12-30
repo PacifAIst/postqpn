@@ -282,6 +282,8 @@ func awaitResumed(ctx context.Context, o FlowOptions, write func([]byte, netip.A
 			}
 		case <-tick.C:
 			send()
+		case <-o.Link.woken(): // the network came back or changed: do not wait for the next tick
+			send()
 		case p := <-in:
 			if !remember.IsResumed(p.Data) {
 				continue

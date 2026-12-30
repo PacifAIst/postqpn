@@ -1,0 +1,1 @@
+Fixed: after some hours connected the app froze, the phone got hot and the VPN dropped. Fixed: when Wi-Fi or mobile data comes back, or changes, the VPN continues at once instead of after up to a minute. Far fewer wake-ups in the background, so it is easier on the battery.

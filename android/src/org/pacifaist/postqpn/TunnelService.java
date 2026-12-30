@@ -6,15 +6,23 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.pacifaist.postqpn.mobile.Listener;
 import org.pacifaist.postqpn.mobile.Mobile;
@@ -23,10 +31,10 @@ import org.pacifaist.postqpn.mobile.VPN;
 /**
  * Runs a session with the tunnel, as a foreground service with an ongoing
  * notification, so Android keeps it running when the app is in the
- * background (a plain service is stopped there). It keeps the session's
- * lines, so a reopened screen shows the running session, and samples the
- * tunnel's byte counters once a second for the speed and usage (Stats,
- * Usage), also while the screen is off.
+ * background (a plain service is stopped there). The session's state is on
+ * the Board, so a reopened screen shows the running session. The tunnel's
+ * byte counters are sampled for the speed and usage (Stats, Usage): every
+ * second while the screen shows them, every minute otherwise.
  *
  * A session either joins an invite (EXTRA_INVITE; with EXTRA_REMEMBER the
  * pairing is stored if the server allows it) or reconnects to the
@@ -35,13 +43,20 @@ import org.pacifaist.postqpn.mobile.VPN;
  * Staying connected (2026-11-29): when a session to a remembered server ends
  * without the user asking (the server's window was closed, the network was
  * gone for a minute, the phone slept for longer than the key may age), the
- * service reconnects by itself, with pauses from 2 s up to 60 s, for as long
- * as it takes, like a commercial VPN app. Only Disconnect, or Android
+ * service reconnects by itself: at once, then with pauses from 2 s up to
+ * 60 s, for as long as it takes, like a commercial VPN app. Only Disconnect, or Android
  * withdrawing the VPN, stops it. With the exit node a block-all interface is
  * held while reconnecting (a kill switch), so no traffic goes out around the
  * tunnel in between. Every reconnect is a new session with fresh
  * post-quantum keys; a single session still ends when its key could not be
  * refreshed for 30 minutes.
+ *
+ * The network (2026-12-30): Android says when the phone's network goes, comes
+ * back or changes. Without one, the session waits instead of ending, and
+ * nothing is tried. The moment there is one, the session continues over it,
+ * or a reconnect that was pausing starts. The same check runs when the
+ * screen comes on or the app is opened. No wake lock, no alarm: while the
+ * phone sleeps, the app does nothing to keep it awake.
  *
  * Without the exit node the VPN carries only the tunnel's range
  * (10.77.0.0/24 by default). With the exit node (the other device offers
@@ -67,11 +82,21 @@ public final class TunnelService extends VpnService implements VPN {
     /** Exit codes after which reconnecting cannot help (see internal/ui). */
     private static final long CODE_OK = 0, CODE_USAGE = 2, CODE_INTERRUPTED = 130;
     private static final long FIRST_PAUSE_MS = 2000, MAX_PAUSE_MS = 60000;
+    /** The longest pause while the user is looking at the screen. */
+    private static final long MAX_PAUSE_VISIBLE_MS = 5000;
+    /** Without a network nothing is tried until Android reports one; this only guards against a report that never comes. */
+    private static final long NO_NETWORK_PAUSE_MS = 300000;
+    /** A connection that lasted this long was a good one: reconnect without a pause. */
+    private static final long GOOD_MS = 30000;
+    private static final long SAMPLE_VISIBLE_MS = 1000, SAMPLE_HIDDEN_MS = 60000;
 
-    /** The running session, for a screen that is (re)opened while it runs. */
+    /** The core's words for "no network" and "the network is back" (internal/session/link.go). */
+    static final String LINE_NO_NETWORK = "No network. The connection waits";
+    static final String LINE_NETWORK_BACK = "The network is back";
+
+    /** A session runs, or reconnects. */
     static volatile boolean running;
-    private static final List<String> lines = new ArrayList<String>();
-    static volatile String reply = "";
+    private static volatile boolean visible; // the app's screen is in front
 
     /** The user pressed Disconnect, or Android withdrew the VPN. */
     private static volatile boolean stopRequested;
@@ -81,9 +106,10 @@ public final class TunnelService extends VpnService implements VPN {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
-            Stats.sample(TunnelService.this);
-            if (running) {
-                ticker.postDelayed(this, 1000);
+            ticker.removeCallbacks(this); // never two of them
+            if (running && !destroyed) {
+                Stats.sample(TunnelService.this);
+                ticker.postDelayed(this, visible ? SAMPLE_VISIBLE_MS : SAMPLE_HIDDEN_MS);
             }
         }
     };
@@ -91,20 +117,21 @@ public final class TunnelService extends VpnService implements VPN {
     private boolean all;            // this session wants the exit node
     private boolean kill;           // kill switch: block traffic while reconnecting (with the exit node)
     private boolean reconnectable;  // a reconnect, or a pairing that was to be remembered
-    private boolean upThisAttempt;  // the tunnel came up in the current attempt
-    private int failures;           // attempts in a row that did not bring the tunnel up
+    private volatile long upSince;  // when the tunnel of the current attempt came up (0: it did not)
+    private int failures;           // attempts in a row that did not lead to a good connection
     private Runnable pending;       // the scheduled reconnect
     private ParcelFileDescriptor hold; // the block-all interface while reconnecting
 
-    static List<String> lines() {
-        synchronized (lines) {
-            return new ArrayList<String>(lines);
-        }
-    }
+    private boolean destroyed;
+    private ConnectivityManager.NetworkCallback networks; // null: Android does not tell us
+    private final Set<Network> available = new HashSet<Network>(); // the phone's networks with internet, VPNs not included
+    private BroadcastReceiver screen;
+    private String notified = "";
 
     /** Disconnect: end the session, and any automatic reconnect. */
     static void userStop() {
         stopRequested = true;
+        Board.show(R.string.status_disconnecting, 0);
         Mobile.stop();
         final TunnelService s = instance;
         if (s != null) {
@@ -115,6 +142,148 @@ public final class TunnelService extends VpnService implements VPN {
                 }
             });
         }
+    }
+
+    /** The app's screen came to the front, or left it (main thread). */
+    static void setVisible(boolean v) {
+        visible = v;
+        Mobile.setHidden(!v);
+        TunnelService s = instance;
+        if (s == null) {
+            return;
+        }
+        s.ticker.post(s.tick); // at once, then at the new pace
+        if (v) {
+            s.awake();
+        }
+    }
+
+    /** The user is there: test the connection, or stop pausing (main thread). */
+    private void awake() {
+        if (pending != null) {
+            retryNow();
+        } else if (running) {
+            Mobile.check();
+        }
+    }
+
+    private boolean online() {
+        return networks == null || !available.isEmpty();
+    }
+
+    /** A scheduled reconnect starts now (main thread). */
+    private void retryNow() {
+        if (pending != null && online()) {
+            Runnable r = pending;
+            ticker.removeCallbacks(r);
+            r.run();
+        }
+    }
+
+    /**
+     * Follows the phone's networks (Wi-Fi, mobile data). Not with
+     * registerDefaultNetworkCallback: for a VPN's own app Android reports
+     * the VPN itself as the default network, also when the app is excluded
+     * from it, so the app would never hear that Wi-Fi is back. A request
+     * for networks with internet that are not a VPN reports each real one.
+     */
+    private void watchNetwork() {
+        if (networks != null) {
+            return;
+        }
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        NetworkRequest real = new NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build();
+        ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network n) {
+                if (available.add(n)) {
+                    changed();
+                }
+            }
+
+            @Override
+            public void onLost(Network n) {
+                if (!available.remove(n) || !running) {
+                    return;
+                }
+                if (!available.isEmpty()) { // for example from Wi-Fi to mobile data
+                    changed();
+                    return;
+                }
+                Mobile.networkLost();
+                if (pending != null) {
+                    waiting();
+                }
+            }
+
+            /** The packets may take another way now: continue over it. */
+            private void changed() {
+                if (running) {
+                    Mobile.networkChanged();
+                    failures = 0; // they said nothing about this network
+                    retryNow();
+                }
+            }
+
+            @Override
+            public void onBlockedStatusChanged(Network n, boolean blocked) {
+                // Android 10+: a power-saving rule let the app out again.
+                if (!blocked && running && pending != null) {
+                    awake();
+                }
+            }
+        };
+        try {
+            cm.registerNetworkCallback(real, cb, ticker);
+            networks = cb;
+        } catch (Throwable t) { // the timers alone still reconnect
+            Board.note("! Android does not report the network's changes (" + t + ").");
+        }
+    }
+
+    private void watchScreen() {
+        if (screen != null) {
+            return;
+        }
+        BroadcastReceiver r = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                if (running) {
+                    awake();
+                }
+            }
+        };
+        registerReceiver(r, new IntentFilter(Intent.ACTION_SCREEN_ON));
+        screen = r;
+    }
+
+    private void unwatch() {
+        if (networks != null) {
+            try {
+                ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(networks);
+            } catch (Exception ignored) {
+                // not registered any more
+            }
+            networks = null;
+            available.clear();
+        }
+        if (screen != null) {
+            try {
+                unregisterReceiver(screen);
+            } catch (Exception ignored) {
+                // not registered any more
+            }
+            screen = null;
+        }
+    }
+
+    /** No session and no network: say so instead of "Reconnecting…". */
+    private void waiting() {
+        Board.show(R.string.status_waiting, R.string.waiting_detail);
+        notifyStatus(getString(R.string.status_waiting));
     }
 
     @Override
@@ -138,9 +307,11 @@ public final class TunnelService extends VpnService implements VPN {
         }
         if ((invite == null && !connect) || running) {
             if (!running) {
+                Board.idle();
                 stopSelf();
+                return START_NOT_STICKY;
             }
-            return START_NOT_STICKY;
+            return reconnectable ? START_STICKY : START_NOT_STICKY;
         }
         instance = this;
         running = true;
@@ -157,50 +328,48 @@ public final class TunnelService extends VpnService implements VPN {
         }
         reconnectable = connect || remember;
         failures = 0;
-        reply = "";
-        synchronized (lines) {
-            lines.clear();
+        notified = "";
+        if (bySystem) {
+            Board.clearLog();
         }
+        Board.begin();
         Stats.reset();
         try {
             startForeground(NOTIFY_ID, notification(getString(R.string.status_connecting)));
         } catch (Throwable t) {
             // Without the foreground service Android may stop the session in
             // the background, but the connection itself can still start: say so.
-            Listener l = MainActivity.sink;
-            if (l != null) {
-                l.line("! Android refused the background notification (" + t + "); keep the app open while connected.");
-            }
+            Board.note("! Android refused the background notification (" + t + "); keep the app open while connected.");
         }
+        Mobile.networkChanged(); // forgets what an earlier session was told
+        Mobile.setHidden(!visible);
+        watchNetwork();
+        watchScreen();
         ticker.post(tick);
         startSession(connect, invite, remember);
-        return START_NOT_STICKY;
+        // If Android ends the process (little memory), it starts the service
+        // again with no intent, which connects to the remembered server.
+        return reconnectable ? START_STICKY : START_NOT_STICKY;
     }
 
     private final Listener forward = new Listener() {
         @Override
         public void line(String s) {
-            synchronized (lines) {
-                lines.add(s);
-            }
+            Board.line(s);
             if (s.contains("Tunnel up")) {
-                upThisAttempt = true;
-                failures = 0;
+                upSince = SystemClock.elapsedRealtime();
                 notifyStatus(getString(R.string.status_connected));
-            }
-            Listener l = MainActivity.sink;
-            if (l != null) {
-                l.line(s);
+                ticker.post(tick); // the counters' starting point
+            } else if (s.contains(LINE_NO_NETWORK)) {
+                notifyStatus(getString(R.string.status_waiting));
+            } else if (s.contains(LINE_NETWORK_BACK)) {
+                notifyStatus(getString(R.string.status_connected));
             }
         }
 
         @Override
         public void reply(String s) {
-            reply = s;
-            Listener l = MainActivity.sink;
-            if (l != null) {
-                l.reply(s);
-            }
+            Board.reply(s);
         }
 
         @Override
@@ -215,7 +384,8 @@ public final class TunnelService extends VpnService implements VPN {
     };
 
     private void startSession(final boolean connect, final String invite, final boolean remember) {
-        upThisAttempt = false;
+        upSince = 0;
+        Stats.newSession();
         final boolean wantAll = all;
         new Thread(new Runnable() {
             @Override
@@ -231,6 +401,10 @@ public final class TunnelService extends VpnService implements VPN {
 
     /** A session ended (main thread): reconnect, or stop for good. */
     private void afterSession(long rc, String text) {
+        if (destroyed) {
+            return;
+        }
+        Stats.sample(this); // what came since the last sample
         boolean worth = reconnectable && !stopRequested && rc != CODE_OK && rc != CODE_USAGE
                 && rc != CODE_INTERRUPTED && Mobile.rememberedServer().length() > 0;
         if (!worth) {
@@ -238,12 +412,27 @@ public final class TunnelService extends VpnService implements VPN {
             return;
         }
         // Retry until the user disconnects, as a commercial VPN app does.
-        long pause = Math.min(MAX_PAUSE_MS, FIRST_PAUSE_MS << Math.min(failures, 5));
-        failures++;
+        long pause = 0;
+        if (upSince > 0 && SystemClock.elapsedRealtime() - upSince >= GOOD_MS) {
+            failures = 0;
+        } else {
+            if (upSince > 0) {
+                failures = Math.min(failures, 2); // it did connect, if briefly: at most 8 s
+            }
+            pause = Math.min(visible ? MAX_PAUSE_VISIBLE_MS : MAX_PAUSE_MS, FIRST_PAUSE_MS << Math.min(failures, 5));
+            failures++;
+        }
         String why = text == null || text.length() == 0 ? "exit code " + rc : text;
-        forward.line("… The connection ended (" + why + "). Reconnecting to the remembered server in "
-                + (pause / 1000) + " s…");
-        notifyStatus(getString(R.string.status_reconnecting));
+        if (online()) {
+            Board.note("… The connection ended (" + why + "). Reconnecting to the remembered server"
+                    + (pause == 0 ? " now…" : " in " + (pause / 1000) + " s…"));
+            Board.show(R.string.status_reconnecting, R.string.reconnecting_detail);
+            notifyStatus(getString(R.string.status_reconnecting));
+        } else {
+            pause = NO_NETWORK_PAUSE_MS;
+            Board.note("… The connection ended (" + why + "). No network: it reconnects as soon as there is one.");
+            waiting();
+        }
         if (all && kill) { // the kill switch: nothing leaves around the tunnel meanwhile
             holdTraffic();
         }
@@ -254,6 +443,10 @@ public final class TunnelService extends VpnService implements VPN {
                 if (stopRequested) {
                     finish(CODE_INTERRUPTED, "");
                 } else {
+                    if (online()) {
+                        Board.show(R.string.status_reconnecting, R.string.reconnecting_detail);
+                        notifyStatus(getString(R.string.status_reconnecting));
+                    }
                     startSession(true, null, false);
                 }
             }
@@ -272,15 +465,32 @@ public final class TunnelService extends VpnService implements VPN {
 
     private void finish(long rc, String text) {
         closeHold();
+        unwatch();
+        ticker.removeCallbacks(tick);
         running = false;
         instance = null;
         Usage.flush(this);
-        Listener l = MainActivity.sink;
-        if (l != null) {
-            l.done(rc, text);
-        }
+        Board.ended(rc == CODE_OK || rc == CODE_INTERRUPTED, text);
         stopForeground(true);
         stopSelf();
+    }
+
+    /** Android ends the service: leave nothing behind. */
+    @Override
+    public void onDestroy() {
+        destroyed = true;
+        ticker.removeCallbacksAndMessages(null);
+        pending = null;
+        unwatch();
+        closeHold();
+        if (instance == this) { // it was still in use
+            instance = null;
+            running = false;
+            Mobile.stop();
+            Usage.flush(this);
+            Board.ended(true, "");
+        }
+        super.onDestroy();
     }
 
     /**
@@ -334,7 +544,11 @@ public final class TunnelService extends VpnService implements VPN {
                 .build();
     }
 
-    private void notifyStatus(String text) {
+    private synchronized void notifyStatus(String text) {
+        if (text.equals(notified)) {
+            return;
+        }
+        notified = text;
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) {
             nm.notify(NOTIFY_ID, notification(text));

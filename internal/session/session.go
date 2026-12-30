@@ -78,6 +78,11 @@ type Timing struct {
 	SilenceWarn    time.Duration // inviter: nothing heard this long: say so once, keep the session
 	SilentPing     time.Duration // the ping interval while the peer is silent
 	Tick           time.Duration
+	IdlePing       time.Duration // the ping interval once IdleAfter pings were answered (0: always PingInterval)
+	IdleAfter      uint64
+	IdleTick       time.Duration // the tick of a connected, idle session (0: always Tick); see nextTick
+	HiddenTick     time.Duration // the same while the app is hidden (Link)
+	CheckSilence   time.Duration // joiner: a check asked for through the Link gets no answer for this long: the session ends (exit 8)
 	CloseRepeat    int
 	CloseSpacing   time.Duration
 	PingDataLength int
@@ -103,6 +108,11 @@ type Timing struct {
 //     can reconnect to the remembered server. Without this rule (the first
 //     version of the fix above) a phone kept such a dead session for 30
 //     minutes.
+//
+// A ping every second kept a phone's radio, and through its answers the
+// phone itself, awake for the whole session. So after IdleAfter answers
+// both sides ping every IdlePing, the interval of WireGuard's keepalives
+// (2026-12-30).
 func DefaultTiming() Timing {
 	return Timing{
 		Probe:          punch.DefaultTiming(),
@@ -120,11 +130,26 @@ func DefaultTiming() Timing {
 		SilenceWarn:    60 * time.Second,
 		SilentPing:     25 * time.Second,
 		Tick:           50 * time.Millisecond,
+		IdlePing:       25 * time.Second,
+		IdleAfter:      30,
+		CheckSilence:   12 * time.Second,
 		CloseRepeat:    3,
 		CloseSpacing:   100 * time.Millisecond,
 		PingDataLength: 16,
 		OrderAttempt:   30 * time.Second,
 	}
+}
+
+// PhoneTiming is DefaultTiming for the Android app: the same protocol, with
+// as few wake-ups of the processor as possible, and a lost server noticed
+// after 45 s instead of 60 s of running time.
+func PhoneTiming() Timing {
+	t := DefaultTiming()
+	t.IdleAfter = 5
+	t.IdleTick, t.HiddenTick = time.Second, 5*time.Second
+	t.TickGap = 12 * time.Second // above HiddenTick: those pauses are not a suspension
+	t.AwakeSilence = 45 * time.Second
+	return t
 }
 
 // wallSince is how long ago then was by the wall clock. Ages that decide
@@ -165,6 +190,7 @@ type Config struct {
 	Remember    bool                // --remember: store the pairing if the peer does too (remember.go, row P5)
 	RememberDir string              // the records' folder (remember.DefaultDir if empty)
 	Resume      *ResumeState        // set for a reconnect of a remembered pairing (remember.go)
+	Link        *Link               // what the platform knows about this device's network and screen (link.go); nil: nothing
 
 	keylog       func(name string, key []byte)  // tests only: every key the session derives
 	dropOut      func(d []byte) bool            // tests only: drop outgoing datagrams
@@ -327,6 +353,13 @@ type Session struct {
 	awakeSilence   time.Duration // silence counted only while this device ran (joiner rule)
 	prevTick       time.Time
 	nextPing       time.Time
+	lastPing       time.Time
+	offline        bool   // this device has no network (Link)
+	hidden         bool   // nobody can see the app (Link)
+	checks         uint64 // the Link's checks seen so far
+	checkSeq       uint64 // a check runs until this ping or a later one is answered (0: none)
+	checkStrict    bool
+	waited         bool // the user was told that the connection waits for a network
 	pingSeq        uint64
 	pongs          uint64
 	rtt            time.Duration
@@ -474,8 +507,10 @@ func (s *Session) Run(ctx context.Context) error {
 		s.sendBind(now)
 	}
 	s.out.Wait("%s", StateFindingPath.Describe())
-	ticker := time.NewTicker(s.t.Tick)
-	defer ticker.Stop()
+	s.adoptLink()
+	next := now.Add(s.t.Tick)
+	timer := time.NewTimer(s.t.Tick)
+	defer timer.Stop()
 	defer s.shutdown()
 	if s.cfg.Order != nil {
 		octx, cancel := context.WithCancel(ctx)
@@ -507,8 +542,11 @@ func (s *Session) Run(ctx context.Context) error {
 			err = s.handle(pkt, time.Now())
 		case a := <-s.order.signals: // nil without a signal channel
 			s.onSignal(a, time.Now())
-		case now := <-ticker.C:
+		case <-s.cfg.Link.woken():
+			s.onLink(time.Now())
+		case now := <-timer.C:
 			err = s.tick(now)
+			next = now // rearmed below
 		}
 		if err == nil && s.fatal != nil {
 			err = s.fatal
@@ -524,6 +562,13 @@ func (s *Session) Run(ctx context.Context) error {
 				s.endedCode = p.Code
 			}
 			return err
+		}
+		// The next tick: after a tick, or sooner than planned if there is now
+		// something to wait for.
+		if now := time.Now(); !next.After(now) || now.Add(s.nextTick(now)).Before(next) {
+			d := s.nextTick(now)
+			next = now.Add(d)
+			timer.Reset(d)
 		}
 		s.publish()
 		if s.cfg.Until != nil && s.cfg.Until(s.Snapshot()) {
@@ -595,8 +640,12 @@ func (s *Session) tick(now time.Time) error {
 	// means it was suspended or frozen, which must not count as the peer's
 	// silence (see DefaultTiming).
 	if !s.prevTick.IsZero() {
-		if gap := wallSince(now, s.prevTick); gap > 0 && gap <= s.t.TickGap {
+		switch gap := wallSince(now, s.prevTick); {
+		case s.offline: // no network: silence says nothing about the peer
+		case gap > 0 && gap <= s.t.TickGap:
 			s.awakeSilence += gap
+		case gap > 0 && s.cfg.Link != nil && s.checkSeq == 0 && wallSince(now, s.lastHeard) > s.t.IdlePing:
+			s.check(now, false) // awake again after a long sleep: is everything still there?
 		}
 	}
 	s.prevTick = now
@@ -619,7 +668,7 @@ func (s *Session) tick(now time.Time) error {
 	if !s.locked {
 		return nil
 	}
-	if s.pump.Role() == pqkex.Initiator {
+	if s.pump.Role() == pqkex.Initiator && !(s.offline && s.state == StateConnected) {
 		switch {
 		case !s.pump.Busy() && !now.Before(s.nextRound):
 			st, err := s.pump.StartRound()
@@ -655,7 +704,7 @@ func (s *Session) tick(now time.Time) error {
 			s.out.Warn("The post-quantum key has not been refreshed for %s. The session stops at %s.",
 				s.t.PSKWarnAge.Round(time.Second), s.t.PSKMaxAge.Round(time.Second))
 		}
-		if !now.Before(s.nextPing) {
+		if s.pingDue(now) {
 			s.ping(now)
 		}
 	}
@@ -683,7 +732,11 @@ func (s *Session) tick(now time.Time) error {
 		// The joiner (a phone, or a desktop that connected to a server): its
 		// own sleep does not count, so silence while it ran means the
 		// inviter is gone (DefaultTiming).
-		if s.locked && s.t.AwakeSilence > 0 && s.awakeSilence > s.t.AwakeSilence {
+		limit := s.t.AwakeSilence
+		if s.checkSeq != 0 && s.checkStrict && s.t.CheckSilence > 0 {
+			limit = min(limit, s.t.CheckSilence)
+		}
+		if s.locked && limit > 0 && s.awakeSilence > limit {
 			return ui.ConnectionLostAwake
 		}
 		return nil
@@ -699,6 +752,9 @@ func (s *Session) tick(now time.Time) error {
 // heard records an authenticated packet from the peer.
 func (s *Session) heard(now time.Time) {
 	s.lastHeard, s.awakeSilence = now, 0
+	if s.hidden && s.checkSeq == 0 && s.quiet() {
+		s.nextPing = now.Add(s.t.IdlePing) // the peer is there: no need to ask
+	}
 	if s.silent {
 		s.silent = false
 		s.out.OK("The other device is back.")
@@ -1033,14 +1089,18 @@ func (s *Session) ping(now time.Time) {
 	binary.LittleEndian.PutUint16(body[16:18], uint16(s.t.PingDataLength))
 	copy(body[18:], "postqpn echo test data")
 	s.sendTo(ctrl.TypePing, body, s.remote)
-	s.nextPing = now.Add(s.pingInterval())
+	s.lastPing, s.nextPing = now, now.Add(s.pingInterval())
 }
 
-// pingInterval is PingInterval, or SilentPing while the peer is silent: do
+// pingInterval is PingInterval at the start and during a check, IdlePing
+// once the connection is proven, and SilentPing while the peer is silent: do
 // not wake a sleeping phone's radio every second.
 func (s *Session) pingInterval() time.Duration {
-	if s.silent && s.t.SilentPing > s.t.PingInterval {
+	switch {
+	case s.silent && s.t.SilentPing > s.t.PingInterval:
 		return s.t.SilentPing
+	case s.checkSeq == 0 && s.quiet():
+		return s.t.IdlePing
 	}
 	return s.t.PingInterval
 }
@@ -1053,6 +1113,9 @@ func (s *Session) onPong(body []byte, now time.Time) {
 	}
 	s.rtt = rtt
 	s.pongs++
+	if s.checkSeq != 0 && binary.LittleEndian.Uint64(body[0:8]) >= s.checkSeq {
+		s.checked()
+	}
 	if s.cfg.PrintPings {
 		s.out.Info("Encrypted ping %d: %s round trip (post-quantum epoch %d)", binary.LittleEndian.Uint64(body[0:8]), rtt.Round(100*time.Microsecond), s.pump.Epoch())
 	}

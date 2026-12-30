@@ -17,6 +17,7 @@ The step-by-step guide for new users is
 | UI v2 | One screen: logo header, a status card (what to do next, connected directly or through the relay, the safety number), **Paste invite and connect**, **Copy reply code**, **Disconnect**, the "Use as VPN" switch, the log under "Details" | Built (53eb337); tidied (normal font sizes, the logo in the header, no title bar) |
 | Background | The session runs as a **foreground service** with a notification ("PostQPN: Connected"), so Android keeps it running when you switch apps or turn the screen off; reopening the app shows the running session | Built, waiting for the owner's phone test (owner, 2026-11-28: "when switched tabs it lost the connection") |
 | Remember and usage (P5, U2) | "Remember this server" switch (off by default), then **Connect to SERVER** with one tap and no codes, and **Forget**; speed bar (every second), data used today and this month (reset monthly), a graph of both, and a details box with the connection's status. The service samples the counters, so usage counts with the screen off | Built (2026-11-28), waiting for the owner's phone test |
+| Staying connected (2026-12-30) | The service follows the phone's real networks (`registerNetworkCallback` for networks with internet that are not a VPN; the default-network callback would report the app's own VPN) and passes them to the core (`session.Link`): no network, wait; a network, continue or reconnect now; screen on or app opened, test the connection (12 s at most). The screen draws the `Board`, a bounded state, and never replays a session | Compared with 0.1.1 on an emulator in battery saver (PROGRESS.md) |
 | Later | Inviting from the phone, scanning a QR code, the mailbox (no copy-paste), a store build, Keystore wrapping of the remembered key | — |
 
 ## Installing the test build
@@ -46,10 +47,8 @@ Known limits of the test build:
   relay, still work). Android may also refuse to show the route table, so
   the phone cannot tell whether 10.77.0.0/24 is in use on its side (the
   other device still checks its own side).
-- Each connection needs a new invite from the other device: there is no
-  saved pairing yet.
-- If the phone changes network (Wi-Fi to mobile data), the session may
-  end; connect again with a new invite.
+- Without "Remember this server", each connection needs a new invite from
+  the other device.
 
 ## Signing (test builds)
 
