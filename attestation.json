@@ -1,0 +1,54 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "postqpn/report.json",
+      "digest": {
+        "sha256": "a997b6303f4c7da8c5f798d64b06075eefb894f5705ea31086d30dc39eb51828"
+      }
+    }
+  ],
+  "predicateType": "https://cejel.dev/attestations/scan/v1",
+  "predicate": {
+    "tool": {
+      "name": "cejel",
+      "version": "0.6.12"
+    },
+    "generatedAt": "2026-12-30T15:15:34.583Z",
+    "reportFormatVersion": "1.9",
+    "rubricVersion": "witan-rubric-v17-2026-07-24",
+    "repository": {
+      "productSlug": "postqpn",
+      "headSha": "a4f0533124cf51cbd9ec5c001e0703de7054323d"
+    },
+    "report": {
+      "artifact": "report.json",
+      "sha256": "a997b6303f4c7da8c5f798d64b06075eefb894f5705ea31086d30dc39eb51828"
+    },
+    "externalSignalProvenance": [
+      {
+        "source": "sarif:CodeQL",
+        "provenance": "operator_supplied"
+      },
+      {
+        "source": "sarif:Semgrep OSS",
+        "provenance": "operator_supplied"
+      }
+    ],
+    "outcome": {
+      "status": "scored",
+      "overallScore": 3,
+      "codeTrustScore": 2.6,
+      "processTrustScore": 3.3
+    },
+    "assurance": {
+      "status": "unsigned",
+      "issuer": "self-generated",
+      "signingHint": "Sign this in-toto statement with your existing provenance system; verify the report digest before relying on it."
+    },
+    "limitations": [
+      "Cejel measures observable repository signals; it is not a security or compliance guarantee.",
+      "This statement is self-generated and unsigned until an external signer binds their identity to it."
+    ]
+  }
+}
