@@ -29,7 +29,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$sdk/sdkmanager" --list 2>/dev/null | grep -oE 'system-images;android-[0-9]+;(android-tv|google-tv);x86(_64)?' | sort -u | tee images.txt
-          image=$(grep -E 'android-3[0-6];' images.txt | sort -t';' -k2 -V | tail -1)
+          image=$(grep -E 'android-(31|33|34);' images.txt | sort -t';' -k2 -V | tail -1)
           echo "IMAGE=$image" >>"$GITHUB_ENV"
           case "$image" in *";x86") echo "EXTRA_ABI=android/386" >>"$GITHUB_ENV" ;; esac
           yes | "$sdk/sdkmanager" "emulator" "platform-tools" "$image" >/dev/null
@@ -41,9 +41,9 @@ jobs:
           go build -o postqpn ./cmd/postqpn
       - name: boot
         run: |
-          "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 3072 >emulator.log 2>&1 &
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 3; done'
+          if ! timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 3; done'; then tail -60 emulator.log; adb devices; exit 1; fi
           sleep 30
       - name: test with the remote
         run: |
