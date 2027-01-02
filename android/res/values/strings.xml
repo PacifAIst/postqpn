@@ -55,4 +55,20 @@
     <string name="reply_copied">Reply code copied: send it to the other device</string>
     <string name="vpn_refused">PostQPN needs the VPN permission to connect. Tap Paste invite and connect again and allow it.</string>
     <string name="ended">Disconnected. The keys were erased.</string>
+    <!-- TV (Android TV, Google TV, Fire TV) -->
+    <string name="how_to_tv">1. Make an invite on your server.\n2. Press Connect with your phone.\n3. Send the invite from the page it shows.</string>
+    <string name="pair_phone">Connect with your phone</string>
+    <string name="type_invite">Type or paste an invite</string>
+    <string name="pair_how">On a phone or computer on the same Wi-Fi, open\n%1$s\nand enter the code  %2$s</string>
+    <string name="pair_no_network">This TV has no local network: connect it to Wi-Fi or a cable, then try again.</string>
+    <string name="step_from_phone">Invite received from your phone.</string>
+    <string name="step_typed">Invite entered: %1$d characters.</string>
+    <string name="step_reply_tv">Copy the reply code from the page on your phone (also shown below) and paste it into the other device\'s PostQPN window.</string>
+    <string name="waiting_detail_tv">The TV has no internet right now. The connection continues by itself as soon as it is back.</string>
+    <string name="copy_invite_first_tv">That is not an invite: it starts with PQN1- or is a link.</string>
+    <string name="vpn_refused_tv">PostQPN needs the VPN permission to connect. Send the invite again and choose OK.</string>
+    <string name="vpn_blocked_tv">Android closed the VPN permission at once, without asking. Another VPN app may be set as Always-on VPN: turn that off in the TV\'s settings, then send the invite again.</string>
+    <string name="step_again_tv">Permission given. Send the invite again.</string>
+    <string name="no_vpn_settings">This TV has no VPN settings screen.</string>
+    <string name="donate_tv">Open this on your phone or computer:\n%1$s</string>
 </resources>

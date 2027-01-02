@@ -3,10 +3,13 @@
 package org.pacifaist.postqpn;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -18,9 +21,12 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -40,6 +46,10 @@ import org.pacifaist.postqpn.mobile.Mobile;
  * and this month, a graph of both, and the details. The session runs in
  * TunnelService, in the background; this screen draws the Board's state, so
  * reopening it shows the session again.
+ *
+ * On a TV (Android TV, Google TV, Fire TV) the same screen has two columns,
+ * a clear focus frame for the remote, and pairing from a phone (PairServer)
+ * instead of the clipboard.
  * No lambdas: the build compiles against android.jar.
  */
 public final class MainActivity extends Activity {
@@ -101,6 +111,12 @@ public final class MainActivity extends Activity {
     private TextView usageText;
     private Charts.Bars usageBar;
     private Charts.Graph graph;
+    private boolean tv;
+    private Button pairTv;
+    private Button typeTv;
+    private TextView pairText;
+    private TextView replyText;
+    private PairServer pairing;
     private String pending = "";
     private boolean pendingConnect;
 
@@ -112,10 +128,15 @@ public final class MainActivity extends Activity {
             pending = state.getString("pending", "");
             pendingConnect = state.getBoolean("pendingConnect", false);
         }
+        tv = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+                || getPackageManager().hasSystemFeature("android.software.leanback");
         int pad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, pad, pad, pad);
+        if (tv) {
+            root.setPadding(dp(48), dp(24), dp(48), dp(24)); // TVs may cut off the edges
+        }
 
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
@@ -131,6 +152,24 @@ public final class MainActivity extends Activity {
         header.addView(donateButton(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
         root.addView(header);
 
+        // A phone: one column (both are the screen itself). A TV: two.
+        LinearLayout left = root;
+        LinearLayout right = root;
+        if (tv) {
+            LinearLayout columns = new LinearLayout(this);
+            columns.setOrientation(LinearLayout.HORIZONTAL);
+            columns.setBaselineAligned(false);
+            left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            right = new LinearLayout(this);
+            right.setOrientation(LinearLayout.VERTICAL);
+            columns.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            rp.leftMargin = dp(28);
+            columns.addView(right, rp);
+            root.addView(columns, full());
+        }
+
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -139,16 +178,25 @@ public final class MainActivity extends Activity {
         status.setText(R.string.status_idle);
         card.addView(status);
         detail = text(14, false, MUTED);
-        detail.setText(R.string.how_to);
+        detail.setText(tv ? R.string.how_to_tv : R.string.how_to);
         detail.setPadding(0, dp(4), 0, 0);
         card.addView(detail);
         safety = text(18, true, BLUE);
         safety.setPadding(0, dp(10), 0, 0);
         safety.setVisibility(View.GONE);
         card.addView(safety);
+        pairText = text(17, true, INK);
+        pairText.setPadding(0, dp(10), 0, 0);
+        pairText.setVisibility(View.GONE);
+        card.addView(pairText);
+        replyText = text(11, false, INK);
+        replyText.setTypeface(Typeface.MONOSPACE);
+        replyText.setPadding(0, dp(10), 0, 0);
+        replyText.setVisibility(View.GONE);
+        card.addView(replyText);
         LinearLayout.LayoutParams cardParams = full();
         cardParams.topMargin = dp(16);
-        root.addView(card, cardParams);
+        left.addView(card, cardParams);
 
         connectSaved = button("", true, new View.OnClickListener() {
             @Override
@@ -176,10 +224,28 @@ public final class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams first = full();
         first.topMargin = dp(16);
-        root.addView(connectSaved, first);
-        root.addView(connect, full());
-        root.addView(copy, full());
-        root.addView(disconnect, full());
+        left.addView(connectSaved, first);
+        pairTv = button(R.string.pair_phone, true, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startPairing();
+            }
+        });
+        typeTv = button(R.string.type_invite, false, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                typeInvite();
+            }
+        });
+        if (tv) {
+            left.addView(pairTv, full());
+            left.addView(typeTv, full());
+            connect.setVisibility(View.GONE); // a TV's clipboard has nothing to paste
+            copy.setVisibility(View.GONE);
+        }
+        left.addView(connect, full());
+        left.addView(copy, full());
+        left.addView(disconnect, full());
 
         // The switches are saved: Android reads them too when it starts the
         // VPN by itself (Always-on VPN, TunnelService).
@@ -187,11 +253,11 @@ public final class MainActivity extends Activity {
         allTraffic = toggle(R.string.all_traffic, prefs.getBoolean("use_vpn", true));
         LinearLayout.LayoutParams sw = full();
         sw.topMargin = dp(14);
-        root.addView(allTraffic, sw);
+        right.addView(allTraffic, sw);
         rememberSwitch = toggle(R.string.remember, prefs.getBoolean("remember", true));
-        root.addView(rememberSwitch, full());
+        right.addView(rememberSwitch, full());
         killSwitch = toggle(R.string.kill_switch, prefs.getBoolean("kill_switch", true));
-        root.addView(killSwitch, full());
+        right.addView(killSwitch, full());
         android.widget.CompoundButton.OnCheckedChangeListener save = new android.widget.CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(android.widget.CompoundButton b, boolean on) {
@@ -208,17 +274,21 @@ public final class MainActivity extends Activity {
         alwaysOnButton = button(R.string.always_on, false, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                step(getString(R.string.always_on_how));
+                step(getString(forTv(R.string.always_on_how)));
                 try {
                     startActivity(new Intent(Settings.ACTION_VPN_SETTINGS));
                 } catch (Throwable t) {
-                    failed(t);
+                    if (tv) {
+                        step(getString(R.string.no_vpn_settings));
+                    } else {
+                        failed(t);
+                    }
                 }
             }
         });
-        root.addView(alwaysOnButton, full());
+        right.addView(alwaysOnButton, full());
         alwaysOnState = text(12, false, MUTED);
-        root.addView(alwaysOnState);
+        right.addView(alwaysOnState);
         forget = new Button(this, null, android.R.attr.borderlessButtonStyle);
         forget.setAllCaps(false);
         forget.setTextSize(13);
@@ -231,7 +301,7 @@ public final class MainActivity extends Activity {
                 refreshRemembered();
             }
         });
-        root.addView(forget);
+        right.addView(forget);
         vpnSettings = button(R.string.open_vpn_settings, false, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -243,25 +313,25 @@ public final class MainActivity extends Activity {
             }
         });
         vpnSettings.setVisibility(View.GONE);
-        root.addView(vpnSettings, full());
+        right.addView(vpnSettings, full());
 
         // (1) speed, (2) data used, (3) the graph of both, (4) details.
         speedText = text(14, true, INK);
         LinearLayout.LayoutParams sp = full();
         sp.topMargin = dp(18);
-        root.addView(speedText, sp);
+        right.addView(speedText, sp);
         speedBars = new Charts.Bars(this);
-        root.addView(speedBars, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)));
+        right.addView(speedBars, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)));
         usageText = text(14, true, INK);
         LinearLayout.LayoutParams up = full();
         up.topMargin = dp(14);
-        root.addView(usageText, up);
+        right.addView(usageText, up);
         usageBar = new Charts.Bars(this);
-        root.addView(usageBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
+        right.addView(usageBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
         graph = new Charts.Graph(this);
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(tv ? 140 : 220));
         gp.topMargin = dp(14);
-        root.addView(graph, gp);
+        right.addView(graph, gp);
 
         Button toggleDetails = new Button(this, null, android.R.attr.borderlessButtonStyle);
         toggleDetails.setText(R.string.details);
@@ -276,7 +346,7 @@ public final class MainActivity extends Activity {
                 refreshStats();
             }
         });
-        root.addView(toggleDetails);
+        right.addView(toggleDetails);
         detailsBox = new LinearLayout(this);
         detailsBox.setOrientation(LinearLayout.VERTICAL);
         detailsBox.setVisibility(View.GONE);
@@ -289,7 +359,7 @@ public final class MainActivity extends Activity {
         log.setTextIsSelectable(true);
         log.setPadding(0, dp(8), 0, 0);
         detailsBox.addView(log);
-        root.addView(detailsBox, full());
+        right.addView(detailsBox, full());
 
         TextView scans = text(11, false, SCAN_GREEN);
         scans.setText(R.string.security_scans);
@@ -302,6 +372,9 @@ public final class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.rgb(0xF4, 0xF6, 0xF8));
+        if (tv) {
+            focusFrames(root);
+        }
         // Android 15 and later draw apps that target API 35+ edge to edge:
         // keep the content clear of the status and navigation bars.
         scroll.setFitsSystemWindows(true);
@@ -310,7 +383,7 @@ public final class MainActivity extends Activity {
         Board.watch(watcher);
         draw(); // also a session that ran on while the screen was away
         refreshStats();
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (!tv && Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             // Asked here, once, and not together with the VPN permission: two
             // system dialogs at the same moment confuse Android 13 and later.
             requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2);
@@ -368,6 +441,9 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         Board.unwatch(watcher); // the session keeps running in TunnelService
+        if (pairing != null) {
+            pairing.stop();
+        }
         ticker.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -396,11 +472,159 @@ public final class MainActivity extends Activity {
 
     /** The donation page, in the browser. */
     private void openDonate() {
+        if (tv) { // most TVs have no browser: the address, to open elsewhere
+            new AlertDialog.Builder(this).setTitle(R.string.donate)
+                    .setMessage(getString(R.string.donate_tv, DONATE_URL))
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return;
+        }
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(DONATE_URL)));
         } catch (Exception e) {
             Toast.makeText(this, DONATE_URL, Toast.LENGTH_LONG).show(); // no browser installed
         }
+    }
+
+    /** The wording for a TV, where the phone's would not make sense. */
+    private int forTv(int id) {
+        if (!tv) {
+            return id;
+        }
+        if (id == R.string.how_to) {
+            return R.string.how_to_tv;
+        } else if (id == R.string.waiting_detail) {
+            return R.string.waiting_detail_tv;
+        } else if (id == R.string.step_reply) {
+            return R.string.step_reply_tv;
+        } else if (id == R.string.copy_invite_first) {
+            return R.string.copy_invite_first_tv;
+        } else if (id == R.string.vpn_blocked) {
+            return R.string.vpn_blocked_tv;
+        } else if (id == R.string.vpn_refused) {
+            return R.string.vpn_refused_tv;
+        } else if (id == R.string.step_again) {
+            return R.string.step_again_tv;
+        }
+        return id;
+    }
+
+    /** A frame around what the remote is on: the buttons' own backgrounds hide Android's. */
+    private void focusFrames(View v) {
+        if (v instanceof Button) { // switches too
+            v.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View b, boolean on) {
+                    b.setForeground(on ? rounded(Color.TRANSPARENT, Color.rgb(0xF2, 0x8C, 0x00), 12) : null);
+                    b.setScaleX(on ? 1.03f : 1f);
+                    b.setScaleY(on ? 1.03f : 1f);
+                }
+            });
+        } else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            g.setClipChildren(false);
+            g.setClipToPadding(false);
+            for (int i = 0; i < g.getChildCount(); i++) {
+                focusFrames(g.getChildAt(i));
+            }
+        }
+    }
+
+    /** The remote always has somewhere to be: on the button that matters now. */
+    private void keepFocus(boolean busy) {
+        View f = getCurrentFocus();
+        if (f != null && f.isEnabled() && f.isShown()) {
+            return;
+        }
+        if (busy) {
+            disconnect.requestFocus();
+        } else if (connectSaved.getVisibility() == View.VISIBLE) {
+            connectSaved.requestFocus();
+        } else {
+            pairTv.requestFocus();
+        }
+    }
+
+    /** Shows the address and code with which a phone sends the invite (TV). */
+    private void startPairing() {
+        if (pairing != null) {
+            pairing.stop();
+        }
+        try {
+            pairing = PairServer.start(new PairServer.Host() {
+                @Override
+                public void invite(final String invite) {
+                    ticker.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                useInvite(invite, getString(R.string.step_from_phone));
+                            } catch (Throwable t) {
+                                failed(t);
+                            }
+                        }
+                    });
+                }
+
+                @Override
+                public String[] state() {
+                    Board.View v = Board.view();
+                    return new String[] {getString(v.status),
+                            v.detail == R.string.how_to ? "" : v.detail != 0 ? getString(forTv(v.detail)) : v.detailText,
+                            v.busy ? v.reply : "", v.safety};
+                }
+
+                @Override
+                public void closed(final PairServer s) {
+                    ticker.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (pairing == s) {
+                                pairing = null;
+                                pairText.setVisibility(View.GONE);
+                                pairText.setKeepScreenOn(false);
+                            }
+                        }
+                    });
+                }
+            });
+            pairText.setText(pairing == null ? getString(R.string.pair_no_network)
+                    : getString(R.string.pair_how, pairing.url, pairing.pin));
+            pairText.setVisibility(View.VISIBLE);
+            pairText.setKeepScreenOn(pairing != null);
+        } catch (Throwable t) {
+            failed(t);
+        }
+    }
+
+    /** The invite by keyboard: a remote app on a phone can paste into it. */
+    private void typeInvite() {
+        final EditText e = new EditText(this);
+        e.setSingleLine();
+        e.setHint("PQN1-…");
+        e.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        final AlertDialog d = new AlertDialog.Builder(this).setTitle(R.string.type_invite).setView(e)
+                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            String invite = e.getText().toString().trim();
+                            useInvite(invite, getString(R.string.step_typed, invite.length()));
+                        } catch (Throwable t) {
+                            failed(t);
+                        }
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null).create();
+        e.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int action, KeyEvent event) {
+                if (action == EditorInfo.IME_ACTION_DONE) {
+                    d.getButton(DialogInterface.BUTTON_POSITIVE).requestFocus();
+                }
+                return false;
+            }
+        });
+        d.show();
     }
 
     private TextView text(int sp, boolean bold, int color) {
@@ -482,13 +706,14 @@ public final class MainActivity extends Activity {
         forget.setVisibility(has && !TunnelService.running ? View.VISIBLE : View.GONE);
         forget.setText(getString(R.string.forget, server));
         style(connect, !has); // the remembered server is the main button then
+        style(pairTv, !has);
     }
 
     /** Puts the Board's state on the screen. */
     private void draw() {
         Board.View v = Board.view();
         setText(status, getString(v.status));
-        setText(detail, v.detail != 0 ? getString(v.detail) : v.detailText);
+        setText(detail, v.detail != 0 ? getString(forTv(v.detail)) : v.detailText);
         safety.setVisibility(v.safety.isEmpty() ? View.GONE : View.VISIBLE);
         if (!v.safety.isEmpty()) {
             setText(safety, getString(R.string.safety, v.safety));
@@ -502,12 +727,21 @@ public final class MainActivity extends Activity {
             }
         }
         enable(copy, v.busy && !v.reply.isEmpty());
+        if (tv) {
+            boolean show = v.busy && !v.reply.isEmpty() && v.status == R.string.status_reply;
+            replyText.setVisibility(show ? View.VISIBLE : View.GONE);
+            setText(replyText, show ? v.reply : "");
+            if (v.status == R.string.status_connected || v.status == R.string.status_connected_relay) {
+                pairText.setVisibility(View.GONE);
+            }
+            keepFocus(v.busy);
+        }
         if (detailsBox.getVisibility() == View.VISIBLE && drawnLog != v.logVersion) {
             drawnLog = v.logVersion;
             log.setText(Board.logText());
         }
         if (resumed) {
-            if (Board.takeReply()) {
+            if (Board.takeReply() && !tv) {
                 copyReply(); // copied at once; the button copies it again
             }
             if (Board.takeRemembered()) {
@@ -526,6 +760,8 @@ public final class MainActivity extends Activity {
     private void idle() {
         enable(connectSaved, true);
         enable(connect, true);
+        enable(pairTv, true);
+        enable(typeTv, true);
         enable(disconnect, false);
         allTraffic.setEnabled(true);
         rememberSwitch.setEnabled(true);
@@ -551,6 +787,8 @@ public final class MainActivity extends Activity {
     private void busy() {
         enable(connectSaved, false);
         enable(connect, false);
+        enable(pairTv, false);
+        enable(typeTv, false);
         enable(disconnect, true);
         allTraffic.setEnabled(false);
         rememberSwitch.setEnabled(false);
@@ -627,8 +865,8 @@ public final class MainActivity extends Activity {
         Board.clearLog();
         step(how);
         if (!invite.contains("PQN1-") && !invite.startsWith("http")) {
-            step(getString(R.string.copy_invite_first));
-            Toast.makeText(this, R.string.copy_invite_first, Toast.LENGTH_LONG).show();
+            step(getString(forTv(R.string.copy_invite_first)));
+            Toast.makeText(this, forTv(R.string.copy_invite_first), Toast.LENGTH_LONG).show();
             return;
         }
         pending = invite;
@@ -675,16 +913,16 @@ public final class MainActivity extends Activity {
                 if (result == RESULT_OK && (pendingConnect || !pending.isEmpty())) {
                     begin();
                 } else if (result == RESULT_OK) {
-                    step(getString(R.string.step_again)); // the invite was lost while Android asked
+                    step(getString(forTv(R.string.step_again))); // the invite was lost while Android asked
                 } else if (SystemClock.elapsedRealtime() - askedAt < 1500) {
                     // Refused before anyone could tap: Android closes its VPN
                     // dialog at once when another app is the Always-on VPN.
                     Board.idle();
-                    step(getString(R.string.vpn_blocked));
+                    step(getString(forTv(R.string.vpn_blocked)));
                     vpnSettings.setVisibility(View.VISIBLE);
                 } else {
                     Board.idle();
-                    step(getString(R.string.vpn_refused));
+                    step(getString(forTv(R.string.vpn_refused)));
                 }
             } catch (Throwable t) {
                 failed(t);

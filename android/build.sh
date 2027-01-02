@@ -52,7 +52,7 @@ gomobile init
 
 # 2. The Go core as an Android library: package mobile, as org.pacifaist.postqpn.mobile.
 # arm64 and arm for phones; amd64 (x86-64) for emulators, where the app is tested.
-(cd "$ROOT" && gomobile bind -target=android/arm64,android/arm,android/amd64 -androidapi $MIN_API \
+(cd "$ROOT" && gomobile bind -target=android/arm64,android/arm,android/amd64${EXTRA_ABI:+,$EXTRA_ABI} -androidapi $MIN_API \
   -javapkg org.pacifaist.postqpn -trimpath \
   -ldflags "-s -w -X github.com/PacifAIst/postqpn/mobile.version=$RELEASE-android+$VERSION" \
   -o "$OUT/postqpn.aar" ./mobile)
@@ -119,6 +119,9 @@ else
 fi
 sign "$OUT/apk/aligned.apk" "$OUT/postqpn-android.apk"
 sign "$OUT/apk/aligned-arm64.apk" "$OUT/postqpn-android-arm64.apk"
+# The TV download is the universal APK under its own name: many TVs and TV
+# sticks run 32-bit Android, which the arm64 one does not install on.
+cp "$OUT/postqpn-android.apk" "$OUT/postqpn-android-tv.apk"
 
 # 8. The App Bundle for Google Play: the same classes, native libraries and
 # resources as the universal APK, the resources linked in protobuf format,
